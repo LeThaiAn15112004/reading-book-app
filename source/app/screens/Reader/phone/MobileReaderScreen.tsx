@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { ReaderOpeningScreen } from '../../../components/reader/ReaderOpeningScreen'
 import { useT } from '../../../i18n'
+import { copyTextToClipboard } from '../../../utils/clipboard'
 import { MobileAppearanceSheet } from './components/MobileAppearanceSheet'
 import { MobileMarkSheet } from './components/MobileMarkSheet'
 import { MobileMarksSheet } from './components/MobileMarksSheet'
@@ -166,9 +167,8 @@ export default function MobileReaderScreen() {
 
   const copyText = (text: string | undefined) => {
     if (!text) return
-    void navigator.clipboard?.writeText(text).then(
-      () => showToast(t('reader.phone.screen.copied')),
-      () => showToast(t('reader.phone.screen.copyFailed')),
+    void copyTextToClipboard(text).then((copied) =>
+      showToast(t(copied ? 'reader.phone.screen.copied' : 'reader.phone.screen.copyFailed')),
     )
   }
 
