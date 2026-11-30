@@ -64,6 +64,16 @@ Appearance and the progress slider. Every other tool above is switched off on th
   priorities as the build order, not as a scope cut.
 - Q2: Do marks made on the phone reach the PDF file? → A: no; they stay in the phone app only, like every phone mark
   today. No "export PDF with marks" on the phone in this feature.
+- Q: Does the phone Typewriter note need the computer's per-word text styling? → A: B — one style for the whole box
+  (font, size, colour, bold / italic, alignment); a note styled per word on the computer is shown as it is and keeps
+  that styling when its text is edited on the phone.
+- Q: Which translation language pairs does the phone offer? → A: A — the computer's list; each pair's model is
+  downloaded on first use after the reader agrees; English ↔ Vietnamese is the reference pair for SC-009.
+- Q: Which book formats offer Read Aloud on the phone? → A: A — EPUB only, as on the computer.
+- Q: Where does a Snapshot picture go? → A: C — a small sheet with Save to Photos, Share and Copy.
+- Q: Do Search and Word count use a text index made ahead, or read the book each time? → A: B — the phone builds each
+  book's text index in the background after import (as the computer does), used by both; books imported earlier are
+  indexed the first time they are opened; until a book's index is ready, Search reads the book directly.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -146,6 +156,8 @@ Q2 = A: marks made on the phone stay in the phone app).
    page and a tap jumps to it.
 7. **Given** tool options (colour, thickness, shape kind), **When** the reader changes them, **Then** the next drawing uses
    them and they are remembered for the next time the tool is used.
+8. **Given** a Typewriter note is selected, **When** the reader changes its font, size, colour, bold / italic or
+   alignment, **Then** the whole box takes the new style.
 
 ---
 
@@ -186,8 +198,9 @@ can follow once Stories 1–4 are in.
    spoken sentence is marked, the page follows, and pause / resume / speed work from the bottom bar.
 2. **Given** text is selected, **When** the reader picks Translate, **Then** a panel shows the translation with source and
    target languages, without leaving the page.
-3. **Given** Snapshot is active, **When** the reader drags a region on a PDF page, **Then** the picture is saved to the
-   phone or shared through the system share sheet.
+3. **Given** Snapshot is active, **When** the reader drags a region on a page, **Then** a small sheet offers Save to
+   Photos, Share and Copy; Save to Photos asks for the phone's photo permission only at that moment, and a refusal keeps
+   Share and Copy working.
 4. **Given** Word count is picked, **Then** the book's and the current chapter's counts are shown.
 
 Scope of this story (Clarification Q1 = C): all four tools ship in this feature, together with Search (Story 2) and TXT
@@ -232,6 +245,9 @@ is unchanged.
 - A book is in Scroll view while a drawing tool is active: one finger draws, two fingers scroll.
 - Search in a very large book (1 000+ pages): results appear progressively, the panel stays usable, and the search can
   be stopped.
+- The reader searches a book whose index is still being built: results come from reading the book directly (slower,
+  progressive) and the panel does not wait for the index.
+- The app is closed while a book is being indexed: indexing resumes later; a half-built index is never used.
 - The reader opens Tools while text is selected: the selection is dropped first (one layer at a time, Back closes the
   innermost).
 - A tool is active and the bars auto-hide: the active-tool chip stays visible so the reader knows touches draw.
@@ -251,8 +267,17 @@ is unchanged.
 - **FR-005**: The active tool MUST reset to normal reading when the book is closed or another book is opened.
 - **FR-006**: Users MUST be able to search the open book (EPUB, PDF, TXT, Markdown), see each match with surrounding text
   and its chapter or page, jump to a match with it visibly marked, and move to the next / previous match.
+- **FR-006a**: The phone MUST build a text index of each book in the background after it is imported, and for a book
+  imported before this feature the first time it is opened; Search and Word count MUST use it. The indexing MUST wait
+  while a book is opening (like the other background work) and MUST NOT block reading. Until a book's index is ready,
+  Search MUST read the book directly and show results as they are found; Word count MUST say it is still counting.
+- **FR-006b**: A book's index MUST be removed with the book, and MUST be rebuilt when a TXT book's text is edited.
 - **FR-007**: On PDF, users MUST be able to draw with Pen, erase with Eraser, add Shapes (rectangle, ellipse, line, arrow)
   and place Typewriter notes, with colour / thickness / kind options remembered per tool.
+- **FR-007a**: The phone Typewriter MUST style a note as a whole box (font, size, colour, bold / italic, alignment), not
+  per word or per paragraph. A note that already has per-word or per-paragraph styling (made on the computer) MUST look
+  the same on the phone, and editing its text on the phone MUST keep that styling; the phone MUST NOT offer to restyle
+  part of it.
 - **FR-008**: While a drawing tool is active, one finger MUST draw and MUST NOT turn, swipe or scroll the page; two fingers
   MUST pan and zoom; the system Back gesture MUST keep working.
 - **FR-009**: Every drawing, shape and note MUST be undoable and redoable in the session, listed in the Notes list, and kept
@@ -268,9 +293,15 @@ is unchanged.
   sheet, no keyboard shortcuts.
 - **FR-018**: Translation MUST run on the phone itself: no book text is sent off the phone; a language model is
   downloaded only after the reader confirms a prompt that states its size, and can be removed again.
+- **FR-018a**: The phone MUST offer the same translation language pairs as the computer; each pair's model is
+  downloaded the first time that pair is used (after the FR-018 prompt), never ahead of time.
 - **FR-019**: Read Aloud MUST use the voices the phone provides; with no voice for the book's language the tool MUST say
   so and point to the phone's voice settings.
-- **FR-020**: Snapshot MUST save the picked page region to the phone's pictures or hand it to the system share sheet.
+- **FR-019a**: Read Aloud MUST be offered for EPUB books only, as on the computer; it MUST NOT appear in the Tools panel
+  of a PDF, TXT or Markdown book.
+- **FR-020**: After a Snapshot, the phone MUST offer one sheet with Save to Photos (the phone's photo library), Share
+  (the system share sheet) and Copy (the clipboard). The photo permission MUST be asked only when Save to Photos is
+  chosen; if it is refused, the sheet says so and Share / Copy still work.
 - **FR-021**: TXT Edit MUST save edits as the app's own copy with the same rules as the computer (marks follow or are
   removed by the edit, undo / redo), and MUST NOT write the original file.
 - **FR-014**: No tool may change the user's book file except as the computer already allows; TXT edits are kept as the
@@ -289,6 +320,8 @@ is unchanged.
 - **Mark**: an existing highlight / underline / drawing / shape / typewriter note / bookmark of a book, shared with the
   computer's Notes list model.
 - **Search result**: a match in the book with its place, surrounding text and chapter / page.
+- **Book text index**: the searchable text of one book on the phone (state: not built / building / ready), used by
+  Search and Word count, removed with the book.
 
 ## Success Criteria *(mandatory)*
 
@@ -307,8 +340,8 @@ is unchanged.
 - **SC-007**: No change in the computer app: its tool checks pass unchanged.
 - **SC-008**: Read Aloud starts speaking within 2 seconds of pressing play on a phone that has a voice for the book's
   language.
-- **SC-009**: With the language model already on the phone, a selected passage of up to 500 characters is translated within
-  5 seconds, with the phone offline.
+- **SC-009**: With the English ↔ Vietnamese model already on the phone, a selected passage of up to 500 characters is
+  translated within 5 seconds, with the phone offline (reference pair; the other pairs are checked to work, not timed).
 - **SC-010**: After editing a TXT book on the phone, the original file is byte-identical and 100 % of edits are present
   after reopening the book.
 
