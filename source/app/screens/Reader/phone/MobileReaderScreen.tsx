@@ -222,7 +222,9 @@ export default function MobileReaderScreen() {
         className="absolute inset-0"
         style={{ paddingTop: 'var(--app-safe-top, env(safe-area-inset-top))', paddingBottom: 'var(--app-safe-bottom, env(safe-area-inset-bottom))' }}
       >
-        <div ref={moverRef} className="h-full will-change-transform">
+        {/* A flex column, so the zoom viewport (`flex-1`) and the renderer under it get the full screen height: as a
+            plain block it took its content's height and the page ended part-way down the screen. */}
+        <div ref={moverRef} className="flex h-full min-h-0 flex-col will-change-transform">
           {reader.page}
         </div>
       </div>
