@@ -80,6 +80,8 @@ Appearance and the progress slider. Every other tool above is switched off on th
 - Q: Which computer tools are definitely left out on the phone? → A: File Attachment, Hand, Export PDF with
   annotations and Relink — final, not deferred: File Attachment and Export write into a PDF (ruled out by Q2), Hand is
   covered by one-finger panning, and Relink has no meaning for the phone's app-owned book copies.
+- Q: What happens when a device trial shows a risky tool cannot meet this spec? → A: B — that tool ships with its
+  agreed fallback (FR-023); only if the fallback also fails is the tool moved to a later spec.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -203,7 +205,7 @@ can follow once Stories 1–4 are in.
 **Acceptance Scenarios**:
 
 1. **Given** an EPUB is open, **When** the reader starts Read Aloud, **Then** reading starts at the current place, the
-   spoken sentence is marked, the page follows, and pause / resume / speed work from the bottom bar.
+   spoken sentence is marked (not under the FR-023 fallback), the page follows, and pause / resume / speed work from the bottom bar.
 2. **Given** text is selected, **When** the reader picks Translate, **Then** a panel shows the translation with source and
    target languages, without leaving the page.
 3. **Given** Snapshot is active, **When** the reader drags a region on a page, **Then** a small sheet offers Save to
@@ -302,7 +304,9 @@ is unchanged.
 - **FR-018**: Translation MUST run on the phone itself: no book text is sent off the phone; a language model is
   downloaded only after the reader confirms a prompt that states its size, and can be removed again.
 - **FR-018a**: The phone MUST offer the same translation language pairs as the computer; each pair's model is
-  downloaded the first time that pair is used (after the FR-018 prompt), never ahead of time.
+  downloaded the first time that pair is used (after the FR-018 prompt), never ahead of time. Under the FR-023
+  Translate fallback, the pairs are those the fallback engine offers on the phone, and the computer's list is no longer
+  required.
 - **FR-019**: Read Aloud MUST use the voices the phone provides; with no voice for the book's language the tool MUST say
   so and point to the phone's voice settings.
 - **FR-019a**: Read Aloud MUST be offered for EPUB books only, as on the computer; it MUST NOT appear in the Tools panel
@@ -319,6 +323,16 @@ is unchanged.
 - **FR-017**: The computer app's tools and behaviour MUST stay unchanged by this feature.
 - **FR-022**: The phone MUST NOT offer Hand, File Attachment, Export PDF with annotations or Relink, in the Tools panel
   or anywhere else in the phone reader. This is a final decision for the phone, not a later phase.
+- **FR-023**: Four tools MUST be proven on a real mid-range Android phone before their full version is committed to. If a
+  trial fails, the tool MUST ship with its fallback below; only if the fallback also fails is the tool moved to a later
+  spec (and removed from the Tools panel), without holding back the other tools:
+
+  | Tool | Trial passes when | Fallback |
+  |---|---|---|
+  | Translate | the computer's model runs on the phone and meets SC-009 without the app being closed for lack of memory | an on-device translation engine of the phone; still nothing leaves the phone; its own language list |
+  | Typewriter | typing, deleting and Vietnamese diacritics with the phone's common keyboards (Gboard, Samsung Keyboard) give exactly the typed text | a plain text field for the note's text (no in-place editing on the page); the box style of FR-007a still applies |
+  | Read Aloud | the spoken sentence can be marked on the page as it is read | reading aloud without marking the sentence; the page still follows the reading |
+  | Search / Word count | the phone's database can hold a full-text index | searching the stored book text without a full-text index: slower, with visible progress; SC-003 is then measured on a 100-page book |
 
 ### Key Entities
 
@@ -348,6 +362,8 @@ is unchanged.
 - **SC-006**: Android Back closes the innermost open tool layer first in 100 % of tested layers (Tools panel, tool options,
   typewriter box, search panel).
 - **SC-007**: No change in the computer app: its tool checks pass unchanged.
+- **SC-011**: Each of the four FR-023 trials has a recorded result (passed, fallback used, or moved to a later spec)
+  before its tool is released.
 - **SC-008**: Read Aloud starts speaking within 2 seconds of pressing play on a phone that has a voice for the book's
   language.
 - **SC-009**: With the English ↔ Vietnamese model already on the phone, a selected passage of up to 500 characters is
@@ -368,3 +384,5 @@ is unchanged.
 - The phone reuses the computer's mark kinds, so the Notes list, history (undo / redo) and look are shared.
 - Tool options are kept on the phone only; they are not synchronised with the computer.
 - Work follows the existing phone reader structure of spec 019 (one reading surface, one chrome store, Back per layer).
+- The trials of FR-023 come first in the plan, before the tools that depend on them are built; their results are
+  recorded with the feature.
