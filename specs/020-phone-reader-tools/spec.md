@@ -17,7 +17,7 @@ hidden, never disabled, elsewhere). "Phone today" is the phone reader after spec
 
 | # | Group | Tool | What it does | EPUB | PDF | TXT | MD | Phone today | 020 |
 |---|---|---|---|:-:|:-:|:-:|:-:|---|---|
-| 1 | Navigate | Hand | Drag the page to move / turn it | ✓ | ✓ | | | Not needed: one finger already moves the page | Not listed |
+| 1 | Navigate | Hand | Drag the page to move / turn it | ✓ | ✓ | | | Not needed: one finger already moves the page | **Left out (final)** |
 | 2 | | Edit | Edit the text of a TXT book | | | ✓ | | — | ✓ (Story 6) |
 | 3 | | Select | Select text | ✓ | ✓ | | ✓ | ✓ (the phone's normal reading mode) | Not listed (normal mode) |
 | 4 | | Search | Find in the book, jump to a match | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 2) |
@@ -33,7 +33,7 @@ hidden, never disabled, elsewhere). "Phone today" is the phone reader after spec
 | 14 | | Shape | Rectangle / ellipse / line / arrow | | ✓ | | | — | ✓ (Story 3) |
 | 15 | | Eraser | Remove drawn strokes | | ✓ | | | — | ✓ (Story 3) |
 | 16 | | Typewriter | A text box typed on the page | | ✓ | | | — | ✓ (Story 3) |
-| 17 | | File Attachment | Put a file on a PDF page (inside the file) | | ✓ | | | — | Out of scope |
+| 17 | | File Attachment | Put a file on a PDF page (inside the file) | | ✓ | | | — | **Left out (final)** |
 | 18 | Tools | Snapshot | Picture of a page region | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
 | 19 | | Word Count | Word statistics of the book | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
 | 20 | Settings | Reading settings (Aa) | Font, size, margins… | ✓ | | ✓ | ✓ | ✓ (Appearance sheet) | Unchanged |
@@ -46,9 +46,9 @@ Also on the computer, outside the toolbar:
 | Sidebar | Page layout (page cards; PDF and other non-reflow formats) | — | Out of scope |
 | Sidebar | Notes / Bookmarks | ✓ (Notes sheet, bookmark button) | New mark kinds appear there |
 | Sidebar | Attachments (files embedded in a PDF) | — | Out of scope |
-| More menu | Export PDF with annotations | — | Out of scope (Q2) |
+| More menu | Export PDF with annotations | — | **Left out (final)**: writes a PDF (Q2) |
 | More menu | Export / import annotations file | — | Out of scope |
-| More menu | Relink a moved book file | — (phone books are app copies) | Not applicable |
+| More menu | Relink a moved book file | — (phone books are app copies) | **Left out (final)**: not applicable |
 
 On the phone (spec 019) there is no toolbar. The reader is always in "select" mode: selecting text shows a bar with
 Highlight (colours), Underline, Strikethrough, Note and Copy; the bars give Back, Bookmark, Contents, Notes list,
@@ -75,6 +75,12 @@ Appearance and the progress slider. Every other tool above is switched off on th
   book's text index in the background after import (as the computer does), used by both; books imported earlier are
   indexed the first time they are opened; until a book's index is ready, Search reads the book directly.
 
+### Session 2026-12-01
+
+- Q: Which computer tools are definitely left out on the phone? → A: File Attachment, Hand, Export PDF with
+  annotations and Relink — final, not deferred: File Attachment and Export write into a PDF (ruled out by Q2), Hand is
+  covered by one-finger panning, and Relink has no meaning for the phone's app-owned book copies.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open the tools from the reader (Priority: P1)
@@ -94,14 +100,16 @@ returns to normal reading.
 
 1. **Given** a PDF is open, **When** the reader opens Tools, **Then** the panel lists the Navigate, Mark text and Draw
    tools available for PDF, grouped and labelled, each at least 44 × 44 pt.
-2. **Given** an EPUB is open, **When** the reader opens Tools, **Then** no PDF-only tool (Pen, Shape, Eraser, Typewriter,
-   File attachment) is shown.
+2. **Given** an EPUB is open, **When** the reader opens Tools, **Then** no PDF-only tool (Pen, Shape, Eraser, Typewriter)
+   is shown.
 3. **Given** a tool is active, **When** the reader taps the active-tool chip or "Done", **Then** the reader is back in
    normal reading (select mode) and page turning by swipe / edge tap works again.
 4. **Given** the Tools panel is open, **When** the reader presses Android Back, **Then** the panel closes and the book
    stays open.
 5. **Given** a tool is active, **When** the reader leaves the book and opens it again, **Then** the reader is in normal
    reading (the active tool is not remembered across openings).
+6. **Given** any book is open, **Then** the Tools panel never lists Hand, File Attachment, Export PDF with annotations
+   or Relink.
 
 ---
 
@@ -309,6 +317,8 @@ is unchanged.
 - **FR-015**: All tool names, reasons and messages MUST be available in English and Vietnamese like the rest of the app.
 - **FR-016**: Every tool control MUST be at least 44 × 44 pt, have an accessible name, and announce its active state.
 - **FR-017**: The computer app's tools and behaviour MUST stay unchanged by this feature.
+- **FR-022**: The phone MUST NOT offer Hand, File Attachment, Export PDF with annotations or Relink, in the Tools panel
+  or anywhere else in the phone reader. This is a final decision for the phone, not a later phase.
 
 ### Key Entities
 
@@ -352,8 +362,8 @@ is unchanged.
 - "Select" is the phone's normal reading mode; "Hand" is not needed as a separate tool because one finger already pans in
   normal reading; both are not listed in the Tools panel.
 - Reading settings stay in the existing Appearance sheet ("Aa"); they are not duplicated in Tools.
-- File attachment (create / move / delete files inside a PDF) and opening embedded attachments are out of scope for the
-  phone in this feature (they need the system file picker and writing inside the PDF).
+- File Attachment (create / move / delete files inside a PDF) is left out of the phone for good (FR-022). Opening the
+  files already embedded in a PDF (the computer's Attachments sidebar) is out of scope for this feature.
 - Phone books are app-owned copies (spec 008); the user's original file is never written by the phone.
 - The phone reuses the computer's mark kinds, so the Notes list, history (undo / redo) and look are shared.
 - Tool options are kept on the phone only; they are not synchronised with the computer.
