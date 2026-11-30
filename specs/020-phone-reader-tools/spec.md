@@ -10,15 +10,45 @@
 
 ## Context (current behaviour)
 
-On the computer, the reader has a toolbar of tools, offered per book format:
+### Tool inventory (computer reader, 2026-11-30)
 
-| Group | Tools |
-|---|---|
-| Navigate | Hand (drag the page), Edit (TXT text), Select, Search in book, Read Aloud, Translate |
-| Mark text | Highlight, Underline, Squiggly, Strikethrough, Replace, Insert |
-| Draw (PDF) | Pen, Shape (rectangle / ellipse / line / arrow), Eraser, Typewriter note, File attachment |
-| Tools | Snapshot, Word count |
-| Settings | Reading settings |
+The computer reader's toolbar has 20 tools in 5 groups. A tool is shown only for the formats that support it (it is
+hidden, never disabled, elsewhere). "Phone today" is the phone reader after spec 019; "020" is what this feature brings.
+
+| # | Group | Tool | What it does | EPUB | PDF | TXT | MD | Phone today | 020 |
+|---|---|---|---|:-:|:-:|:-:|:-:|---|---|
+| 1 | Navigate | Hand | Drag the page to move / turn it | ✓ | ✓ | | | Not needed: one finger already moves the page | Not listed |
+| 2 | | Edit | Edit the text of a TXT book | | | ✓ | | — | ✓ (Story 6) |
+| 3 | | Select | Select text | ✓ | ✓ | | ✓ | ✓ (the phone's normal reading mode) | Not listed (normal mode) |
+| 4 | | Search | Find in the book, jump to a match | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 2) |
+| 5 | | Read Aloud | Speak the book, the spoken text is marked | ✓ | | | | — | ✓ (Story 5) |
+| 6 | | Translate | Translate the selected text | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
+| 7 | Mark text | Highlight | Colour the selected text | ✓ | ✓ | ✓ | ✓ | ✓ (all four formats; TXT marks since spec 019) | Unchanged |
+| 8 | | Underline | Underline | ✓ | ✓ | ✓ | ✓ | ✓ | Unchanged |
+| 9 | | Squiggly | Wavy underline | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 4) |
+| 10 | | Strikethrough | Strike through | ✓ | ✓ | ✓ | ✓ | ✓ | Unchanged |
+| 11 | | Replace | Strike through + note of the replacement | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 4) |
+| 12 | | Insert | Caret + note of the inserted text | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 4) |
+| 13 | Draw | Pen | Freehand drawing | | ✓ | | | — | ✓ (Story 3) |
+| 14 | | Shape | Rectangle / ellipse / line / arrow | | ✓ | | | — | ✓ (Story 3) |
+| 15 | | Eraser | Remove drawn strokes | | ✓ | | | — | ✓ (Story 3) |
+| 16 | | Typewriter | A text box typed on the page | | ✓ | | | — | ✓ (Story 3) |
+| 17 | | File Attachment | Put a file on a PDF page (inside the file) | | ✓ | | | — | Out of scope |
+| 18 | Tools | Snapshot | Picture of a page region | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
+| 19 | | Word Count | Word statistics of the book | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
+| 20 | Settings | Reading settings (Aa) | Font, size, margins… | ✓ | | ✓ | ✓ | ✓ (Appearance sheet) | Unchanged |
+
+Also on the computer, outside the toolbar:
+
+| Where | Feature | Phone today | 020 |
+|---|---|---|---|
+| Sidebar | Contents | ✓ (Contents sheet) | Unchanged |
+| Sidebar | Page layout (page cards; PDF and other non-reflow formats) | — | Out of scope |
+| Sidebar | Notes / Bookmarks | ✓ (Notes sheet, bookmark button) | New mark kinds appear there |
+| Sidebar | Attachments (files embedded in a PDF) | — | Out of scope |
+| More menu | Export PDF with annotations | — | Out of scope (Q2) |
+| More menu | Export / import annotations file | — | Out of scope |
+| More menu | Relink a moved book file | — (phone books are app copies) | Not applicable |
 
 On the phone (spec 019) there is no toolbar. The reader is always in "select" mode: selecting text shows a bar with
 Highlight (colours), Underline, Strikethrough, Note and Copy; the bars give Back, Bookmark, Contents, Notes list,
