@@ -31,4 +31,4 @@
 
 ## Notes
 
-- All items pass after the 2026-11-30 clarifications. Ready for `/speckit-plan` (or `/speckit-clarify` for more detail).
+- All items pass. 2026-12-01: split into 020-1 … 020-9 (one spec + checklist each); this parent keeps the inventory, clarifications and shared rules. Plan the sub-features, starting with `020-1-tools-entry`.
