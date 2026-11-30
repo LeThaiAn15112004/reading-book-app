@@ -134,6 +134,18 @@ const ARROW_SCROLL_MIN_PX = 40
 
 type PageSize = { w: number; h: number }
 
+/**
+ * Where the reader is, independent of flow and zoom: `page` is the current page (0-based); `topPage` is the page under
+ * the view's top edge and `topFraction` how far down that page the edge is (0 = its top, 1 = its bottom).
+ */
+type ReadingAnchor = { page: number; topPage: number; topFraction: number; paged: boolean }
+
+/** How far down `rect` the line `y` is, clamped to the page (0 – 1). */
+function fractionAt(rect: DOMRect, y: number): number {
+  if (rect.height <= 0) return 0
+  return Math.min(1, Math.max(0, (y - rect.top) / rect.height))
+}
+
 
 /** A click / right-click that landed on an annotation; `rect` = its box (client px) to anchor UI. */
 export type PdfAnnotationHit = { id: string; rect: DOMRect }
@@ -743,6 +755,10 @@ export function PdfRenderer({
   const [flash, setFlash] = useState<PdfAnnotationFlash | null>(null)
 
   const slotsRef = useRef<(HTMLDivElement | null)[]>([])
+  /** The place being read, kept by every view update so a flow switch can put the reader back on it. */
+  const readingAnchorRef = useRef<ReadingAnchor | null>(null)
+  /** Scroll flow's place when the reader switched to paged flow: restored on the way back if the page was not turned. */
+  const scrollAnchorAtSwitchRef = useRef<ReadingAnchor | null>(null)
   const renderedRef = useRef(new Map<number, RenderEntry>())
   /** 0-based page being read. */
   const currentRef = useRef(0)
@@ -1015,6 +1031,16 @@ export function PdfRenderer({
     if (!root || !docRef.current || count === 0) return
 
     if (pagedRef.current) {
+      // Where in the page on screen the view's top edge is (a zoomed page scrolls), for a switch to scroll flow.
+      const shownSlot = slots[currentRef.current]
+      if (shownSlot) {
+        readingAnchorRef.current = {
+          page: currentRef.current,
+          topPage: currentRef.current,
+          topFraction: fractionAt(shownSlot.getBoundingClientRect(), root.getBoundingClientRect().top),
+          paged: true,
+        }
+      }
       // Only the spread on screen (and the turn's other side) matters; its neighbours are warmed.
       const per = perViewRef.current
       const shown = spreadRef.current * per
@@ -1062,6 +1088,16 @@ export function PdfRenderer({
     if (lock !== null && lock >= first && lock <= last) best = lock
     else lockRef.current = null
     if (best !== currentRef.current) reportCurrent(best)
+    // The exact line being read: the page under the view's top edge and how far down it that edge is.
+    const topSlot = slots[first]
+    if (topSlot) {
+      readingAnchorRef.current = {
+        page: best,
+        topPage: first,
+        topFraction: fractionAt(topSlot.getBoundingClientRect(), top),
+        paged: false,
+      }
+    }
 
     const scale = PDF_TO_CSS * zoomRef.current
     for (let i = Math.max(0, first - RENDER_AHEAD); i <= Math.min(count - 1, last + RENDER_AHEAD); i++) {
@@ -1392,10 +1428,41 @@ export function PdfRenderer({
     turnRef.current = null
     setLeaving(null)
     const page = currentRef.current
+    const anchor = readingAnchorRef.current
     spreadRef.current = Math.floor(page / pagesPerView)
     setSpread(spreadRef.current)
-    if (!paged) scrollToIndex(page)
-  }, [paged, pagesPerView, scrollToIndex, release])
+    const root = getScrollRootRef.current()
+    if (!root) return
+    // Put the view's top edge back at `fraction` of page `index`, keep `page` the current page (the lock stops the
+    // next view update from picking a neighbour that happens to show more), and render there.
+    const placeTop = (index: number, fraction: number) => {
+      const slot = slotsRef.current[index]
+      if (!slot) return
+      const rect = slot.getBoundingClientRect()
+      const offset = rect.top - root.getBoundingClientRect().top + fraction * rect.height
+      root.scrollTop += fraction > 0 ? offset : offset - Math.round(PAGE_GAP_PX * zoomRef.current)
+      lockRef.current = page
+      reportCurrent(page)
+      scheduleUpdate()
+    }
+    if (paged) {
+      // Scroll → paged: the page read most stays on screen; a zoomed page keeps the line that was at the top. The
+      // spread effect resets the scroll to the top after this commit, so the line is placed on the next frame.
+      scrollAnchorAtSwitchRef.current = anchor && !anchor.paged ? anchor : null
+      const fraction = anchor && !anchor.paged && anchor.topPage === page ? anchor.topFraction : 0
+      requestAnimationFrame(() => {
+        if (!pagedRef.current || currentRef.current !== page) return
+        if (fraction > 0 && root.scrollHeight > root.clientHeight) placeTop(page, fraction)
+      })
+      return
+    }
+    // Paged → scroll: back on the exact line read before the switch if the page was not turned meanwhile; otherwise
+    // the page on screen, at the line its (zoomed) view showed at the top.
+    const before = scrollAnchorAtSwitchRef.current
+    scrollAnchorAtSwitchRef.current = null
+    if (before && before.page === page) placeTop(before.topPage, before.topFraction)
+    else placeTop(page, anchor && anchor.paged && anchor.page === page ? anchor.topFraction : 0)
+  }, [paged, pagesPerView, release, reportCurrent, scheduleUpdate])
 
   // Paged flow: a new spread starts at the top of the view, and the page-turn plays on the row
   // that moves — the outgoing one when going forward, the incoming one when going back.

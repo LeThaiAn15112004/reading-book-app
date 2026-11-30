@@ -680,7 +680,9 @@ export function useReadingSurface({
       />
     ) : format === 'pdf' && book.bookBytes ? (
       <PdfRenderer
-        key={`${bookId}-${view}`}
+        // One renderer per book, as on Desktop: a Page ↔ Scroll switch only changes `flow`, so the open document is
+        // kept and the reader stays on the line being read (no reload, no blank screen).
+        key={bookId}
         data={book.bookBytes}
         zoom={zoom.viewZoom}
         getScrollRoot={() => zoom.zoomViewportRef.current?.getElement() ?? null}
