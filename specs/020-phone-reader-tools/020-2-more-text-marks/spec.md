@@ -43,8 +43,9 @@ each appears on the page and in the Notes list like on the computer; close and r
    above the keyboard, and the selection stays; **When** the reader types the replacement and taps Done, **Then** the
    text is struck through and the replacement is kept as its note.
 3. **Given** text is selected, **When** the reader picks Insert, types the text to insert in the input bar and taps
-   Done, **Then** a caret mark is shown at the end of the selection, in the computer's caret pink, and the text is kept
-   as its note.
+   Done, **Then** the computer's Insert mark for that format is made, in the computer's caret pink, with the text as its
+   note: in PDF and Markdown a caret at the end of the selection; in EPUB and TXT (which have no caret on the computer)
+   the selection with a dashed underline.
 4. **Given** text is selected, **When** the reader taps the line-style button, **Then** Underline, Squiggly and
    Strikethrough open beside the column; **When** the reader picks one, **Then** the selection is marked in that style
    and the choices close. The column shows 8 buttons (colour, highlight, line style, replace, insert, note, copy, close)
@@ -87,6 +88,8 @@ each appears on the page and in the Notes list like on the computer; close and r
 - **FR-011d**: A new Insert mark MUST be made in the computer's fixed caret colour (`#ec407a`), whatever the current mark
   colour; a new Replace mark (like every other line kind) MUST use the current mark colour (020-1 FR-003d). Making an
   Insert mark does not change the current colour. Both can be recoloured afterwards in the mark panel.
+- **FR-011e**: An Insert mark MUST be the computer's Insert row for the book's format (parent FR-010): a caret at the
+  end of the selection in PDF and Markdown, the selected range (dashed underline) in EPUB and TXT.
 
 ## Success Criteria *(mandatory)*
 
