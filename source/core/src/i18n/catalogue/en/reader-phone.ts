@@ -82,7 +82,10 @@ export const en = {
   },
   selection: {
     aria: 'Selected text',
-    color: 'Highlight in {color}',
+    pickColor: 'Color: {color}. Choose a color',
+    colorPicker: 'Choose a color',
+    hex: 'Hex color code',
+    highlight: 'Highlight',
     underline: 'Underline',
     strike: 'Strike through',
     note: 'Add a note',

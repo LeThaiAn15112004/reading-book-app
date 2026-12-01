@@ -85,7 +85,10 @@ export const vi = {
   },
   selection: {
     aria: 'Văn bản đã chọn',
-    color: 'Tô sáng màu {color}',
+    pickColor: 'Màu: {color}. Chọn màu',
+    colorPicker: 'Chọn màu',
+    hex: 'Mã màu hex',
+    highlight: 'Tô sáng',
     underline: 'Gạch chân',
     strike: 'Gạch ngang',
     note: 'Thêm ghi chú',
