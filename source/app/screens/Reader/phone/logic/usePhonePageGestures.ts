@@ -17,6 +17,9 @@
  *     renderers report the taps on their surface (the browser's own `click`, which a scroll cancels), and only the
  *     taps no renderer covers are acted on here.
  *
+ * Spec 020-1 FR-003b: while a Draw tool is active one finger draws (`allowed()` is false), and a two-finger swipe turns
+ * the page instead (`twoFingerAllowed()`, core `recognizeTwoFingerSwipe`); a pinch stays the browser's zoom.
+ *
  * Tracking lives in a plain closure object, not React state: it changes on every pointer move and never renders.
  */
 import { useCallback, useEffect, useRef } from 'react'
@@ -24,6 +27,7 @@ import {
   TAP_MAX_MS,
   classifyGesture,
   isSwipeCandidate,
+  recognizeTwoFingerSwipe,
   type GestureKind,
   type GesturePoint,
   type GestureView,
@@ -46,6 +50,8 @@ export interface PhonePageGesturesOptions {
   view: GestureView
   /** Swipes / edge taps are allowed (no layer, no opening screen). Read at gesture time. */
   allowed: () => boolean
+  /** Spec 020-1: a two-finger swipe turns the page (a Draw tool has the one-finger touch). Read at gesture time. */
+  twoFingerAllowed?: () => boolean
   /** The element moved with the finger (wraps the renderer, outside any iframe). */
   moverRef: React.RefObject<HTMLElement | null>
   /** The element whose width is the page width. */
@@ -225,24 +231,52 @@ export function usePhonePageGestures(options: PhonePageGesturesOptions) {
       rootCleanupRef.current = null
       if (!element) return
       const pointOf = (touch: Touch): GesturePoint => ({ x: touch.clientX, y: touch.clientY, t: performance.now() })
+      /** Two fingers on the page while a Draw tool is active: their start and latest points (spec 020-1 FR-003b). */
+      let two: { start: [GesturePoint, GesturePoint]; last: [GesturePoint, GesturePoint] } | null = null
+      const pairOf = (touches: TouchList): [GesturePoint, GesturePoint] => [pointOf(touches[0]!), pointOf(touches[1]!)]
       const onStart = (event: TouchEvent) => {
         if (event.touches.length !== 1) {
-          // A second finger (pinch zoom): not a page gesture.
+          // A second finger (pinch zoom): not a one-finger page gesture.
           if (trackRef.current?.following) setTransform(0, false)
           trackRef.current = null
+          const o = optionsRef.current
+          two = event.touches.length === 2 && o.view === 'page' && o.twoFingerAllowed?.() ? { start: pairOf(event.touches), last: pairOf(event.touches) } : null
           return
         }
+        two = null
         begin(pointOf(event.touches[0]!), event.target, document)
       }
       const onMove = (event: TouchEvent) => {
+        if (event.touches.length === 2 && two) {
+          two.last = pairOf(event.touches)
+          return
+        }
         if (event.touches.length !== 1) return
         move(pointOf(event.touches[0]!))
       }
       const onEnd = (event: TouchEvent) => {
+        if (two) {
+          // The first finger lifted ends the two-finger gesture; the second one lifting is not a new one-finger gesture.
+          const pair = two
+          two = null
+          const o = optionsRef.current
+          const kind = recognizeTwoFingerSwipe({
+            view: o.view,
+            start: pair.start,
+            end: pair.last,
+            width: o.pageRef.current?.clientWidth ?? 0,
+          })
+          if (kind && o.twoFingerAllowed?.()) o.turn(kind === 'swipe-next' ? 'next' : 'prev')
+          lastEndAtRef.current = performance.now()
+          return
+        }
         const touch = event.changedTouches[0]
         end(touch ? pointOf(touch) : null)
       }
-      const onCancel = () => end(null)
+      const onCancel = () => {
+        two = null
+        end(null)
+      }
       element.addEventListener('touchstart', onStart, { passive: true })
       element.addEventListener('touchmove', onMove, { passive: true })
       element.addEventListener('touchend', onEnd, { passive: true })

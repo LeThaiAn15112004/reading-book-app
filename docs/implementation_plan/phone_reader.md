@@ -37,6 +37,33 @@ two holders: ONE reading surface and ONE chrome store. No migration, no new IPC 
 | `MobileReaderScreen.tsx` | Composition only: bars, sheets, selection bar, mark sheet, toast; layers follow the surface |
 | `components/*` | `MobileReaderBars` (one-row bottom bar, fade, slider commits once), `MobileAppearanceSheet` (theme = app setting, view, zoom, text), `MobileSelectionBar` (one step), `MobileMarkSheet` (+ delete confirm layer), `MobileMarksSheet`, `MobileTocSheet`, `MobileSheet` (`useBackClose`), `MobileReaderIcons`, `useLiveSelection` (auto-requests the renderer's selection menu once a selection is stable) |
 
+## Tools entry (spec 020-1)
+
+`specs/020-phone-reader-tools/020-1-tools-entry/` (spec, plan, contracts, quickstart). How a later 020 sub-feature adds
+its tool:
+
+1. **Ship it**: set `shippedOnPhone: true` for its id in core `app-models/phone-reader-tools.ts` (`PHONE_TOOLS`,
+   catalogue order = the computer's toolbar order). Formats, group and `kind` (`mark` / `draw` / `action`) are already
+   there; give it `hasOptions: true` if it has options.
+2. **Availability**: when it cannot run right now, report it in `useReadingSurface` →
+   `tools.availability[id] = { status: 'unavailable', reasonKey, fix? }`; a `fix.run()` resolving `true` closes the
+   "Fix it" dialog (`MobileToolFixDialog`).
+3. **Options**: add a case to `components/toolOptions.tsx` (`ToolOptions`); the chip (long-press or its name) and a
+   long-press on its Tools row open it.
+4. **Icon / label**: `components/phoneToolMeta.ts` (labels reuse `reader.chrome.tools.*`), icon in `MobileReaderIcons`.
+
+| Piece | Where |
+|---|---|
+| Catalogue, listing, kinds | core `app-models/phone-reader-tools.ts` (`toolsForFormat`, `isMarkTool`, `isDrawTool`) |
+| Active tool, layers `tools` / `toolOptions` / `toolFix` | core `app-models/phone-reader-chrome.ts` (`tool-pick { withOptions }`, `tool-clear`, `oneFingerTurnsAllowed`, `twoFingerTurnsAllowed`) |
+| Two-finger page turn | core `reader-gesture.ts` `recognizeTwoFingerSwipe` (spread change ≥ `PINCH_MAX_SPREAD_PX` = pinch) → `usePhonePageGestures` `twoFingerAllowed` |
+| Mark text tool marks at once | `useReadingSurface` (`markTool` effect, guard reset when the selection clears; `selection` is null while it is active) |
+| One current colour per format | `surface.lastColorHex` / `surface.setMarkColor` (the format store's `lastUsedColorHex`); `MobileHexColorPicker` shared by `MobileSelectionBar` and `ToolOptions` |
+| UI | `MobileToolsSheet`, `MobileActiveToolChip` (+ `ActiveToolAnnouncer`), `MobileToolFixDialog`, Tools button in `MobileReaderBottomBar` |
+
+Today only Highlight / Underline / Strikethrough are shipped, so the panel shows the Mark text group alone; the
+two-finger turn and "Fix it" are covered by core tests until 020-3 / 020-6 / 020-7 ship tools that use them.
+
 ## Mobile bridge
 
 `platforms/native/bridge/txt.ts` `txt.commit` — marks only (contract `contracts/mobile-txt-commit.md`), rows written

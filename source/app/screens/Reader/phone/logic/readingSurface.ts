@@ -3,7 +3,15 @@
  * reading-surface.md`): ONE object answering, for the open format, everything the phone chrome needs. Built by
  * `useReadingSurface` — the only place in `screens/Reader/phone/**` that branches on the book's format.
  */
-import type { HighlightStyleKind, Place, ReaderBookmark, ReaderHighlightBase, ZoomEdge } from '@core'
+import type {
+  HighlightStyleKind,
+  PhoneToolId,
+  Place,
+  ReaderBookmark,
+  ReaderHighlightBase,
+  ToolAvailability,
+  ZoomEdge,
+} from '@core'
 import type { EpubTocItem } from '../../../../components/reader/renderers/epub'
 
 export type SurfaceFormat = 'epub' | 'pdf' | 'md' | 'txt'
@@ -36,6 +44,12 @@ export interface SurfaceBookmarks {
   toggle: () => void
   jump: (bookmark: ReaderBookmark) => void
   remove: (id: string) => void
+}
+
+/** Spec 020-1: what the Tools panel needs from the open book — whether each listed tool can run now (FR-002). */
+export interface SurfaceTools {
+  /** Absent = ready. A sub-feature reports `unavailable` (with an optional fix) for its own tool. */
+  availability: Partial<Record<PhoneToolId, ToolAvailability>>
 }
 
 /** Which Appearance sections take effect in this format (FR-013). */
@@ -81,6 +95,10 @@ export interface ReadingSurface {
   /** Drops the native / renderer selection. */
   clearSelection: () => void
   lastColorHex: string
+  /** Spec 020-1 FR-003d: the ONE current mark colour of this format (selection bar and Mark text tool options). */
+  setMarkColor: (hex: string) => void
+  /** Spec 020-1: the Tools panel's availability per tool. */
+  tools: SurfaceTools
 
   appearance: SurfaceAppearance
   zoom?: SurfaceZoom

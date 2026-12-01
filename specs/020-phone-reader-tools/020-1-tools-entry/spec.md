@@ -7,7 +7,7 @@ FR-014 – FR-017, FR-022, FR-023) live there and apply here.
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Implemented — device pass (quickstart.md steps 1–12, T029) not run yet
 
 **Depends on**: nothing (first sub-feature; every tool of 020-3 … 020-9 is opened from here).
 

@@ -12,20 +12,30 @@
  *     a scroll or 4 s without interaction hides them (FR-008). They fade and never move the text (FR-009).
  *   - Page view (EPUB / PDF): swipes and edge taps turn pages through the core gesture classifier (FR-003 – FR-005).
  *   - A finished selection shows the colour bar at once (FR-015).
+ *   - Spec 020-1: the bottom bar's Tools button opens the Tools panel; the picked tool shows in a chip at the top centre
+ *     (✕ = normal reading, long-press / its name = its options); a Mark text tool marks each selection at once; while a
+ *     Draw tool is active one finger draws and a two-finger swipe turns the page.
  *
- * Not here (first-release scope): TXT editing, ink, shapes, typewriter, attachments, search, read aloud, translation,
- * snapshot, word count, export, annotation transfer, relink, keyboard shortcuts, audiobooks.
+ * Not here yet (later 020 sub-features): TXT editing, ink, shapes, typewriter, search, read aloud, translation,
+ * snapshot, word count. Never on the phone: attachments, export, relink, keyboard shortcuts.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { phoneTool, type PhoneToolId } from '@core'
 import { ReaderOpeningScreen } from '../../../components/reader/ReaderOpeningScreen'
 import { useT } from '../../../i18n'
 import { copyTextToClipboard } from '../../../utils/clipboard'
+import { ActiveToolAnnouncer, MobileActiveToolChip } from './components/MobileActiveToolChip'
 import { MobileAppearanceSheet } from './components/MobileAppearanceSheet'
 import { MobileMarkSheet } from './components/MobileMarkSheet'
 import { MobileMarksSheet } from './components/MobileMarksSheet'
 import { MobileReaderBottomBar, MobileReaderTopBar } from './components/MobileReaderBars'
 import { MobileSelectionBar } from './components/MobileSelectionBar'
+import { MobileSheet } from './components/MobileSheet'
 import { MobileTocSheet } from './components/MobileTocSheet'
+import { MobileToolFixDialog } from './components/MobileToolFixDialog'
+import { MobileToolsSheet } from './components/MobileToolsSheet'
+import { TOOL_LABEL } from './components/phoneToolMeta'
+import { ToolOptions } from './components/toolOptions'
 import { phoneChrome, usePhoneReaderChromeStore } from './logic/phoneReaderChromeStore'
 import { usePhonePageGestures } from './logic/usePhonePageGestures'
 import { useReadingSurface, type SurfacePageEvents } from './logic/useReadingSurface'
@@ -44,6 +54,10 @@ export default function MobileReaderScreen() {
   const toast = usePhoneReaderChromeStore((s) => s.toast)
   const topInsetPx = usePhoneReaderChromeStore((s) => s.topInsetPx)
   const sliderDragging = usePhoneReaderChromeStore((s) => s.sliderDragging)
+  const activeTool = usePhoneReaderChromeStore((s) => s.activeTool)
+  const clearTool = usePhoneReaderChromeStore((s) => s.clearTool)
+  /** The unavailable tool whose "Fix it" dialog is open (spec 020-1 FR-002). */
+  const [fixingTool, setFixingTool] = useState<PhoneToolId | null>(null)
   const dispatch = usePhoneReaderChromeStore((s) => s.dispatch)
   const openLayer = usePhoneReaderChromeStore((s) => s.openLayer)
   const closeLayer = usePhoneReaderChromeStore((s) => s.closeLayer)
@@ -118,7 +132,9 @@ export default function MobileReaderScreen() {
 
   const gestures = usePhonePageGestures({
     view,
-    allowed: () => phoneChrome.swipesAllowed() && !opening.visible,
+    // Spec 020-1 FR-003b: while a Draw tool is active one finger draws; a two-finger swipe turns the page instead.
+    allowed: () => phoneChrome.oneFingerTurnsAllowed() && !opening.visible,
+    twoFingerAllowed: () => phoneChrome.twoFingerTurnsAllowed() && !opening.visible,
     moverRef,
     pageRef: surfaceRef,
     turn: turnPage,
@@ -203,6 +219,14 @@ export default function MobileReaderScreen() {
   }
 
   const has = (layer: (typeof layers)[number]) => layers.includes(layer)
+  /** The chip stays over the page, but not over a sheet or dialog (contracts/tools-ui.md). */
+  const covered = layers.some((layer) => layer !== 'selection')
+  const openTools = () => {
+    // One layer at a time: a selection is dropped before the Tools panel opens (spec 020-1 edge case).
+    if (surface.selection) surface.clearSelection()
+    openLayer('tools')
+  }
+  const fixing = fixingTool ? surface.tools.availability[fixingTool] : undefined
 
   return (
     <div
@@ -232,10 +256,61 @@ export default function MobileReaderScreen() {
       {openingScreen}
 
       <MobileReaderTopBar visible={barsVisible} title={reader.title} onBack={reader.leave} bookmarks={surface.bookmarks} />
-      <MobileReaderBottomBar visible={barsVisible && !hasSelection} surface={surface} onOpen={openLayer} />
+      <MobileReaderBottomBar
+        visible={barsVisible && !hasSelection}
+        surface={surface}
+        onOpen={(layer) => (layer === 'tools' ? openTools() : openLayer(layer))}
+      />
+
+      {activeTool && !covered ? (
+        <MobileActiveToolChip
+          tool={activeTool}
+          barsVisible={barsVisible}
+          onOptions={() => openLayer('toolOptions')}
+          onOff={clearTool}
+        />
+      ) : null}
+      <ActiveToolAnnouncer tool={activeTool} />
 
       {surface.selection ? (
-        <MobileSelectionBar selection={surface.selection} lastColorHex={surface.lastColorHex} onCopy={copyText} />
+        <MobileSelectionBar
+          selection={surface.selection}
+          lastColorHex={surface.lastColorHex}
+          onColorChange={surface.setMarkColor}
+          onCopy={copyText}
+        />
+      ) : null}
+
+      {has('tools') ? (
+        <MobileToolsSheet
+          surface={surface}
+          onFix={(tool) => {
+            setFixingTool(tool)
+            openLayer('toolFix')
+          }}
+          onClose={() => closeLayer('tools')}
+        />
+      ) : null}
+
+      {has('toolFix') && fixingTool && fixing?.status === 'unavailable' ? (
+        <MobileToolFixDialog
+          toolName={t(TOOL_LABEL[fixingTool])}
+          availability={fixing}
+          onClose={() => {
+            closeLayer('toolFix')
+            setFixingTool(null)
+          }}
+        />
+      ) : null}
+
+      {has('toolOptions') && activeTool && phoneTool(activeTool).hasOptions ? (
+        <MobileSheet
+          title={t('reader.phone.tools.options', { tool: t(TOOL_LABEL[activeTool]) })}
+          onClose={() => closeLayer('toolOptions')}
+          dim={false}
+        >
+          <ToolOptions tool={activeTool} surface={surface} />
+        </MobileSheet>
       ) : null}
 
       {has('toc') ? (

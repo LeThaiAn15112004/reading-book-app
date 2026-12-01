@@ -9,7 +9,7 @@
  *     pending Markdown / TXT selection, the text percentage), so `useReadingSurface` keeps no React state of its own.
  *
  * Back (`useBackClose` on each layer), auto-hide (the idle timer below) and swipe page turns (`swipesAllowed`) all read
- * this one store.
+ * this one store. Spec 020-1 adds the active tool (`activeTool`, rules in the same reducer): no second store.
  */
 import { create } from 'zustand'
 import {
@@ -17,13 +17,16 @@ import {
   CHROME_TOAST_MS,
   idleTimerRunning,
   initialChromeState,
+  oneFingerTurnsAllowed,
   reduceChrome,
   swipesAllowed,
   topLayer,
+  twoFingerTurnsAllowed,
   type ChromeEvent,
   type ChromeLayer,
   type ChromeState,
   type MdHeadingInfo,
+  type PhoneToolId,
 } from '@core'
 import type { MdSelectionInfo } from '../../../../components/reader/renderers/md'
 import type { TxtSelectionInfo } from '../../../../components/reader/renderers/txt'
@@ -55,6 +58,10 @@ interface PhoneReaderChromeStore extends ChromeState {
   showToast: (text: string | null) => void
   openLayer: (layer: ChromeLayer) => void
   closeLayer: (layer: ChromeLayer) => void
+  /** Spec 020-1: make a tool active (closes the Tools panel); `withOptions` also opens its options sheet. */
+  pickTool: (tool: PhoneToolId, withOptions?: boolean) => void
+  /** Back to normal reading (the chip's ✕). */
+  clearTool: () => void
   setLive: (patch: Partial<PhoneSurfaceLive>) => void
   /** A different book (or none): everything back to its opening state. */
   resetFor: (bookId: string | null) => void
@@ -97,8 +104,8 @@ export const usePhoneReaderChromeStore = create<PhoneReaderChromeStore>()((set, 
       const before = get()
       const next = reduceChrome(before, event)
       if (next !== before) {
-        const { bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt } = next
-        set({ bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt })
+        const { bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt, activeTool } = next
+        set({ bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt, activeTool })
       }
       // Every interaction restarts the countdown; the timer's own event and toasts do not count as one.
       syncIdle(event.type !== 'idle-elapsed' && event.type !== 'toast' && event.type !== 'toast-expired')
@@ -124,6 +131,8 @@ export const usePhoneReaderChromeStore = create<PhoneReaderChromeStore>()((set, 
 
     openLayer: (layer) => get().dispatch({ type: 'layer-open', layer }),
     closeLayer: (layer) => get().dispatch({ type: 'layer-close', layer }),
+    pickTool: (tool, withOptions = false) => get().dispatch({ type: 'tool-pick', tool, withOptions }),
+    clearTool: () => get().dispatch({ type: 'tool-clear' }),
 
     setLive: (patch) => set({ live: { ...get().live, ...patch } }),
 
@@ -142,9 +151,13 @@ export const usePhoneReaderChromeStore = create<PhoneReaderChromeStore>()((set, 
 export const phoneChrome = {
   get: () => usePhoneReaderChromeStore.getState(),
   swipesAllowed: () => swipesAllowed(usePhoneReaderChromeStore.getState()),
+  /** Spec 020-1 FR-003b: one finger turns pages unless a Draw tool has it; two fingers turn only then. */
+  oneFingerTurnsAllowed: () => oneFingerTurnsAllowed(usePhoneReaderChromeStore.getState()),
+  twoFingerTurnsAllowed: () => twoFingerTurnsAllowed(usePhoneReaderChromeStore.getState()),
 }
 
 export const useBarsVisible = () => usePhoneReaderChromeStore((s) => s.barsVisible)
 export const useTopLayer = () => usePhoneReaderChromeStore((s) => topLayer(s))
 export const useHasLayer = (layer: ChromeLayer) => usePhoneReaderChromeStore((s) => s.layers.includes(layer))
 export const useSwipesAllowed = () => usePhoneReaderChromeStore((s) => swipesAllowed(s))
+export const useActiveTool = () => usePhoneReaderChromeStore((s) => s.activeTool)

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   idleTimerRunning,
   initialChromeState,
+  oneFingerTurnsAllowed,
   reduceChrome,
   swipesAllowed,
+  twoFingerTurnsAllowed,
   topLayer,
   type ChromeEvent,
   type ChromeState,
@@ -24,6 +26,7 @@ describe('reduceChrome (spec 019 FR-008 / FR-021)', () => {
       toast: { id: 3, text: 'x' },
       topInsetPx: 52,
       lastTapAt: 1000,
+      activeTool: 'highlight',
     }
     const next = reduceChrome(busy, { type: 'open-book', bookId: 'b2' })
     expect(next).toEqual({
@@ -34,6 +37,7 @@ describe('reduceChrome (spec 019 FR-008 / FR-021)', () => {
       toast: null,
       topInsetPx: 52,
       lastTapAt: null,
+      activeTool: null,
     })
   })
 
@@ -125,5 +129,75 @@ describe('reduceChrome (spec 019 FR-008 / FR-021)', () => {
     expect(idleTimerRunning(withLayer)).toBe(false)
     expect(idleTimerRunning(reduceChrome(s, { type: 'slider-drag', on: true }))).toBe(false)
     expect(idleTimerRunning(initialChromeState('b1'))).toBe(false)
+  })
+})
+
+describe('active tool (spec 020-1 FR-003 – FR-005)', () => {
+  it('starts with no tool', () => {
+    expect(initialChromeState('b1').activeTool).toBeNull()
+  })
+
+  it('tool-pick sets the tool and closes the Tools panel and anything above it (FR-003c)', () => {
+    const s = run(shown(), { type: 'layer-open', layer: 'tools' }, { type: 'layer-open', layer: 'toolFix' })
+    const next = reduceChrome(s, { type: 'tool-pick', tool: 'highlight' })
+    expect(next.activeTool).toBe('highlight')
+    expect(next.layers).toEqual([])
+  })
+
+  it('tool-pick keeps layers below the Tools panel', () => {
+    const s = run(shown(), { type: 'layer-open', layer: 'marks' }, { type: 'layer-open', layer: 'tools' })
+    expect(reduceChrome(s, { type: 'tool-pick', tool: 'underline' }).layers).toEqual(['marks'])
+  })
+
+  it('tool-pick withOptions closes the panel and opens the tool’s options (long-press on a row)', () => {
+    const s = run(shown(), { type: 'layer-open', layer: 'tools' })
+    const next = reduceChrome(s, { type: 'tool-pick', tool: 'highlight', withOptions: true })
+    expect(next.activeTool).toBe('highlight')
+    expect(next.layers).toEqual(['toolOptions'])
+    expect(topLayer(next)).toBe('toolOptions')
+  })
+
+  it('tool-clear goes back to normal reading and closes the options', () => {
+    const s = run(shown(), { type: 'tool-pick', tool: 'highlight' }, { type: 'layer-open', layer: 'toolOptions' })
+    const next = reduceChrome(s, { type: 'tool-clear' })
+    expect(next.activeTool).toBeNull()
+    expect(next.layers).toEqual([])
+    expect(reduceChrome(next, { type: 'tool-clear' })).toBe(next)
+  })
+
+  it('open-book resets the active tool (FR-005)', () => {
+    const s = run(shown(), { type: 'tool-pick', tool: 'strikethrough' })
+    expect(reduceChrome(s, { type: 'open-book', bookId: 'b2' }).activeTool).toBeNull()
+  })
+
+  it('a tap or Back closes the top layer and keeps the tool (SC-006)', () => {
+    const s = run(shown(), { type: 'tool-pick', tool: 'highlight' }, { type: 'layer-open', layer: 'toolOptions' })
+    const tapped = reduceChrome(s, { type: 'tap-middle' })
+    expect(tapped.layers).toEqual([])
+    expect(tapped.activeTool).toBe('highlight')
+    const closed = reduceChrome(s, { type: 'layer-close', layer: 'toolOptions' })
+    expect(closed.activeTool).toBe('highlight')
+  })
+
+  it('the bars may hide while a tool is active; the tool stays (the chip stays, FR-003)', () => {
+    const s = run(shown(), { type: 'tool-pick', tool: 'highlight' })
+    const hidden = reduceChrome(s, { type: 'idle-elapsed' })
+    expect(hidden.barsVisible).toBe(false)
+    expect(hidden.activeTool).toBe('highlight')
+  })
+
+  it('one finger turns pages except while a Draw tool is active; two fingers only then (FR-003b)', () => {
+    const plain = shown()
+    expect(oneFingerTurnsAllowed(plain)).toBe(true)
+    expect(twoFingerTurnsAllowed(plain)).toBe(false)
+    const marking = reduceChrome(plain, { type: 'tool-pick', tool: 'highlight' })
+    expect(oneFingerTurnsAllowed(marking)).toBe(true)
+    expect(twoFingerTurnsAllowed(marking)).toBe(false)
+    const drawing = reduceChrome(plain, { type: 'tool-pick', tool: 'pen' })
+    expect(oneFingerTurnsAllowed(drawing)).toBe(false)
+    expect(twoFingerTurnsAllowed(drawing)).toBe(true)
+    const covered = reduceChrome(drawing, { type: 'layer-open', layer: 'toolOptions' })
+    expect(oneFingerTurnsAllowed(covered)).toBe(false)
+    expect(twoFingerTurnsAllowed(covered)).toBe(false)
   })
 })

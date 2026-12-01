@@ -17,6 +17,8 @@ export const TAP_MAX_PX = 10
 export const TAP_MAX_MS = 350
 /** Width of each edge tap zone (Page view), as a share of the page width. */
 export const EDGE_SHARE = 0.2
+/** Two fingers whose distance changes by this much or more are a pinch (zoom), never a two-finger swipe. */
+export const PINCH_MAX_SPREAD_PX = 40
 
 export type GestureView = 'page' | 'scroll'
 
@@ -141,4 +143,33 @@ export function classifyGesture(input: GestureInput): GestureResult {
   const tap = recognizeTap(input)
   if (tap) return { kind: tap }
   return none
+}
+
+export interface TwoFingerSwipeInput {
+  view: GestureView
+  start: readonly [GesturePoint, GesturePoint]
+  end: readonly [GesturePoint, GesturePoint]
+  /** Page width, CSS px. */
+  width: number
+}
+
+/**
+ * A two-finger page turn (spec 020-1 FR-003b: while a Draw tool is active one finger draws). Page view only. Both fingers
+ * move the same way, mostly horizontally, by at least `SWIPE_MIN_PX` on average, and their distance stays about the same —
+ * a pinch (zoom) is never a turn. Null = not a two-finger swipe.
+ */
+export function recognizeTwoFingerSwipe(input: TwoFingerSwipeInput): SwipeKind | null {
+  if (input.view !== 'page') return null
+  const [a0, b0] = input.start
+  const [a1, b1] = input.end
+  const dxA = a1.x - a0.x
+  const dxB = b1.x - b0.x
+  if (dxA === 0 || dxB === 0 || Math.sign(dxA) !== Math.sign(dxB)) return null
+  const dx = (dxA + dxB) / 2
+  const dy = (a1.y - a0.y + (b1.y - b0.y)) / 2
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < SWIPE_RATIO * Math.abs(dy)) return null
+  const spread0 = Math.hypot(b0.x - a0.x, b0.y - a0.y)
+  const spread1 = Math.hypot(b1.x - a1.x, b1.y - a1.y)
+  if (Math.abs(spread1 - spread0) >= PINCH_MAX_SPREAD_PX) return null
+  return dx < 0 ? 'swipe-next' : 'swipe-prev'
 }

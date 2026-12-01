@@ -1,0 +1,78 @@
+import { phoneTool, type PhoneToolId } from '@core'
+import { useT } from '../../../../i18n'
+import { withLongPress } from '../../../../platforms/longPress'
+import { MobileReaderIcon } from './MobileReaderIcons'
+import { TOOL_LABEL, toolIcon } from './phoneToolMeta'
+
+/**
+ * The active-tool chip (spec 020-1, FR-003 / FR-003c): top centre, under the top bar while the bars show, below the
+ * status bar when they hide — so it is clear of the selection column on the left edge and the gesture area at the
+ * bottom. Icon + name + ✕: ✕ goes back to normal reading; a long-press on the chip, or a tap on the name, opens the
+ * tool's options (when it has some). The screen hides it while a sheet or dialog covers the page.
+ */
+export function MobileActiveToolChip({
+  tool,
+  barsVisible,
+  onOptions,
+  onOff,
+}: {
+  tool: PhoneToolId
+  barsVisible: boolean
+  onOptions: () => void
+  onOff: () => void
+}) {
+  const t = useT()
+  const name = t(TOOL_LABEL[tool])
+  const hasOptions = phoneTool(tool).hasOptions
+  const longPress = withLongPress<HTMLDivElement>((event) => {
+    event.preventDefault()
+    if (hasOptions) onOptions()
+  })
+
+  return (
+    <div
+      className="fixed left-1/2 z-[320] flex -translate-x-1/2 items-center rounded-full border border-lib-border bg-lib-surface-strong p-0.5 text-lib-text-strong shadow-xl"
+      style={{
+        top: barsVisible ? 'calc(var(--phone-reader-top-inset) + 8px)' : 'calc(var(--app-safe-top, env(safe-area-inset-top)) + 8px)',
+        WebkitTouchCallout: 'none',
+      }}
+      {...longPress}
+    >
+      {hasOptions ? (
+        <button
+          type="button"
+          onClick={onOptions}
+          aria-label={t('reader.phone.tools.options', { tool: name })}
+          aria-haspopup="dialog"
+          className="focus-ring flex min-h-[44px] items-center gap-2 rounded-full pr-2 pl-3 active:bg-lib-hint"
+        >
+          <MobileReaderIcon name={toolIcon(tool)} size={20} />
+          <span className="text-[14px] font-semibold">{name}</span>
+        </button>
+      ) : (
+        <span className="flex min-h-[44px] items-center gap-2 pr-2 pl-3">
+          <MobileReaderIcon name={toolIcon(tool)} size={20} />
+          <span className="text-[14px] font-semibold">{name}</span>
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onOff}
+        aria-label={t('reader.phone.tools.off', { tool: name })}
+        className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-lib-muted active:bg-lib-hint"
+      >
+        <MobileReaderIcon name="close" size={20} />
+      </button>
+    </div>
+  )
+}
+
+/** Announces "{tool} on" when a tool is picked, without moving focus (parent FR-016). Always mounted. */
+export function ActiveToolAnnouncer({ tool }: { tool: PhoneToolId | null }) {
+  const t = useT()
+  return (
+    <div role="status" aria-live="polite" className="sr-only">
+      {tool ? t('reader.phone.tools.on', { tool: t(TOOL_LABEL[tool]) }) : ''}
+    </div>
+  )
+}

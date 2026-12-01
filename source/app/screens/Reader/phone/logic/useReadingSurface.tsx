@@ -16,6 +16,7 @@ import { useParams } from 'react-router-dom'
 import {
   CfiLocation,
   PageRectLocation,
+  isMarkTool,
   isShapeStyleKind,
   placeFor,
   type InteractionTool,
@@ -50,13 +51,24 @@ import { useReaderCore } from '../../logic/reader-core/useReaderCore'
 import { useTxtOpeningReport } from '../../logic/reader-core/useTxtOpeningReport'
 import { currentChapterName, formatPlaceDetail } from '../../logic/readerPlace'
 import { usePhoneReaderChromeStore } from './phoneReaderChromeStore'
-import type { ActiveMark, MarkKind, ReadingSurface, SurfaceFormat, SurfaceSelection, SurfaceView } from './readingSurface'
+import {
+  MARK_STYLES,
+  type ActiveMark,
+  type MarkKind,
+  type ReadingSurface,
+  type SurfaceFormat,
+  type SurfaceSelection,
+  type SurfaceTools,
+  type SurfaceView,
+} from './readingSurface'
 import { SELECTION_STABLE_MS, useLiveSelection } from '../components/useLiveSelection'
 
 /** The phone has no Hand tool: the page scrolls and selects natively. */
 const TOOL: InteractionTool = 'select'
 const NO_TOC: readonly EpubTocItem[] = []
 const NO_MARKS: readonly ReaderHighlightBase[] = []
+/** Spec 020-1: every tool shipped so far can always run; later sub-features report their own availability here. */
+const ALL_TOOLS_READY: SurfaceTools = { availability: {} }
 
 /** What the page tells the phone chrome (wired by the screen to the gestures and the chrome store). */
 export interface SurfacePageEvents {
@@ -265,6 +277,11 @@ export function useReadingSurface({
     [pdfHighlights.highlights],
   )
 
+  // Read reactively, so a colour picked in the selection bar or a Mark text tool's options shows at once (020-1 FR-003d).
+  const txtLastColorHex = useTxtDocumentStore((s) => s.lastUsedColorHex)
+  /** Spec 020-1: the tool a touch on the page uses (null = normal reading). */
+  const activeTool = usePhoneReaderChromeStore((s) => s.activeTool)
+
   /** The open format's mark store, as one shape. */
   const markStore = useMemo(() => {
     switch (format) {
@@ -273,6 +290,7 @@ export function useReadingSurface({
           list: highlights.highlights as readonly ReaderHighlightBase[],
           active: highlights.activeHighlight?.highlight ?? null,
           lastColorHex: highlights.lastUsedColorHex,
+          setLastColor: (hex: string) => useHighlightsStore.setState({ lastUsedColorHex: hex }),
           open: (id: string) => highlights.openHighlightById(id),
           jump: (id: string) => {
             const row = highlights.highlights.find((h) => h.id === id)
@@ -290,6 +308,7 @@ export function useReadingSurface({
           list: pdfTextHighlights as readonly ReaderHighlightBase[],
           active: pdfHighlights.activeHighlight?.highlight ?? null,
           lastColorHex: pdfHighlights.lastUsedColorHex,
+          setLastColor: (hex: string) => usePdfHighlightsStore.setState({ lastUsedColorHex: hex }),
           open: (id: string) => pdfHighlights.openHighlight(id),
           jump: (id: string) => {
             const row = pdfHighlights.highlights.find((h) => h.id === id)
@@ -307,6 +326,7 @@ export function useReadingSurface({
           list: mdHighlights.highlights as readonly ReaderHighlightBase[],
           active: mdHighlights.activeHighlight?.highlight ?? null,
           lastColorHex: mdHighlights.lastUsedColorHex,
+          setLastColor: (hex: string) => useMdHighlightsStore.setState({ lastUsedColorHex: hex }),
           open: (id: string) => mdHighlights.openHighlight(id),
           jump: (id: string) => {
             const row = mdHighlights.highlights.find((h) => h.id === id)
@@ -323,7 +343,8 @@ export function useReadingSurface({
         return {
           list: txt.highlights as readonly ReaderHighlightBase[],
           active: txt.markup.activeHighlight?.highlight ?? null,
-          lastColorHex: useTxtDocumentStore.getState().lastUsedColorHex,
+          lastColorHex: txtLastColorHex,
+          setLastColor: (hex: string) => useTxtDocumentStore.setState({ lastUsedColorHex: hex }),
           open: (id: string) => txt.openHighlight(id),
           jump: (id: string) => {
             const row = txt.highlights.find((h) => h.id === id)
@@ -339,7 +360,7 @@ export function useReadingSurface({
       default:
         return null
     }
-  }, [format, highlights, pdfHighlights, pdfTextHighlights, mdHighlights, txt])
+  }, [format, highlights, pdfHighlights, pdfTextHighlights, mdHighlights, txt, txtLastColorHex])
 
   /** The mark opened with "Note": its panel opens on the note field. */
   const focusNoteIdRef = useRef<string | null>(null)
@@ -469,6 +490,25 @@ export function useReadingSurface({
         }
       : null
 
+  // ── Mark text tool active (spec 020-1 FR-003a) ───────────────────────────────────────────────────────────────
+  // A finished selection is marked at once in the tool's style and the current colour; the selection bar never shows.
+  // Each pending selection is marked once (a re-render must not mark it twice); the guard is dropped as soon as the
+  // selection clears (`markPending` clears it), so selecting the same words again marks them again.
+  const markTool: MarkKind | null =
+    isMarkTool(activeTool) && (MARK_STYLES as readonly string[]).includes(activeTool!) ? (activeTool as MarkKind) : null
+  const autoMarkedRef = useRef<string | null>(null)
+  const pendingKey = pendingText !== null && pendingText.trim() ? `${format}|${pendingText}` : null
+  useEffect(() => {
+    if (pendingKey === null) {
+      autoMarkedRef.current = null
+      return
+    }
+    if (!markTool || !markStore || autoMarkedRef.current === pendingKey) return
+    autoMarkedRef.current = pendingKey
+    markPending(markTool, markStore.lastColorHex)
+  }, [pendingKey, markTool, markStore, markPending])
+  const shownSelection = markTool ? null : selection
+
   // ── Moving ───────────────────────────────────────────────────────────────────────────────────────────────────
   const atStart =
     format === 'epub'
@@ -571,9 +611,11 @@ export function useReadingSurface({
           openMark: (id) => markStore.open(id),
           jumpToMark: (id) => markStore.jump(id),
           activeMark,
-          selection,
+          selection: shownSelection,
           clearSelection,
           lastColorHex: markStore.lastColorHex,
+          setMarkColor: markStore.setLastColor,
+          tools: ALL_TOOLS_READY,
           appearance: { text: format !== 'pdf', view: format === 'epub' || format === 'pdf', zoom: format === 'pdf' },
           zoom:
             format === 'pdf'

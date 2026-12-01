@@ -1,45 +1,37 @@
 import { useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { useBackClose } from '../../../../hooks/app/useBackClose'
 import { useT } from '../../../../i18n'
 import type { SurfaceSelection } from '../logic/readingSurface'
+import { MobileHexColorPicker } from './MobileHexColorPicker'
+import { hex6 } from './markColor'
 import { MobileReaderIcon } from './MobileReaderIcons'
 
 /** Keeps the native selection alive: a tap on a button must not collapse it before the action reads it. */
 const keepSelection = (event: ReactPointerEvent) => event.preventDefault()
 
-/**
- * The same for the colour picker, but only for a finger: a mouse needs its `mousedown` (react-colorful listens to
- * `mousedown` / `touchstart`, and cancelling a mouse `pointerdown` would swallow the `mousedown`).
- */
-const keepSelectionOnTouch = (event: ReactPointerEvent) => {
-  if (event.pointerType !== 'mouse') event.preventDefault()
-}
-
 const iconButton =
   'focus-ring flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-lib-text-strong active:bg-lib-hint'
-
-/** `#RRGGBB` of a stored colour (a custom mark may carry an alpha byte: `#RRGGBBAA`). */
-const hex6 = (hex: string) => (/^#[0-9a-f]{6}/i.test(hex) ? hex.slice(0, 7) : '#FFEB3B')
 
 /**
  * The selection bar, ONE step (spec 019, FR-015, SC-006): shown as soon as a selection is finished, as a vertical
  * column on the left edge of the screen — colour, highlight, underline, strike, note, copy, close. The colour is ONE
  * button (a swatch of the current colour) that opens a hex picker beside the column; highlight / underline / strike /
- * note use that colour, so a mark is still one tap. It starts from the last colour used. Back closes the picker first,
- * then clears the selection (FR-001).
+ * note use that colour, so a mark is still one tap. The colour is the format's ONE current mark colour (spec 020-1
+ * FR-003d), shared with the Mark text tools' options. Back closes the picker first, then clears the selection (FR-001).
  */
 export function MobileSelectionBar({
   selection,
   lastColorHex,
+  onColorChange,
   onCopy,
 }: {
   selection: SurfaceSelection
   lastColorHex: string
+  onColorChange: (hex: string) => void
   onCopy: (text: string) => void
 }) {
   const t = useT()
-  const [color, setColor] = useState(() => hex6(lastColorHex))
+  const color = hex6(lastColorHex)
   const [pickerOpen, setPickerOpen] = useState(false)
   useBackClose(true, selection.close)
   useBackClose(pickerOpen, () => setPickerOpen(false))
@@ -132,30 +124,9 @@ export function MobileSelectionBar({
         <div
           role="dialog"
           aria-label={t('reader.phone.selection.colorPicker')}
-          className="flex w-[212px] flex-col gap-3 rounded-2xl border border-lib-border bg-lib-surface-strong p-3 shadow-2xl"
-          onPointerDown={keepSelectionOnTouch}
+          className="w-[212px] rounded-2xl border border-lib-border bg-lib-surface-strong p-3 shadow-2xl"
         >
-          <HexColorPicker color={color} onChange={setColor} style={{ width: '100%', height: 168 }} />
-          <label className="flex items-center gap-2">
-            <span
-              aria-hidden
-              className="block h-9 w-9 shrink-0 rounded-lg"
-              style={{ background: color, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.12)' }}
-            />
-            <span className="sr-only">{t('reader.phone.selection.hex')}</span>
-            <span aria-hidden className="text-[16px] text-lib-muted">
-              #
-            </span>
-            <HexColorInput
-              color={color}
-              onChange={setColor}
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              // 16 px: iOS zooms the page into a smaller field on focus.
-              className="h-11 min-w-0 flex-1 rounded-lg border border-lib-border bg-lib-input px-2 font-mono text-[16px] text-lib-text uppercase"
-            />
-          </label>
+          <MobileHexColorPicker value={color} onChange={onColorChange} />
         </div>
       ) : null}
     </div>

@@ -162,8 +162,8 @@ function ProgressSlider({ surface }: { surface: ReadingSurface }) {
 
 /**
  * Bottom bar (spec 019, FR-010 / FR-010a / FR-017, SC-004): one compact block of at most 64 dp plus the gesture area —
- * the place (chapter name and place in it) above the slider and three icon buttons. Screen-reader order: Previous /
- * Next page (visually hidden, Page view), place, slider, Contents, Notes, Appearance.
+ * the place (chapter name and place in it) above the slider and the icon buttons. Screen-reader order: Previous /
+ * Next page (visually hidden, Page view), place, slider, Contents, Notes, Appearance, Tools (spec 020-1 FR-001).
  */
 export function MobileReaderBottomBar({
   visible,
@@ -172,10 +172,11 @@ export function MobileReaderBottomBar({
 }: {
   visible: boolean
   surface: ReadingSurface
-  onOpen: (layer: Extract<ChromeLayer, 'toc' | 'marks' | 'appearance'>) => void
+  onOpen: (layer: Extract<ChromeLayer, 'toc' | 'marks' | 'appearance' | 'tools'>) => void
 }) {
   const t = useT()
   const turn = surface.turn
+  const toolsOpen = usePhoneReaderChromeStore((s) => s.layers.includes('tools'))
   return (
     <footer
       aria-hidden={!visible}
@@ -209,6 +210,16 @@ export function MobileReaderBottomBar({
           </button>
           <button type="button" className={iconButton} onClick={() => onOpen('appearance')} aria-label={t('reader.phone.bars.appearance')}>
             <MobileReaderIcon name="appearance" />
+          </button>
+          <button
+            type="button"
+            className={iconButton}
+            onClick={() => onOpen('tools')}
+            aria-label={t('reader.phone.tools.open')}
+            aria-haspopup="dialog"
+            aria-expanded={toolsOpen}
+          >
+            <MobileReaderIcon name="tools" />
           </button>
         </nav>
       </div>

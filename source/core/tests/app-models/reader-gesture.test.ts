@@ -4,7 +4,11 @@ import {
   isSwipeCandidate,
   recognizeSwipe,
   recognizeTap,
+  recognizeTwoFingerSwipe,
+  PINCH_MAX_SPREAD_PX,
+  SWIPE_MIN_PX,
   type GestureInput,
+  type GesturePoint,
 } from '../../src/app-models/reader-gesture.js'
 
 const W = 400
@@ -143,5 +147,38 @@ describe('recognizeTap / recognizeSwipe — one rule each, never both', () => {
     expect(kind(gesture({ dx: -150 }))).toBe('swipe-next')
     expect(kind(gesture({ dx: 5, ms: 80 }))).toBe('tap-middle')
     expect(kind(gesture({ dx: -30, ms: 400 }))).toBe('none')
+  })
+})
+
+describe('recognizeTwoFingerSwipe (spec 020-1 FR-003b)', () => {
+  const pt = (x: number, y = 300, t = 1000): GesturePoint => ({ x, y, t })
+  /** Two fingers 100 px apart, each moved by (dx1, dy) / (dx2, dy). */
+  const two = (dx1: number, dx2 = dx1, dy = 0, view: 'page' | 'scroll' = 'page') =>
+    recognizeTwoFingerSwipe({
+      start: [pt(150), pt(250)],
+      end: [pt(150 + dx1, 300 + dy, 1200), pt(250 + dx2, 300 + dy, 1200)],
+      width: W,
+      view,
+    })
+
+  it('both fingers left = next page, right = previous page', () => {
+    expect(two(-80)).toBe('swipe-next')
+    expect(two(80)).toBe('swipe-prev')
+  })
+
+  it('a pinch (the fingers move apart or together) is never a page turn', () => {
+    expect(two(-80, -80 + PINCH_MAX_SPREAD_PX)).toBeNull()
+    expect(two(80 - PINCH_MAX_SPREAD_PX, 80)).toBeNull()
+    expect(two(-60, 60)).toBeNull()
+  })
+
+  it('needs a long enough, mostly horizontal, same-direction move', () => {
+    expect(two(-(SWIPE_MIN_PX - 1))).toBeNull()
+    expect(two(-60, -60, 80)).toBeNull()
+    expect(two(-80, 10)).toBeNull()
+  })
+
+  it('Scroll view never turns', () => {
+    expect(two(-80, -80, 0, 'scroll')).toBeNull()
   })
 })

@@ -1,0 +1,46 @@
+import type { MessageKey, PhoneToolGroup, PhoneToolId } from '@core'
+import type { MobileReaderIconName } from './MobileReaderIcons'
+
+/**
+ * Labels and icons of the phone tools (spec 020-1). Names reuse the computer toolbar's keys (`reader.chrome.tools.*`,
+ * `reader.chrome.groups.*`) so a tool is called the same on both hosts.
+ */
+export const TOOL_LABEL: Record<PhoneToolId, MessageKey> = {
+  edit: 'reader.chrome.tools.edit',
+  search: 'reader.chrome.tools.search',
+  speech: 'reader.chrome.tools.speech',
+  translate: 'reader.chrome.tools.translate',
+  highlight: 'reader.chrome.tools.highlight',
+  underline: 'reader.chrome.tools.underline',
+  squiggly: 'reader.chrome.tools.squiggly',
+  strikethrough: 'reader.chrome.tools.strikethrough',
+  replace: 'reader.chrome.tools.replace',
+  insert: 'reader.chrome.tools.insert',
+  pen: 'reader.chrome.tools.pen',
+  shape: 'reader.chrome.tools.shape',
+  eraser: 'reader.chrome.tools.eraser',
+  typewriter: 'reader.chrome.tools.typewriter',
+  snapshot: 'reader.chrome.tools.snapshot',
+  wordCount: 'reader.chrome.tools.wordCount',
+}
+
+export const GROUP_LABEL: Record<PhoneToolGroup, MessageKey> = {
+  navigate: 'reader.chrome.groups.navigate',
+  mark: 'reader.chrome.groups.annotation',
+  draw: 'reader.chrome.groups.freehand',
+  tools: 'reader.chrome.groups.tools',
+}
+
+/** Tools without an icon of their own yet use the wrench; each sub-feature adds its tool's icon when it ships. */
+export function toolIcon(id: PhoneToolId): MobileReaderIconName {
+  switch (id) {
+    case 'highlight':
+      return 'highlight'
+    case 'underline':
+      return 'underline'
+    case 'strikethrough':
+      return 'strike'
+    default:
+      return 'tools'
+  }
+}

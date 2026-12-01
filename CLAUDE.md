@@ -461,6 +461,17 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   PDF has Page / Scroll per book (`book.prefs.viewMode`); chapter names come from the book (`logic/readerPlace.ts`, also
   Desktop bookmark labels; `FAKE_CHAPTERS` is demo-only); one-step marking; TXT marks saved through the phone
   `txt.commit` (marks only, one host transaction). Never pass stand-in callbacks to the shared renderers.
+  **Tools entry (spec 020-1, `specs/020-phone-reader-tools/020-1-tools-entry/`)**: the bottom bar's Tools button opens
+  `MobileToolsSheet`, listing core `app-models/phone-reader-tools.ts` (`PHONE_TOOLS`: a tool shows only when
+  `shippedOnPhone` AND its format matches — a 020 sub-feature ships its tool by flipping that flag; Hand / File
+  Attachment are never in it). The active tool is `activeTool` in the SAME chrome reducer (reset on `open-book`, no
+  second store), shown by `MobileActiveToolChip` at the top centre (✕ = normal reading; long-press / its name = its
+  options sheet, `toolOptions.tsx`). A Mark text tool marks each finished selection at once (`useReadingSurface`, no
+  selection bar); its option is the colour — ONE current colour per format (`surface.setMarkColor` = the format store's
+  `lastUsedColorHex`), shared with the selection bar (a left vertical column; one hex picker, `MobileHexColorPicker`).
+  A Draw tool takes the one-finger touch: `oneFingerTurnsAllowed` / `twoFingerTurnsAllowed` + core
+  `recognizeTwoFingerSwipe` (a pinch is never a turn). A tool that cannot run now reports `unavailable` (+ optional
+  `fix`) in `surface.tools.availability` → `MobileToolFixDialog`.
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core

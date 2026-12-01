@@ -3,10 +3,24 @@
  * shown and which layers are open, as one pure reducer. The app's `phoneReaderChromeStore` holds the state; Back,
  * auto-hide and swipe page turns all read it. Pure: no DOM, no timers (the store runs the idle timer from
  * `idleTimerRunning`).
+ *
+ * Spec 020-1 adds the ACTIVE TOOL (one at a time, session-only): it is not a layer — it stays with every layer closed and
+ * with the bars hidden — and it changes what a touch on the page does (`oneFingerTurnsAllowed`, `twoFingerTurnsAllowed`).
  */
+import { isDrawTool, type PhoneToolId } from './phone-reader-tools.js'
 
 /** Layers over the page, listed bottom to top in the order they were opened (top = last). */
-export type ChromeLayer = 'selection' | 'toc' | 'marks' | 'appearance' | 'mark' | 'confirm'
+export type ChromeLayer =
+  | 'selection'
+  | 'toc'
+  | 'marks'
+  | 'appearance'
+  | 'mark'
+  | 'confirm'
+  /** Spec 020-1: the Tools panel, the active tool's options sheet, the "Fix it" dialog of an unavailable tool. */
+  | 'tools'
+  | 'toolOptions'
+  | 'toolFix'
 
 export interface ChromeToast {
   id: number
@@ -25,6 +39,8 @@ export interface ChromeState {
   topInsetPx: number
   /** When the last tap on the page was acted on (ms, the caller's clock); null = none yet for this book. */
   lastTapAt: number | null
+  /** Spec 020-1: the tool a touch on the page uses; null = normal reading (select). Reset by `open-book` (FR-005). */
+  activeTool: PhoneToolId | null
 }
 
 export type ChromeEvent =
@@ -42,6 +58,10 @@ export type ChromeEvent =
   | { type: 'toast'; text: string }
   | { type: 'toast-expired'; id: number }
   | { type: 'top-inset'; px: number }
+  /** Make a tool active; closes the Tools panel (FR-003c). `withOptions` also opens its options (long-press on a row). */
+  | { type: 'tool-pick'; tool: PhoneToolId; withOptions?: boolean }
+  /** Back to normal reading (the chip's ✕); closes the tool's options. */
+  | { type: 'tool-clear' }
 
 /** Bars hide after this long without interaction (FR-008). */
 export const CHROME_IDLE_MS = 4000
@@ -57,7 +77,16 @@ export const TAP_DEDUPE_MS = 300
 export const TAP_SCROLL_GRACE_MS = 500
 
 export function initialChromeState(bookId: string | null = null): ChromeState {
-  return { bookId, barsVisible: false, layers: [], sliderDragging: false, toast: null, topInsetPx: 0, lastTapAt: null }
+  return {
+    bookId,
+    barsVisible: false,
+    layers: [],
+    sliderDragging: false,
+    toast: null,
+    topInsetPx: 0,
+    lastTapAt: null,
+    activeTool: null,
+  }
 }
 
 export function reduceChrome(state: ChromeState, event: ChromeEvent): ChromeState {
@@ -103,12 +132,36 @@ export function reduceChrome(state: ChromeState, event: ChromeEvent): ChromeStat
       return state.toast?.id === event.id ? { ...state, toast: null } : state
     case 'top-inset':
       return state.topInsetPx === event.px ? state : { ...state, topInsetPx: event.px }
+    case 'tool-pick': {
+      const at = state.layers.indexOf('tools')
+      const layers = at < 0 ? state.layers : state.layers.slice(0, at)
+      return {
+        ...state,
+        activeTool: event.tool,
+        layers: event.withOptions ? [...layers.filter((l) => l !== 'toolOptions'), 'toolOptions'] : layers,
+      }
+    }
+    case 'tool-clear': {
+      if (state.activeTool === null && !state.layers.includes('toolOptions')) return state
+      const at = state.layers.indexOf('toolOptions')
+      return { ...state, activeTool: null, layers: at < 0 ? state.layers : state.layers.slice(0, at) }
+    }
   }
 }
 
 /** Page turns by swipe or edge tap only with nothing over the page (FR-004). */
 export function swipesAllowed(state: ChromeState): boolean {
   return state.layers.length === 0
+}
+
+/** One-finger swipe / edge tap turns the page: nothing over the page and no Draw tool active (spec 020-1 FR-003b). */
+export function oneFingerTurnsAllowed(state: ChromeState): boolean {
+  return swipesAllowed(state) && !isDrawTool(state.activeTool)
+}
+
+/** A two-finger swipe turns the page only while a Draw tool has the one-finger touch (spec 020-1 FR-003b). */
+export function twoFingerTurnsAllowed(state: ChromeState): boolean {
+  return swipesAllowed(state) && isDrawTool(state.activeTool)
 }
 
 /** The idle timer counts only while the bars show over a bare page and the slider is not held. */

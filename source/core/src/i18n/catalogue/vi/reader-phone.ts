@@ -95,6 +95,16 @@ export const vi = {
     copy: 'Sao chép',
     close: 'Đóng',
   },
+  tools: {
+    open: 'Công cụ',
+    title: 'Công cụ',
+    on: 'Đang dùng {tool}',
+    off: 'Tắt {tool}',
+    options: 'Tùy chọn {tool}',
+    colour: 'Màu',
+    fixFailed: 'Chưa khắc phục được. Hãy thử lại.',
+    cancel: 'Hủy',
+  },
   screen: {
     page: 'Trang {page}',
     copied: 'Đã sao chép.',

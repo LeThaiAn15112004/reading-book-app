@@ -92,6 +92,16 @@ export const en = {
     copy: 'Copy',
     close: 'Close',
   },
+  tools: {
+    open: 'Tools',
+    title: 'Tools',
+    on: '{tool} on',
+    off: 'Turn off {tool}',
+    options: '{tool} options',
+    colour: 'Color',
+    fixFailed: 'Could not fix it. Try again.',
+    cancel: 'Cancel',
+  },
   screen: {
     page: 'Page {page}',
     copied: 'Copied.',

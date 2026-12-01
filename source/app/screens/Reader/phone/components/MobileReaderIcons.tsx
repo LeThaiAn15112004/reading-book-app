@@ -27,6 +27,8 @@ export type MobileReaderIconName =
   | 'minus'
   | 'plus'
   | 'edit'
+  | 'tools'
+  | 'highlight'
 
 const PATHS: Record<MobileReaderIconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -85,6 +87,17 @@ const PATHS: Record<MobileReaderIconName, ReactNode> = {
   minus: <path d="M5 12h14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
+  /** Spec 020-1: the bottom bar's Tools button (a wrench). */
+  tools: (
+    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+  ),
+  /** Spec 020-1: Highlight in the Tools panel / chip (a marker over a line). */
+  highlight: (
+    <>
+      <path d="m9 14.5 6.5-9.5 3.5 2.5-6.5 9.5H9z" />
+      <path d="M9 14.5 7.5 17h3M4 20.5h16" />
+    </>
+  ),
 }
 
 export function MobileReaderIcon({ name, size = 22, className }: { name: MobileReaderIconName; size?: number; className?: string }) {

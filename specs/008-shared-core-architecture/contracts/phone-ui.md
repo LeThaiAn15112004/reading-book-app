@@ -147,7 +147,10 @@ is not enough.
   Session-only, reset when another book opens. The existing stores hold book data (highlights, TXT document, session),
   not chrome; component state was the defect spec 019 names: Back (`useBackClose`), auto-hide and swipe page turns
   must all consult the SAME layer stack, from different components. Its rules are the pure core reducer
-  `app-models/phone-reader-chrome.ts`.
+  `app-models/phone-reader-chrome.ts`. Spec 020-1 adds, in the SAME store and reducer (no new store): the active tool
+  (`activeTool`, one at a time, reset when another book opens) and the layers `tools` / `toolOptions` / `toolFix` — the
+  active tool decides what a touch on the page does, so Back, the gestures and the selection must read it from the one
+  chrome state too.
 
 ### Risks to verify before building the Mobile Reader
 
