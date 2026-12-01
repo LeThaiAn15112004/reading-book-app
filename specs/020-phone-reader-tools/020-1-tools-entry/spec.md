@@ -22,6 +22,8 @@ FR-014 – FR-017, FR-022, FR-023) live there and apply here.
 - Q: Where does the active-tool chip sit? → A: Top centre — just under the top bar while the bars show, at the top of the screen (below the status bar) when they hide; it shows the tool's icon, its name and ✕.
 - Q: What does a tap on a disabled tool in the Tools panel do? → A: The reason is always shown under the tool's name; when the phone can fix it (download a model, install a voice) the tap opens a short dialog with the reason and a "Fix it" action; when nothing can fix it the tap does nothing.
 - Q: Does the Tools panel close once a tool is picked? → A: Yes, at once; tapping the tool's name on the chip opens that tool's options sheet (when it has options), the chip's ✕ turns the tool off. (In the answers above, "Done" means the chip's ✕.)
+- Q: How is "at most 2 taps" counted, given the bars open hidden (spec 019)? → A: 2 taps while the bars show (Tools → tool); 3 when they are hidden (one tap shows them); scrolling the Tools panel to reach a tool is not a tap.
+- Q: Where may a tool's controls be? → A: On the reader's bars, the active-tool chip or a sheet — anywhere touch reaches; never only through keyboard shortcuts.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -89,7 +91,7 @@ the panel closes at once; the chip's ✕ returns to normal reading. Until other 
 - **FR-003**: Picking a tool MUST make it the active tool, show it in an always-visible chip at the top centre while
   active (under the top bar when the bars show, below the status bar when they hide; tool icon, name and ✕, at least
   44 × 44 pt to tap), and offer a one-tap return to normal reading through the chip's ✕.
-- **FR-003c**: Picking a tool MUST close the Tools panel at once, so the tool is in use after 2 taps (Tools → tool).
+- **FR-003c**: Picking a tool MUST close the Tools panel at once, so the tool is in use after 2 taps (Tools → tool) while the bars show (SC-001).
   Tapping the tool's name on the chip MUST open that tool's options sheet when the tool has options (colour, thickness …;
   its contents belong to the tool's own sub-feature) and do nothing otherwise; the options sheet closes on Back like
   every layer and keeps the tool active.
@@ -100,8 +102,8 @@ the panel closes at once; the chip's ✕ returns to normal reading. Until other 
   tap); a two-finger swipe MUST turn the page without turning the tool off.
 - **FR-004**: Every tool panel and option sheet MUST close on Android Back before the book does, innermost layer first.
 - **FR-005**: The active tool MUST reset to normal reading when the book is closed or another book is opened.
-- **FR-013**: Every phone tool MUST be adapted to touch: its controls live in the bottom bar or a sheet, never in keyboard
-  shortcuts; results are the same as on the computer.
+- **FR-013**: Every phone tool MUST be usable by touch: its controls live on the reader's bars, the active-tool chip or a
+  sheet, never only in keyboard shortcuts; results are the same as on the computer.
 
 ### Key Entities
 
@@ -113,7 +115,8 @@ the panel closes at once; the chip's ✕ returns to normal reading. Until other 
 
 ### Measurable Outcomes
 
-- **SC-001**: A reader reaches any shipped tool from the open book in at most 2 taps.
+- **SC-001**: A reader reaches any shipped tool from the open book in at most 2 taps while the bars show (Tools → tool),
+  3 when the bars are hidden (one tap shows them). Scrolling the Tools panel to reach a tool is not counted as a tap.
 - **SC-002**: For each format, the Tools panel lists every shipped tool the computer offers for that format; zero tools
   are shown for a format that does not support them.
 - **SC-006**: Android Back closes the innermost open tool layer first in 100 % of tested layers (Tools panel, tool options,
