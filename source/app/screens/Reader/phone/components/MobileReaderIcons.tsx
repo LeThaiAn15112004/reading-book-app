@@ -87,9 +87,16 @@ const PATHS: Record<MobileReaderIconName, ReactNode> = {
   minus: <path d="M5 12h14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
-  /** Spec 020-1: the bottom bar's Tools button (a wrench). */
+  /**
+   * Spec 020-1: the bottom bar's Tools button — an open book with a pen writing on it ("tools for reading"), so it is
+   * not mistaken for settings (a gear / wrench).
+   */
   tools: (
-    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+    <>
+      <path d="M2 6c2.9-1.2 5.9-1.2 9 .7v12.6c-3.1-1.9-6.1-1.9-9-.7z" />
+      <path d="M11 6.7c3.1-1.9 6.1-1.9 9-.7v5M11 19.3c1.2-.7 2.4-1.2 3.6-1.4" />
+      <path d="m14.8 19.6.5-2.9 5.6-5.6a1.5 1.5 0 0 1 2.1 2.1l-5.6 5.6z" />
+    </>
   ),
   /** Spec 020-1: Highlight in the Tools panel / chip (a marker over a line). */
   highlight: (
