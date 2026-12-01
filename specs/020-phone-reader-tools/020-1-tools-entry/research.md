@@ -75,10 +75,22 @@ No `NEEDS CLARIFICATION` was left in the Technical Context; the decisions below 
 - **Rationale**: the fixes themselves (model download, voice install) belong to 020-6 / 020-7; 020-1 only provides the
   slot so those sub-features plug in.
 
+## R9 — Editing a tool's settings: long-press (FR-003c, FR-003d)
+
+- **Decision**: a long-press (the existing `withLongPress` adapter, 500 ms, < 10 px) on a tool's row in the Tools panel
+  or on the active-tool chip opens its options sheet; a tap on the chip's name does the same. Mark text tools get one
+  option, the colour, through the hex picker extracted from `MobileSelectionBar`; the colour is the format store's
+  `lastUsedColorHex`, written through a new `surface.setMarkColor`.
+- **Rationale**: long-press is the phone's equivalent of the computer's right-click on a tool (which opens that tool's
+  defaults). The tap on the chip's name keeps the options reachable without a long-press (screen readers, motor
+  impairments — WCAG 2.5.1 pointer gestures). One colour shared by the bar and the tool means no second "current colour".
+- **Alternatives**: tap-only on the chip's name — rejected (long-press asked for); a colour row inside the chip —
+  rejected, the chip must stay small at the top centre.
+
 ## R8 — Opening Tools while text is selected; options sheet
 
 - **Decision**: the Tools button calls `clearSelection()` before `layer-open: tools` (edge case: one layer at a time).
-  Options: a tool may declare `hasOptions`; the chip's name opens the `toolOptions` layer, whose content each later
-  sub-feature renders through a `renderToolOptions(toolId)` slot. In 020-1 no shipped tool has options, so the name is
-  inert (announced as the tool's name, not a button).
+  Options: a tool may declare `hasOptions`; a long-press on its row or the chip, or a tap on the chip's name, opens the
+  `toolOptions` layer, whose content comes from a `renderToolOptions(toolId, surface)` slot (R9). In 020-1 only the Mark
+  text tools have options (their colour); later sub-features add their own cases.
 - **Rationale**: keeps 020-1 small but final — later sub-features add content, not structure.

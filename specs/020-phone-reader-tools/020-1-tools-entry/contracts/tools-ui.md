@@ -17,6 +17,8 @@ Every control ≥ 44 × 44 pt, `focus-ring`, an accessible name; text from `useT
 - Row = icon + name (`reader.chrome.tools.<id>`) + reason line when unavailable. `role="radio"` inside a
   `role="radiogroup"`, `aria-checked` = active tool.
   - ready → `dispatch({ type: 'tool-pick', tool })` (sheet closes at once, FR-003c).
+  - long-press (`withLongPress` from `platforms/longPress`) on a ready row → `tool-pick` with
+    `withOptions: hasOptions` (its options sheet opens over the page; without options it is a plain pick).
   - unavailable with fix → `openLayer('toolFix')` for that tool.
   - unavailable without fix → `aria-disabled="true"`, tap ignored.
 
@@ -28,6 +30,7 @@ Every control ≥ 44 × 44 pt, `focus-ring`, an accessible name; text from `useT
   gesture area.
 - Content: tool icon + name + ✕.
   - name: a button opening `toolOptions` only when `hasOptions`; else plain text.
+  - long-press anywhere on the chip (`withLongPress`) → opens `toolOptions` when `hasOptions`; else nothing.
   - ✕: `reader.phone.tools.off` (`{tool}` param) → `dispatch({ type: 'tool-clear' })`.
 - `role="status"` wrapper announces "{tool} on" when a tool is picked (polite, no focus move).
 
@@ -40,8 +43,11 @@ Every control ≥ 44 × 44 pt, `focus-ring`, an accessible name; text from `useT
 
 ## Options slot (layer `toolOptions`)
 
-- `MobileSheet` titled with the tool name, body = `renderToolOptions(toolId)` supplied by the tool's sub-feature.
-  Empty in 020-1 (no shipped tool has options). Back closes it; the tool stays active.
+- `MobileSheet` titled with the tool name, body = `renderToolOptions(toolId, surface)`. Back closes it; the tool stays
+  active.
+- Mark text tools (FR-003d): the body is `MobileHexColorPicker` (the picker + hex input now inside `MobileSelectionBar`,
+  moved to its own component and used by both) bound to `surface.lastColorHex` / `surface.setMarkColor`. Other tools:
+  `null` until their sub-feature adds a case.
 
 ## Reading surface behaviour
 
@@ -61,3 +67,4 @@ Every control ≥ 44 × 44 pt, `focus-ring`, an accessible name; text from `useT
 | `options` | {tool} options | Tùy chọn {tool} |
 | `fixFailed` | Could not fix it. Try again. | Chưa khắc phục được. Hãy thử lại. |
 | `cancel` | Cancel | Hủy |
+| `colour` | Color | Màu |

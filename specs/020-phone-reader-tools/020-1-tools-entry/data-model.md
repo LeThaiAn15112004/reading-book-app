@@ -26,9 +26,16 @@ Group labels reuse `reader.chrome.groups.{navigate,annotation,freehand,tools}`.
 | `formats` | `readonly SurfaceFormat[]` (`epub` · `pdf` · `txt` · `md`) | from the inventory columns |
 | `shippedOnPhone` | `boolean` | `true` today for `highlight`, `underline`, `strikethrough`; flipped by each sub-feature |
 | `kind` | `'mark' \| 'draw' \| 'action'` | `mark`: selection is marked at once (FR-003a); `draw`: one finger draws, two-finger swipe turns (FR-003b); `action`: everything else |
-| `hasOptions` | `boolean` | the chip's name opens an options sheet (FR-003c); `false` for every tool shipped in 020-1 |
+| `hasOptions` | `boolean` | a long-press on the row / chip (or a tap on the chip's name) opens an options sheet (FR-003c); `true` for the six Mark text tools (colour, FR-003d), `false` for every other tool until its sub-feature adds options |
 
 Order inside a group = the computer's toolbar order.
+
+## Current mark colour (FR-003d)
+
+One `#RRGGBB` (or `#RRGGBBAA`) per format: the existing `lastUsedColorHex` of the format's mark store (EPUB highlights,
+`pdfHighlightsStore`, `mdHighlightsStore`, `txtDocumentStore`). Read as `surface.lastColorHex`, written through the new
+`surface.setMarkColor(hex)`. The selection bar's colour button and the Mark text tools' options sheet both read and write
+it; marking also updates it, as today.
 
 ## ToolAvailability (runtime, per tool, from the reading surface)
 
@@ -53,7 +60,7 @@ Absent = `ready`. Only meaningful for a listed tool.
 |---|---|
 | `activeTool: PhoneToolId \| null` | `null` = normal reading; one at a time |
 | layers `'tools' \| 'toolOptions' \| 'toolFix'` | join the existing ordered stack; Back / tap-middle close the top one |
-| `tool-pick { tool }` | sets `activeTool`, closes the `tools` layer (FR-003c) |
+| `tool-pick { tool, withOptions? }` | sets `activeTool`, closes the `tools` layer (FR-003c); `withOptions` also opens `toolOptions` |
 | `tool-clear` | `activeTool = null`, closes `toolOptions` |
 | `open-book` | resets `activeTool` to `null` (FR-005), as it already resets layers |
 
@@ -64,7 +71,8 @@ normal ──Tools button──▶ [tools layer]
 [tools layer] ──pick ready tool──▶ active(tool)            (layer closed)
 [tools layer] ──tap unavailable+fix──▶ [toolFix layer] ──Fix it ok──▶ [tools layer] (tool now ready)
 [tools layer] ──Back──▶ normal / previous active(tool)
-active(tool) ──chip name (hasOptions)──▶ [toolOptions layer] ──Back──▶ active(tool)
+active(tool) ──long-press chip / tap chip name (hasOptions)──▶ [toolOptions layer] ──Back──▶ active(tool)
+[tools layer] ──long-press row (hasOptions)──▶ active(tool) + [toolOptions layer]   (tools layer closed)
 active(tool) ──chip ✕──▶ normal
 any ──open-book──▶ normal
 ```

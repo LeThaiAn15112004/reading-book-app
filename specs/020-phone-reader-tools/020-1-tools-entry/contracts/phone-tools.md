@@ -20,7 +20,8 @@ Guarantees (unit-tested in `source/core/tests/app-models/phone-reader-tools.test
 1. No entry for `hand`, `fileAttachment`, `select`, `settings` (FR-022).
 2. EPUB / TXT / MD never list `pen`, `shape`, `eraser`, `typewriter` (scenario 2).
 3. A tool is listed only when `shippedOnPhone` and its format matches; an empty group is absent (FR-002, edge case).
-4. With today's flags every format lists exactly `mark: [highlight, underline, strikethrough]`.
+4. With today's flags every format lists exactly `mark: [highlight, underline, strikethrough]`, each with
+   `hasOptions: true`.
 5. An `unavailable` tool is listed with its availability, never dropped.
 6. Order = catalogue order (= the computer's toolbar order).
 
@@ -29,12 +30,13 @@ Chrome additions in `phone-reader-chrome.ts` (tested in `phone-reader-chrome.tes
 ```ts
 type ChromeLayer = … | 'tools' | 'toolOptions' | 'toolFix'
 interface ChromeState { …; activeTool: PhoneToolId | null }
-type ChromeEvent = … | { type: 'tool-pick'; tool: PhoneToolId } | { type: 'tool-clear' }
+type ChromeEvent = … | { type: 'tool-pick'; tool: PhoneToolId; withOptions?: boolean } | { type: 'tool-clear' }
 export function oneFingerTurnsAllowed(state: ChromeState): boolean
 export function twoFingerTurnsAllowed(state: ChromeState): boolean
 ```
 
-1. `tool-pick` sets the tool and removes the `tools` layer (and anything above it).
+1. `tool-pick` sets the tool and removes the `tools` layer (and anything above it); with `withOptions: true` it also
+   opens `toolOptions` (long-press on the row of a tool that has options).
 2. `tool-clear` sets `null` and removes `toolOptions`.
 3. `open-book` → `activeTool === null` (FR-005).
 4. `tap-middle` / Back with layers open closes the top layer and keeps `activeTool` (SC-006).

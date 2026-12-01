@@ -24,6 +24,7 @@ FR-014 – FR-017, FR-022, FR-023) live there and apply here.
 - Q: Does the Tools panel close once a tool is picked? → A: Yes, at once; tapping the tool's name on the chip opens that tool's options sheet (when it has options), the chip's ✕ turns the tool off. (In the answers above, "Done" means the chip's ✕.)
 - Q: How is "at most 2 taps" counted, given the bars open hidden (spec 019)? → A: 2 taps while the bars show (Tools → tool); 3 when they are hidden (one tap shows them); scrolling the Tools panel to reach a tool is not a tap.
 - Q: Where may a tool's controls be? → A: On the reader's bars, the active-tool chip or a sheet — anywhere touch reaches; never only through keyboard shortcuts.
+- Q: How does the reader change a tool's settings (e.g. Highlight's colour) while using it? → A: Long-press the tool — its row in the Tools panel or the active-tool chip — to open its options sheet; Mark text tools have options (the colour, with the same hex picker as the selection bar), so the colour can be changed while the tool is active.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -64,6 +65,11 @@ the panel closes at once; the chip's ✕ returns to normal reading. Until other 
 9. **Given** the Tools panel is open on a PDF, **When** the reader picks Pen, **Then** the panel closes at once and a
    one-finger stroke draws; **When** the reader then taps "Pen" on the chip, **Then** Pen's options sheet opens, and Back
    closes it with Pen still active.
+10. **Given** Highlight is the active tool, **When** the reader long-presses the chip, **Then** Highlight's options sheet
+    opens with the colour picker; **When** the reader picks a colour and presses Back, **Then** the sheet closes,
+    Highlight stays active and the next selection is highlighted in the new colour.
+11. **Given** the Tools panel is open, **When** the reader long-presses Underline, **Then** Underline becomes the active
+    tool and its options sheet opens over the page (the Tools panel closes).
 
 ### Edge Cases
 
@@ -75,6 +81,8 @@ the panel closes at once; the chip's ✕ returns to normal reading. Until other 
 - A tool is active and the bars auto-hide: the active-tool chip stays visible at the top centre so the reader knows what
   a touch does; it never overlaps the selection bar on the left edge or the bottom gesture area.
 - No tool of a group applies to the format: the group is not shown.
+- A long-press on a tool that has no options: on its Tools panel row it picks the tool like a tap; on the chip nothing
+  happens.
 - A Draw tool is active and the reader pinches: two fingers moving apart / together zoom as usual; only a two-finger
   swipe in the page-turn direction turns the page.
 
@@ -92,12 +100,17 @@ the panel closes at once; the chip's ✕ returns to normal reading. Until other 
   active (under the top bar when the bars show, below the status bar when they hide; tool icon, name and ✕, at least
   44 × 44 pt to tap), and offer a one-tap return to normal reading through the chip's ✕.
 - **FR-003c**: Picking a tool MUST close the Tools panel at once, so the tool is in use after 2 taps (Tools → tool) while the bars show (SC-001).
-  Tapping the tool's name on the chip MUST open that tool's options sheet when the tool has options (colour, thickness …;
-  its contents belong to the tool's own sub-feature) and do nothing otherwise; the options sheet closes on Back like
-  every layer and keeps the tool active.
+  A long-press on a tool — its row in the Tools panel or the active-tool chip — MUST open that tool's options sheet when
+  the tool has options (a long-press on a panel row also makes that tool active); tapping the tool's name on the chip
+  MUST do the same, so options never depend on a long-press alone. A tool without options: a long-press on its row
+  picks it like a tap, on the chip it does nothing. The options sheet closes on Back like every layer and keeps the tool
+  active; what it contains belongs to the tool's own sub-feature, except the Mark text tools' colour (FR-003d).
 - **FR-003a**: While a Mark text tool is active, every finished text selection MUST be marked at once with that tool's
   style and the current colour, without showing the selection bar; with no tool active, a selection shows the selection
   bar as today.
+- **FR-003d**: The Mark text tools' options sheet MUST offer the colour, with the same hex picker as the selection bar's
+  colour button. The current colour is one value per book format on the phone: changing it in the options sheet or in
+  the selection bar changes it for both, and the next mark uses it.
 - **FR-003b**: While a Draw tool is active, a one-finger touch on the page MUST only draw (no page turn by swipe or edge
   tap); a two-finger swipe MUST turn the page without turning the tool off.
 - **FR-004**: Every tool panel and option sheet MUST close on Android Back before the book does, innermost layer first.

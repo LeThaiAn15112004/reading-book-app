@@ -10,7 +10,9 @@
 Give the phone reader one "Tools" button in its bottom bar that opens a bottom sheet listing the tools the open book's
 format supports AND the phone has shipped, grouped like the computer's toolbar (Navigate · Mark text · Draw · Tools).
 Picking a tool closes the sheet and makes it the **active tool**, shown in a chip at the top centre (icon · name · ✕) that
-stays visible when the bars hide. ✕ goes back to normal reading; the tool's name opens its options sheet (when it has one).
+stays visible when the bars hide. ✕ goes back to normal reading; a long-press on the tool (its row or the chip), or a tap on
+the chip's name, opens its options sheet — for the Mark text tools, their colour (the selection bar's hex picker, one
+shared colour per format).
 
 The rules live in core as pure, unit-tested modules:
 
@@ -54,7 +56,8 @@ gesture recognition stays in the existing pointer/touch handlers (no extra liste
 (parent FR-015, `readmate/no-ui-literals`); Back closes the innermost layer first (`useBackClose`, FR-004); no
 `.native` / `.electron` import outside `platforms/` (R12); core stays free of DOM / React (R1–R3)
 
-**Scale/Scope**: 4 formats, ≤ 20 catalogue entries, 3 new components, 3 core modules touched
+**Scale/Scope**: 4 formats, ≤ 20 catalogue entries, 5 new UI files (Tools sheet, chip, fix dialog, hex picker, tool
+options), 3 core modules touched
 
 ## Constitution Check
 
@@ -114,6 +117,9 @@ source/app/screens/Reader/phone/
 │   ├── MobileToolsSheet.tsx     # NEW
 │   ├── MobileActiveToolChip.tsx # NEW
 │   ├── MobileToolFixDialog.tsx  # NEW
+│   ├── MobileHexColorPicker.tsx # NEW (moved out of MobileSelectionBar, shared with the tool options)
+│   ├── toolOptions.tsx          # NEW: renderToolOptions (Mark text → colour)
+│   ├── MobileSelectionBar.tsx   # uses the shared picker and surface.setMarkColor
 │   └── MobileReaderIcons.tsx    # + 'tools' and per-tool icons
 └── logic/
     ├── phoneReaderChromeStore.ts  # + selectors useActiveTool, pickTool, clearTool
@@ -129,7 +135,7 @@ docs/implementation_plan/phone_reader.md   # + "Tools entry (020-1)" section
 
 ## Phases
 
-- **Phase 0 — research**: [research.md](research.md) (R1 – R8, no open question left).
+- **Phase 0 — research**: [research.md](research.md) (R1 – R9, no open question left).
 - **Phase 1 — design**: [data-model.md](data-model.md), [contracts/phone-tools.md](contracts/phone-tools.md),
   [contracts/tools-ui.md](contracts/tools-ui.md), [quickstart.md](quickstart.md).
 - **Phase 2 — tasks**: `/speckit-tasks`.
