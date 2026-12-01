@@ -74,16 +74,16 @@ each appears on the page and in the Notes list like on the computer; close and r
   without hiding Copy or the existing actions. Underline, Squiggly and Strikethrough MUST be grouped behind one
   "line style" button that opens the three choices beside the column (one tap picks and marks, the choices then close;
   Back closes them first); Replace and Insert MUST each be a button of the column.
+- **FR-011a**: The mark panel MUST allow switching a mark among the four line kinds (Highlight, Underline, Squiggly,
+  Strikethrough). A Replace or Insert mark MUST keep its kind: the panel shows its text (editable; emptying it and
+  closing keeps the previous text) and colour, and Delete — never a kind switch, so no Replace / Insert mark exists
+  without its text and no caret has to be recomputed.
 - **FR-011b**: Replace and Insert MUST ask for their text first, in an input bar at the bottom of the screen kept above
   the keyboard (Done, Cancel; Back = Cancel), and make the mark only when Done is tapped with non-empty text — the same
   order as the computer. While the input bar is open the selection is kept.
 - **FR-011c**: Squiggly, Replace and Insert MUST be shipped in the Tools panel (020-1) as Mark text tools: Squiggly marks
   each finished selection at once; Replace / Insert open the input bar at once for each finished selection (Done = mark,
   Cancel = nothing, the tool stays active in both cases).
-- **FR-011a**: The mark panel MUST allow switching a mark among the four line kinds (Highlight, Underline, Squiggly,
-  Strikethrough). A Replace or Insert mark MUST keep its kind: the panel shows its text (editable; emptying it and
-  closing keeps the previous text) and colour, and Delete — never a kind switch, so no Replace / Insert mark exists
-  without its text and no caret has to be recomputed.
 - **FR-011d**: A new Insert mark MUST be made in the computer's fixed caret colour (`#ec407a`), whatever the current mark
   colour; a new Replace mark (like every other line kind) MUST use the current mark colour (020-1 FR-003d). Making an
   Insert mark does not change the current colour. Both can be recoloured afterwards in the mark panel.
