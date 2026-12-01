@@ -1,4 +1,4 @@
-import { phoneTool, toolsForFormat, type PhoneToolId, type ToolListing } from '@core'
+import { longPressAction, rowTapAction, toolsForFormat, type PhoneToolId, type ToolListing } from '@core'
 import { useT } from '../../../../i18n'
 import { withLongPress } from '../../../../platforms/longPress'
 import { usePhoneReaderChromeStore } from '../logic/phoneReaderChromeStore'
@@ -42,7 +42,7 @@ export function MobileToolsSheet({
                   key={listing.def.id}
                   listing={listing}
                   active={activeTool === listing.def.id}
-                  onPick={(withOptions) => pickTool(listing.def.id, withOptions && phoneTool(listing.def.id).hasOptions)}
+                  onPick={(withOptions) => pickTool(listing.def.id, withOptions)}
                   onFix={() => onFix(listing.def.id)}
                 />
               ))}
@@ -67,17 +67,18 @@ function ToolRow({
 }) {
   const t = useT()
   const { def, availability } = listing
-  const ready = availability.status === 'ready'
-  const fixable = availability.status === 'unavailable' && availability.fix !== undefined
+  const tap = rowTapAction(availability)
+  const ready = tap === 'pick'
   const reason = availability.status === 'unavailable' ? t(availability.reasonKey, availability.reasonParams) : null
 
   const onClick = () => {
-    if (ready) onPick(false)
-    else if (fixable) onFix()
+    if (tap === 'pick') onPick(false)
+    else if (tap === 'fix') onFix()
   }
   const longPress = withLongPress<HTMLButtonElement>((event) => {
     event.preventDefault()
-    if (ready) onPick(true)
+    const action = longPressAction('row', def.id, availability)
+    if (action === 'pick' || action === 'pick-with-options') onPick(action === 'pick-with-options')
   })
 
   return (
@@ -85,7 +86,7 @@ function ToolRow({
       type="button"
       role="radio"
       aria-checked={active}
-      aria-disabled={!ready && !fixable ? true : undefined}
+      aria-disabled={tap === 'none' ? true : undefined}
       onClick={onClick}
       {...longPress}
       className={`focus-ring flex min-h-[52px] w-full items-center gap-3 border-b border-lib-border/60 px-4 py-2 text-left active:bg-lib-hint ${

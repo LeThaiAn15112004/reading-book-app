@@ -1,4 +1,4 @@
-import { phoneTool, type PhoneToolId } from '@core'
+import { longPressAction, phoneTool, type PhoneToolId } from '@core'
 import { useT } from '../../../../i18n'
 import { withLongPress } from '../../../../platforms/longPress'
 import { MobileReaderIcon } from './MobileReaderIcons'
@@ -26,7 +26,7 @@ export function MobileActiveToolChip({
   const hasOptions = phoneTool(tool).hasOptions
   const longPress = withLongPress<HTMLDivElement>((event) => {
     event.preventDefault()
-    if (hasOptions) onOptions()
+    if (longPressAction('chip', tool) === 'open-options') onOptions()
   })
 
   return (

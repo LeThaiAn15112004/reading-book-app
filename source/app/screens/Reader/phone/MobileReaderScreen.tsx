@@ -20,7 +20,7 @@
  * snapshot, word count. Never on the phone: attachments, export, relink, keyboard shortcuts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { phoneTool, type PhoneToolId } from '@core'
+import { fixDialogStillNeeded, phoneTool, type PhoneToolId } from '@core'
 import { ReaderOpeningScreen } from '../../../components/reader/ReaderOpeningScreen'
 import { useT } from '../../../i18n'
 import { copyTextToClipboard } from '../../../utils/clipboard'
@@ -180,6 +180,17 @@ export default function MobileReaderScreen() {
     if (markOpen) openLayer('mark')
     else closeLayer('mark')
   }, [markOpen, openLayer, closeLayer])
+
+  // The "Fix it" layer follows its tool: once the tool is ready by other means (or lost its fix) the layer closes too —
+  // an open layer with no dialog would hide the chip and block page turns with nothing on screen.
+  const fixLayerOpen = layers.includes('toolFix')
+  const fixStillNeeded = fixingTool !== null && fixDialogStillNeeded(surface?.tools.availability[fixingTool])
+  useEffect(() => {
+    if (fixLayerOpen && !fixStillNeeded) {
+      closeLayer('toolFix')
+      setFixingTool(null)
+    }
+  }, [fixLayerOpen, fixStillNeeded, closeLayer])
 
   const copyText = (text: string | undefined) => {
     if (!text) return

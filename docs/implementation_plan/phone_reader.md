@@ -60,6 +60,7 @@ its tool:
 | Mark text tool marks at once | `useReadingSurface` (`markTool` effect, guard reset when the selection clears; `selection` is null while it is active) |
 | One current colour per format | `surface.lastColorHex` / `surface.setMarkColor` (the format store's `lastUsedColorHex`); `MobileHexColorPicker` shared by `MobileSelectionBar` and `ToolOptions` |
 | UI | `MobileToolsSheet`, `MobileActiveToolChip` (+ `ActiveToolAnnouncer`), `MobileToolFixDialog`, Tools button in `MobileReaderBottomBar` |
+| Touch decisions (pure, tested) | core `rowTapAction`, `longPressAction('row' \| 'chip')`, `runToolFix` (false / throw / reject = failed), `fixDialogStillNeeded` (the screen closes the `toolFix` layer when its tool is no longer fixable-unavailable), `autoMarkStep` (each selection marked once; forgotten when it clears) |
 
 Today only Highlight / Underline / Strikethrough are shipped, so the panel shows the Mark text group alone; the
 two-finger turn and "Fix it" are covered by core tests until 020-3 / 020-6 / 020-7 ship tools that use them.

@@ -153,3 +153,68 @@ export function isMarkTool(id: PhoneToolId | null): boolean {
 export function isDrawTool(id: PhoneToolId | null): boolean {
   return id !== null && phoneTool(id).kind === 'draw'
 }
+
+// ── What a touch on the Tools UI does (spec 020-1 FR-002 / FR-003c) ───────────────────────────────────────────────
+// Pure decisions, so the sheet, the chip and the "Fix it" dialog only carry them out.
+
+/** A tap on a tool's row in the Tools panel: pick it, ask to fix it, or nothing (unavailable without a fix). */
+export type RowTapAction = 'pick' | 'fix' | 'none'
+
+export function rowTapAction(availability: ToolAvailability): RowTapAction {
+  if (availability.status === 'ready') return 'pick'
+  return availability.fix ? 'fix' : 'none'
+}
+
+/**
+ * A long-press, on a tool's row in the Tools panel or on the active-tool chip:
+ * - row: a ready tool is picked, and its options open when it has some (else it is a plain pick); not ready → nothing;
+ * - chip: its options open when it has some; else nothing.
+ */
+export type LongPressAction = 'pick' | 'pick-with-options' | 'open-options' | 'none'
+
+export function longPressAction(where: 'row' | 'chip', tool: PhoneToolId, availability: ToolAvailability = { status: 'ready' }): LongPressAction {
+  const hasOptions = phoneTool(tool).hasOptions
+  if (where === 'chip') return hasOptions ? 'open-options' : 'none'
+  if (availability.status !== 'ready') return 'none'
+  return hasOptions ? 'pick-with-options' : 'pick'
+}
+
+/**
+ * Runs a tool's fix for the "Fix it" dialog: `fixed` when it resolved true; `failed` when it resolved false, threw,
+ * rejected, or there was nothing to run (the dialog then stays open with its retry message).
+ */
+export async function runToolFix(availability: ToolAvailability | undefined): Promise<'fixed' | 'failed'> {
+  if (!availability || availability.status !== 'unavailable' || !availability.fix) return 'failed'
+  try {
+    return (await availability.fix.run()) ? 'fixed' : 'failed'
+  } catch {
+    return 'failed'
+  }
+}
+
+/**
+ * The "Fix it" dialog is only meaningful while its tool is still unavailable WITH a fix: once the tool became ready by
+ * other means (or lost its fix), the dialog's layer must close too — an open layer would hide the chip and block page
+ * turns with nothing on screen.
+ */
+export function fixDialogStillNeeded(availability: ToolAvailability | undefined): boolean {
+  return availability?.status === 'unavailable' && availability.fix !== undefined
+}
+
+// ── A Mark text tool marks each finished selection once (spec 020-1 FR-003a) ────────────────────────────────────
+
+/**
+ * Decides, for the pending selection seen now, whether to mark it. `markedKey` is the selection last marked (its
+ * identity, e.g. format + text); `pendingKey` the current one (null = no selection). A selection is marked once — a
+ * re-render with the same pending selection never marks it twice — and the memory is dropped as soon as the selection
+ * clears, so selecting the same words again marks them again.
+ */
+export function autoMarkStep(
+  markedKey: string | null,
+  pendingKey: string | null,
+  markToolActive: boolean,
+): { mark: boolean; markedKey: string | null } {
+  if (pendingKey === null) return { mark: false, markedKey: null }
+  if (!markToolActive || markedKey === pendingKey) return { mark: false, markedKey }
+  return { mark: true, markedKey: pendingKey }
+}

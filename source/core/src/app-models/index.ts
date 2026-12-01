@@ -292,8 +292,13 @@ export {
   type ChromeToast,
 } from './phone-reader-chrome.js'
 export {
+  autoMarkStep,
+  fixDialogStillNeeded,
   isDrawTool,
   isMarkTool,
+  longPressAction,
+  rowTapAction,
+  runToolFix,
   PHONE_TOOL_GROUPS,
   PHONE_TOOLS,
   phoneTool,
@@ -304,6 +309,8 @@ export {
   type PhoneToolGroup,
   type PhoneToolId,
   type PhoneToolKind,
+  type LongPressAction,
+  type RowTapAction,
   type ToolAvailability,
   type ToolListing,
   type ToolListingGroup,

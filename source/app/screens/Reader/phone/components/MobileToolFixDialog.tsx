@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ToolAvailability } from '@core'
+import { runToolFix, type ToolAvailability } from '@core'
 import { useBackClose } from '../../../../hooks/app/useBackClose'
 import { useT } from '../../../../i18n'
 
@@ -29,14 +29,11 @@ export function MobileToolFixDialog({
     if (!fix || busy) return
     setBusy(true)
     setFailed(false)
-    void fix
-      .run()
-      .catch(() => false)
-      .then((fixed) => {
-        setBusy(false)
-        if (fixed) onClose()
-        else setFailed(true)
-      })
+    void runToolFix(availability).then((result) => {
+      setBusy(false)
+      if (result === 'fixed') onClose()
+      else setFailed(true)
+    })
   }
 
   return (

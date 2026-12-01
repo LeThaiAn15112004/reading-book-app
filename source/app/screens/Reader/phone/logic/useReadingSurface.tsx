@@ -16,6 +16,7 @@ import { useParams } from 'react-router-dom'
 import {
   CfiLocation,
   PageRectLocation,
+  autoMarkStep,
   isMarkTool,
   isShapeStyleKind,
   placeFor,
@@ -499,13 +500,9 @@ export function useReadingSurface({
   const autoMarkedRef = useRef<string | null>(null)
   const pendingKey = pendingText !== null && pendingText.trim() ? `${format}|${pendingText}` : null
   useEffect(() => {
-    if (pendingKey === null) {
-      autoMarkedRef.current = null
-      return
-    }
-    if (!markTool || !markStore || autoMarkedRef.current === pendingKey) return
-    autoMarkedRef.current = pendingKey
-    markPending(markTool, markStore.lastColorHex)
+    const step = autoMarkStep(autoMarkedRef.current, pendingKey, markTool !== null && markStore !== null)
+    autoMarkedRef.current = step.markedKey
+    if (step.mark && markTool && markStore) markPending(markTool, markStore.lastColorHex)
   }, [pendingKey, markTool, markStore, markPending])
   const shownSelection = markTool ? null : selection
 

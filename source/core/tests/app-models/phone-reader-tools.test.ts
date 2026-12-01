@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  autoMarkStep,
+  fixDialogStillNeeded,
   isDrawTool,
+  longPressAction,
+  rowTapAction,
+  runToolFix,
   isMarkTool,
   PHONE_TOOL_GROUPS,
   PHONE_TOOLS,
@@ -103,5 +108,79 @@ describe('tool kinds', () => {
     expect(isMarkTool(null)).toBe(false)
     expect(isDrawTool(null)).toBe(false)
     expect(phoneTool('wordCount').kind).toBe('action')
+  })
+})
+
+describe('Tools UI decisions (FR-002 / FR-003c)', () => {
+  const ready: ToolAvailability = { status: 'ready' }
+  const noFix: ToolAvailability = { status: 'unavailable', reasonKey: 'reader.phone.tools.title' }
+  const withFix = (run: () => Promise<boolean>): ToolAvailability => ({
+    status: 'unavailable',
+    reasonKey: 'reader.phone.tools.title',
+    fix: { labelKey: 'reader.phone.tools.open', run },
+  })
+
+  it('a tap on a row picks a ready tool, asks to fix a fixable one, and does nothing otherwise (U5 / U6)', () => {
+    expect(rowTapAction(ready)).toBe('pick')
+    expect(rowTapAction(withFix(async () => true))).toBe('fix')
+    expect(rowTapAction(noFix)).toBe('none')
+  })
+
+  it('a long-press on a row picks the tool and opens its options when it has some (U8)', () => {
+    expect(longPressAction('row', 'highlight')).toBe('pick-with-options')
+    expect(longPressAction('row', 'wordCount')).toBe('pick')
+    expect(longPressAction('row', 'highlight', noFix)).toBe('none')
+    expect(longPressAction('row', 'highlight', withFix(async () => true))).toBe('none')
+  })
+
+  it('a long-press on the chip opens the options only when the tool has some (U8)', () => {
+    expect(longPressAction('chip', 'underline')).toBe('open-options')
+    expect(longPressAction('chip', 'pen')).toBe('none')
+  })
+
+  it('runToolFix: fixed only when the fix resolves true; false, a throw, a rejection or no fix are failures (U7)', async () => {
+    await expect(runToolFix(withFix(async () => true))).resolves.toBe('fixed')
+    await expect(runToolFix(withFix(async () => false))).resolves.toBe('failed')
+    await expect(
+      runToolFix(
+        withFix(() => {
+          throw new Error('boom')
+        }),
+      ),
+    ).resolves.toBe('failed')
+    await expect(runToolFix(withFix(() => Promise.reject(new Error('offline'))))).resolves.toBe('failed')
+    await expect(runToolFix(noFix)).resolves.toBe('failed')
+    await expect(runToolFix(ready)).resolves.toBe('failed')
+    await expect(runToolFix(undefined)).resolves.toBe('failed')
+  })
+
+  it('the "Fix it" dialog is needed only while its tool is unavailable with a fix (stuck-layer fix)', () => {
+    expect(fixDialogStillNeeded(withFix(async () => true))).toBe(true)
+    expect(fixDialogStillNeeded(ready)).toBe(false)
+    expect(fixDialogStillNeeded(noFix)).toBe(false)
+    expect(fixDialogStillNeeded(undefined)).toBe(false)
+  })
+})
+
+describe('autoMarkStep — each selection marked once (FR-003a, U14)', () => {
+  it('marks a new selection while a Mark text tool is active', () => {
+    expect(autoMarkStep(null, 'pdf|word', true)).toEqual({ mark: true, markedKey: 'pdf|word' })
+  })
+
+  it('never marks the same pending selection twice (a re-render)', () => {
+    const first = autoMarkStep(null, 'pdf|word', true)
+    expect(autoMarkStep(first.markedKey, 'pdf|word', true)).toEqual({ mark: false, markedKey: 'pdf|word' })
+  })
+
+  it('marks the same words again once the selection has cleared in between (H4)', () => {
+    const first = autoMarkStep(null, 'pdf|word', true)
+    const cleared = autoMarkStep(first.markedKey, null, true)
+    expect(cleared).toEqual({ mark: false, markedKey: null })
+    expect(autoMarkStep(cleared.markedKey, 'pdf|word', true).mark).toBe(true)
+  })
+
+  it('marks nothing without a Mark text tool, and a different selection is marked', () => {
+    expect(autoMarkStep(null, 'pdf|word', false)).toEqual({ mark: false, markedKey: null })
+    expect(autoMarkStep('pdf|word', 'pdf|other', true)).toEqual({ mark: true, markedKey: 'pdf|other' })
   })
 })
