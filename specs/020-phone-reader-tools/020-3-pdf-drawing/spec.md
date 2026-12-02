@@ -17,11 +17,12 @@ FR-017 apply.
 
 ### Session 2026-12-02
 
-- Q: What may the phone draw in 020-3? → A: Exactly what the computer offers for PDF drawing, with the same options: Freehand in four styles (Pen, Pencil, Marker, Brush; colour, thickness, opacity per style — Pen always opaque), the Eraser as Stroke Eraser or Partial Eraser with an eraser size (freehand strokes only), Shape (rectangle, ellipse, line, arrow; colour, thickness, opacity), and afterwards selecting a stroke or a shape to move, resize, restyle / recolour or delete it.
+- Q: What may the phone draw in 020-3? → A: Exactly what the computer offers for PDF drawing, with the same options: Freehand in four styles (Pen, Pencil, Marker, Brush; colour, thickness, opacity per style — Pen always opaque), the Eraser as Stroke Eraser or Partial Eraser (freehand strokes only), Shape (rectangle, ellipse, line, arrow; colour, thickness, opacity), and afterwards selecting a stroke or a shape to move, resize, restyle / recolour or delete it.
 - Q: Can drawings that another app (Foxit, Acrobat…) put inside the PDF be edited on the phone, as the computer edits them by writing into the file? → A: No — shown only, never edited on the phone (parent FR-012: the phone never writes into the PDF).
 - Q: Where are Undo / Redo for drawing on the phone? → A: Two buttons (Undo, Redo) next to the active-tool chip at the top centre, shown while a Draw tool is active.
-- Q: How does the reader select an existing stroke or shape on the phone? → A: In normal reading, a tap on it selects it: handles appear (drag the body to move, a handle to resize) with a small panel (style, colour, thickness, opacity, Delete); a tap on blank page or Back deselects.
+- Q: How does the reader select an existing stroke or shape on the phone? → A: In normal reading, a tap on it selects it: handles appear (drag the body to move, a handle to resize) with a small panel of what the computer lets you change on it (a stroke: style, colour, thickness, opacity, Delete; a shape: colour, Delete); a tap on blank page or Back deselects.
 - Q: In Page view with a Draw tool active, does a two-finger drag turn the page or pan a zoomed page? → A: A pinch zooms; a two-finger swipe turns the page when the page fits the screen; on a zoomed page a two-finger drag pans it and turns only at the page edge; in Scroll view a two-finger drag scrolls (020-1 FR-003b kept).
+- Correction while planning (checked against the computer's code): the computer's Eraser has no size setting (one fixed size) and its mode is chosen per reading session; freehand strokes are not listed in the Notes list (shapes are); a selected shape offers colour and Delete (besides move / resize); Undo / Redo is the computer's ONE PDF history, so it also steps through text marks made in between. The phone follows the computer on all four points.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -47,13 +48,14 @@ stroke is where it was; the PDF file itself is unchanged.
 3. **Given** the Eraser is active, **When** the reader taps or drags over a stroke, **Then** that stroke is removed and
    the removal can be undone.
 4. **Given** a Draw tool is active, **When** the reader looks at the top centre, **Then** Undo and Redo buttons sit next to
-   the active-tool chip (each disabled when there is nothing to undo / redo); a tap undoes / redoes the last drawing
-   change (a stroke, an erase, a shape, a move / resize / restyle / delete).
+   the active-tool chip (each disabled when there is nothing to undo / redo); a tap undoes / redoes the last change, as
+   the computer's PDF Undo does (a stroke, an erase, a shape, a move / resize / restyle / delete — and a text mark made in
+   between, since both share one history).
 5. **Given** the Freehand options (style, and per style colour, thickness, opacity), **When** the reader changes them,
    **Then** the next stroke uses them and they are remembered for the next time that style is used.
 6. **Given** the Eraser options, **When** the reader picks Stroke Eraser, **Then** a stroke it touches is removed whole;
    **When** the reader picks Partial Eraser, **Then** only the part it passes over is removed and the rest of the stroke
-   stays; the eraser size is the reader's choice. Shapes are never erased by the Eraser.
+   stays (the eraser has one fixed size, as on the computer). Shapes are never erased by the Eraser.
 7. **Given** a drawn stroke and normal reading (no tool active), **When** the reader taps it, **Then** it is selected:
    handles appear and a small panel offers style, colour, thickness, opacity and Delete; dragging its body moves it,
    dragging a handle resizes it, as on the computer. A tap on blank page or Back deselects it (no page turn on that tap).
@@ -72,11 +74,11 @@ were.
 1. **Given** Shape is active with "arrow" chosen, **When** the reader drags on the page, **Then** an arrow is drawn from
    the start to the end point.
 2. **Given** normal reading (no tool active), **When** the reader taps a shape, **Then** it is selected with its handles
-   and a small panel (colour, thickness, opacity, Delete); **When** the reader drags one of its handles, **Then** it is
+   and a small panel (colour, Delete — as on the computer); **When** the reader drags one of its handles, **Then** it is
    resized, and dragging its body moves it; every handle is reachable with a finger (at least 44 × 44 pt touch area). A tap
    on blank page or Back deselects it.
-3. **Given** a stroke or shape was made, **When** the reader opens the Notes list, **Then** it is listed with its page and a
-   tap jumps to it.
+3. **Given** a shape was made, **When** the reader opens the Notes list, **Then** it is listed with its page and a tap
+   jumps to it and selects it. Freehand strokes are not listed (as on the computer).
 
 ### Edge Cases
 
@@ -95,10 +97,11 @@ were.
 
 - **FR-007**: On PDF, the phone MUST offer exactly the computer's drawing tools with the same options: Freehand in four
   styles (Pen, Pencil, Marker, Brush; colour, thickness and opacity remembered per style, Pen always opaque); the Eraser
-  as Stroke Eraser (removes the whole stroke it touches) or Partial Eraser (removes only the part it passes over), with
-  an eraser size, acting on freehand strokes only; Shape (rectangle, ellipse, line, arrow; colour, thickness, opacity
+  as Stroke Eraser (removes the whole stroke it touches) or Partial Eraser (removes only the part it passes over), one
+  fixed size, acting on freehand strokes only; Shape (rectangle, ellipse, line, arrow; colour, thickness, opacity
   remembered). A drawn stroke or shape MUST be selectable afterwards to move, resize, restyle / recolour or delete it:
-  in normal reading a tap on it selects it (handles + a small panel with its options and Delete); while it is selected
+  in normal reading a tap on it selects it (handles + a small panel: a stroke's style, colour, thickness, opacity and
+  Delete; a shape's colour and Delete — what the computer offers); while it is selected
   a one-finger drag on its body moves it and on a handle resizes it (never a page turn); a tap on blank page or Back
   deselects it. Nothing the computer does not offer for drawing is added on the phone. The one exception is drawings made
   by another app inside the PDF: the phone shows them but never edits them (parent FR-012).
@@ -106,14 +109,16 @@ were.
   fingers never draw: a pinch MUST zoom (never a turn); in Page view a two-finger swipe MUST turn the page when the page
   fits the screen, and on a zoomed page a two-finger drag MUST pan it, turning the page only at the page edge; in Scroll
   view a two-finger drag MUST scroll (020-1 FR-003b). The system Back gesture MUST keep working.
-- **FR-009**: Every stroke and shape MUST be undoable and redoable in the session, listed in the Notes list, and kept with
-  the book across closing and reopening. Undo and Redo MUST be two buttons next to the active-tool chip, shown while a
+- **FR-009**: Every stroke and shape MUST be undoable and redoable in the session (the computer's one PDF history) and
+  kept with the book across closing and reopening; shapes MUST be listed in the Notes list, freehand strokes are not (as
+  on the computer). Undo and Redo MUST be two buttons next to the active-tool chip, shown while a
   Draw tool is active (each ≥ 44 × 44 pt, named, disabled when there is nothing to undo / redo).
 
 ### Key Entities
 
 - **Tool options**: the computer's drawing choices — Freehand style and, per style, colour / thickness / opacity; Eraser
-  mode (stroke / partial) and size; shape kind, colour, thickness, opacity — remembered on the phone only.
+  mode (stroke / partial, for the reading session); shape kind, colour, thickness, opacity — remembered on the phone
+  only.
 
 ## Success Criteria *(mandatory)*
 
