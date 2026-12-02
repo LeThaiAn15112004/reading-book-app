@@ -22,7 +22,7 @@
  * snapshot, word count. Never on the phone: attachments, export, relink, keyboard shortcuts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fixDialogStillNeeded, isDrawTool, phoneTool, startsInSystemEdge, type PhoneToolId } from '@core'
+import { fixDialogStillNeeded, isDrawTool, isShapeStyleKind, phoneTool, startsInSystemEdge, type PhoneToolId } from '@core'
 import { ReaderOpeningScreen } from '../../../components/reader/ReaderOpeningScreen'
 import { useT } from '../../../i18n'
 import { copyTextToClipboard } from '../../../utils/clipboard'
@@ -230,6 +230,10 @@ export default function MobileReaderScreen() {
   // Spec 020-3: while a stroke / shape is selected, a touch that starts on it (or a handle) moves / resizes it — never a
   // native scroll or zoom (a non-passive listener, so `preventDefault` holds).
   const drawingSelected = Boolean(surface?.drawing?.selection)
+  // Spec 020-3: picking a tool ends the selection (its panel would sit over the page and hide the chip while drawing).
+  useEffect(() => {
+    if (activeTool && surfaceNowRef.current?.drawing?.selection) surfaceNowRef.current.drawing.clearSelection()
+  }, [activeTool])
   useEffect(() => {
     const el = surfaceRef.current
     if (!el || !mountable || !drawingSelected) return
@@ -471,7 +475,12 @@ export default function MobileReaderScreen() {
           bookmarks={surface.bookmarks}
           marks={surface.marks}
           onJumpMark={surface.jumpToMark}
-          onOpenMark={surface.openMark}
+          onOpenMark={(id) => {
+            surface.openMark(id)
+            // Spec 020-3: a shape opens as a selection on the page (its panel), so the list gets out of the way.
+            const row = surface.marks.find((m) => m.id === id)
+            if (row && isShapeStyleKind(row.styleKind)) closeLayer('marks')
+          }}
           onClose={() => closeLayer('marks')}
         />
       ) : null}

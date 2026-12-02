@@ -1011,6 +1011,7 @@ export function useReadingSurface({
         }}
         onShapeResize={pdfHighlights.updateShapeGeometry}
         coarseHandles
+        moveSelectedInkInSelect
         apiRef={pdfApiRef}
         onNavState={(state) => {
           nav.setPdfNav(state)

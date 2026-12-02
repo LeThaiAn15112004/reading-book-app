@@ -23,6 +23,7 @@ FR-017 apply.
 - Q: How does the reader select an existing stroke or shape on the phone? → A: In normal reading, a tap on it selects it: handles appear (drag the body to move, a handle to resize) with a small panel of what the computer lets you change on it (a stroke: style, colour, thickness, opacity, Delete; a shape: colour, Delete); a tap on blank page or Back deselects.
 - Q: In Page view with a Draw tool active, does a two-finger drag turn the page or pan a zoomed page? → A: A pinch zooms; a two-finger swipe turns the page when the page fits the screen; on a zoomed page a two-finger drag pans it and turns only at the page edge; in Scroll view a two-finger drag scrolls (020-1 FR-003b kept).
 - Correction while planning (checked against the computer's code): the computer's Eraser has no size setting (one fixed size) and its mode is chosen per reading session; freehand strokes are not listed in the Notes list (shapes are); a selected shape offers colour and Delete (besides move / resize); Undo / Redo is the computer's ONE PDF history, so it also steps through text marks made in between. The phone follows the computer on all four points.
+- Correction after the review of 2026-12-03 (checked against the computer's code): a SHAPE cannot be moved by dragging its body on the computer — it is changed by its handles (box corners / sides, a line's or arrow's two ends); a stroke is moved by its body (the computer's Hand mode, the phone's normal reading). The phone follows the computer: strokes move by body drag and resize by handles, shapes resize / reshape by handles only.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -75,8 +76,8 @@ were.
    the start to the end point.
 2. **Given** normal reading (no tool active), **When** the reader taps a shape, **Then** it is selected with its handles
    and a small panel (colour, Delete — as on the computer); **When** the reader drags one of its handles, **Then** it is
-   resized, and dragging its body moves it; every handle is reachable with a finger (at least 44 × 44 pt touch area). A tap
-   on blank page or Back deselects it.
+   resized (a line / arrow: that end moves); every handle is reachable with a finger (at least 44 × 44 pt touch area). As
+   on the computer, a shape is not moved by dragging its body. A tap on blank page or Back deselects it.
 3. **Given** a shape was made, **When** the reader opens the Notes list, **Then** it is listed with its page and a tap
    jumps to it and selects it. Freehand strokes are not listed (as on the computer).
 
@@ -101,9 +102,9 @@ were.
   fixed size, acting on freehand strokes only; Shape (rectangle, ellipse, line, arrow; colour, thickness, opacity
   remembered). A drawn stroke or shape MUST be selectable afterwards to move, resize, restyle / recolour or delete it:
   in normal reading a tap on it selects it (handles + a small panel: a stroke's style, colour, thickness, opacity and
-  Delete; a shape's colour and Delete — what the computer offers); while it is selected
-  a one-finger drag on its body moves it and on a handle resizes it (never a page turn); a tap on blank page or Back
-  deselects it. Nothing the computer does not offer for drawing is added on the phone. The one exception is drawings made
+  Delete; a shape's colour and Delete — what the computer offers); while it is selected a one-finger drag on a handle
+  resizes it and, for a stroke, a drag on its body moves it (a shape has no body move, as on the computer) — never a page
+  turn or a scroll; a tap on blank page or Back deselects it. Nothing the computer does not offer for drawing is added on the phone. The one exception is drawings made
   by another app inside the PDF: the phone shows them but never edits them (parent FR-012).
 - **FR-008**: While a drawing tool is active, one finger MUST draw and MUST NOT turn, swipe or scroll the page. Two
   fingers never draw: a pinch MUST zoom (never a turn); in Page view a two-finger swipe MUST turn the page when the page

@@ -365,6 +365,11 @@ export interface PdfRendererProps {
   onInkPartialErase?: (edits: { id: string; pieces: InkPoint[][] }[]) => void
   /** Spec 020-3 (the phone): selection handles take finger-sized hits (at least 44 × 44 pt). Desktop leaves it off. */
   coarseHandles?: boolean
+  /**
+   * Spec 020-3 (the phone): a press on the SELECTED stroke drags it in Select mode too. On the computer a stroke is
+   * moved in Hand mode only; the phone has no Hand tool — its normal reading is the one-finger pan — so it asks for this.
+   */
+  moveSelectedInkInSelect?: boolean
 }
 
 /** One primary-button press on the pages, from pointerdown to pointerup. */
@@ -522,6 +527,7 @@ export function PdfRenderer({
   eraserMode = 'stroke',
   onInkPartialErase,
   coarseHandles = false,
+  moveSelectedInkInSelect = false,
 }: PdfRendererProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [sizes, setSizes] = useState<PageSize[]>([])
@@ -2138,9 +2144,12 @@ export function PdfRenderer({
   }, [eraser])
 
   /** Hand + a press on the SELECTED stroke: drag it. (An unselected stroke is only selected, by the click.) */
+  const moveInSelectRef = useRef(moveSelectedInkInSelect)
+  moveInSelectRef.current = moveSelectedInkInSelect
   const beginInkMove = (event: ReactPointerEvent<HTMLDivElement>): boolean => {
     const selected = selectedInkIdRef.current
-    if (!handRef.current || !selected) return false
+    const movable = handRef.current || (moveInSelectRef.current && selectToolRef.current)
+    if (!movable || !selected) return false
     const hit = inkAt(event.clientX, event.clientY)
     if (!hit || hit.id !== selected) return false
     dwellRef.current?.disarm()

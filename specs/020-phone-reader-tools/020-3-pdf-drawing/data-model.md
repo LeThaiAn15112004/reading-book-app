@@ -45,7 +45,8 @@ two at a time (selecting one clears the other, as on the computer).
 
 ```text
 normal reading ──tap stroke / shape──▶ selected [drawingSelection]
-selected ──F1 drag on body──▶ moved (1 undo step)   selected ──F1 drag on handle──▶ resized (1 undo step)
+selected stroke ──F1 drag on body──▶ moved (1 undo step)   selected ──F1 drag on handle──▶ resized (1 undo step)
+(a shape has no body move, as on the computer: its handles resize it, a line's / arrow's ends move)
 selected ──tap blank / Back──▶ normal reading
 Draw tool active ──F1 drag──▶ stroke / shape / erase (1 undo step)
 Draw tool active ──F1 down, then F2 down──▶ draft cancelled (nothing saved) → pinch / pan / swipe (R3)

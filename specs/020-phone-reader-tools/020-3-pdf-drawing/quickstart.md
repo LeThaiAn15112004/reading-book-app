@@ -23,7 +23,7 @@ npm run check:boundaries
 | 6 | Eraser (Stroke) over one stroke; Eraser (Partial) across another | First removed whole; second cut where the eraser passed; shapes untouched | US1 sc. 3, 6 |
 | 7 | Undo / Redo by the chip, several times | Steps back and forward through the drawing changes (and a highlight made in between) | US1 sc. 4 |
 | 8 | Tools off; tap a stroke; change style / colour / thickness / opacity; drag it; drag a handle; Back | Selected with handles ≥ 44 pt; each change applies; moved / resized; Back deselects | US1 sc. 7 |
-| 9 | Shapes: arrow, rectangle; tap the rectangle; resize it; recolour; Undo | Drawn start → end; resized / recoloured; Undo reverts the last change | US2 sc. 1, 2 |
+| 9 | Shapes: arrow, rectangle; tap the rectangle; resize it by a corner; tap the arrow, drag one end; recolour; Undo; drag a shape's body | Drawn start → end; resized / end moved / recoloured; Undo reverts the last change; dragging a shape's body does not move it (as on the computer) | US2 sc. 1, 2 |
 | 10 | Notes list | The shapes are listed with their page, a tap jumps to and selects one; strokes are not listed | US2 sc. 3 |
 | 11 | Rotate while drawing / with a selection | Everything stays in place on the page | Edge case |
 | 12 | Close and reopen the book; compare the file's SHA-256 before / after | Every stroke and shape is back in place; the PDF file is unchanged | SC-005, FR-012 |
