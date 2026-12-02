@@ -82,20 +82,17 @@ Tested against Desktop's contract fixtures (`source/core/tests/contracts/`) and 
 | `MobileDrawingSelectionSheet` (layer `drawingSelection`, not dimmed) | stroke: style · colour · thickness · opacity · Delete; shape: colour (opacity kept) · Delete; Back = deselect |
 | `ToolOptions` | Freehand: style + its colour / thickness / opacity; Shapes: kind + colour / thickness / opacity; Eraser: Stroke / Partial |
 
-## New strings (`reader.phone.*`, EN / VI)
+## Strings
+
+Reused (already in both catalogues): `common.actions.undo` / `redo` / `delete`; `reader.chrome.ink.drawingStyle`,
+`.color`, `.thickness`, `.opacity`, `.points`, `.penOpaque`, `.styles.{pen,pencil,marker,brush}`, `.selectedStroke`,
+`.deleteStroke`; `reader.chrome.shape.shapeType`, `.kinds.{rectangle,ellipse,line,arrow}`;
+`reader.chrome.strip.strokeEraser` / `.strokeEraserHint` / `.partialEraser` / `.partialEraserHint`.
+
+New (`reader.phone.drawing.*`, EN / VI):
 
 | Key | EN | VI |
 |---|---|---|
-| `drawing.undo` | Undo | Hoàn tác |
-| `drawing.redo` | Redo | Làm lại |
-| `drawing.selectedStroke` | Selected stroke | Nét đã chọn |
 | `drawing.selectedShape` | Selected shape | Hình đã chọn |
-| `drawing.delete` | Delete | Xoá |
-| `drawing.thickness` | Thickness | Độ dày |
-| `drawing.opacity` | Opacity | Độ mờ |
-| `drawing.style` | Style | Kiểu |
-| `drawing.shapeKind` | Shape | Hình |
-| `drawing.eraserMode` | Eraser | Tẩy |
-
-Style, shape-kind and eraser-mode names reuse the computer's keys (`reader.chrome.ink.*`, `reader.chrome.shape.*`,
-`reader.chrome.strip.strokeEraser` / `partialEraser`); the plan's tasks confirm each key exists before adding a new one.
+| `drawing.deleteShape` | Delete shape | Xoá hình |
+| `drawing.eraserMode` | Eraser mode | Chế độ tẩy |
