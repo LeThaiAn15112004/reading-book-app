@@ -34,7 +34,7 @@ describe('phone tool catalogue (spec 020-1)', () => {
     for (const tool of PHONE_TOOLS) expect(PHONE_TOOL_GROUPS).toContain(tool.group)
   })
 
-  it('ships the six Mark text tools (spec 020-2), Freehand and the Eraser (spec 020-3)', () => {
+  it('ships the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
     expect(PHONE_TOOLS.filter((t) => t.shippedOnPhone).map((t) => t.id)).toEqual([
       'highlight',
       'underline',
@@ -43,6 +43,7 @@ describe('phone tool catalogue (spec 020-1)', () => {
       'replace',
       'insert',
       'pen',
+      'shape',
       'eraser',
     ])
   })
@@ -64,7 +65,7 @@ describe('toolsForFormat', () => {
   it('lists the Mark text group in every format, and on PDF the shipped Draw tools (spec 020-3), with today’s flags', () => {
     const mark = { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] }
     for (const format of FORMATS) {
-      const draw = format === 'pdf' ? [{ group: 'draw', tools: ['pen', 'eraser'] }] : []
+      const draw = format === 'pdf' ? [{ group: 'draw', tools: ['pen', 'shape', 'eraser'] }] : []
       expect(ids(toolsForFormat(format))).toEqual([mark, ...draw])
       for (const group of toolsForFormat(format)) for (const tool of group.tools) expect(tool.def.hasOptions).toBe(true)
     }

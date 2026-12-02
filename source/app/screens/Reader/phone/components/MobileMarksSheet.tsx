@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { MessageKey, ReaderHighlightBase } from '@core'
+import { isPdfReaderHighlight, isShapeStyleKind, type MessageKey, type ReaderHighlightBase } from '@core'
 import { useT } from '../../../../i18n'
 import type { SurfaceBookmarks } from '../logic/readingSurface'
 import { MobileReaderIcon } from './MobileReaderIcons'
@@ -15,6 +15,11 @@ const KIND_LABEL: Partial<Record<ReaderHighlightBase['styleKind'], MessageKey>> 
   textbox: 'reader.sidebar.notes.types.textbox',
   replace: 'reader.sidebar.notes.types.replace',
   insert: 'reader.sidebar.notes.types.insert',
+  // Spec 020-3: shapes are listed like on the computer (strokes are not).
+  rectangle: 'reader.chrome.shape.kinds.rectangle',
+  ellipse: 'reader.chrome.shape.kinds.ellipse',
+  line: 'reader.chrome.shape.kinds.line',
+  arrow: 'reader.chrome.shape.kinds.arrow',
 }
 
 const trailingButton =
@@ -121,6 +126,9 @@ export function MobileMarksSheet({
               <span className="text-[12px] font-semibold text-lib-faint uppercase">
                 {KIND_LABEL[highlight.styleKind] ? t(KIND_LABEL[highlight.styleKind]!) : highlight.styleKind}
               </span>
+              {isShapeStyleKind(highlight.styleKind) && isPdfReaderHighlight(highlight) ? (
+                <span className="text-[12px] text-lib-muted">{t('reader.phone.screen.page', { page: highlight.page })}</span>
+              ) : null}
             </span>
             {highlight.selectionText?.highlight ? (
               <span className="mt-0.5 line-clamp-2 block text-[14px] text-lib-text">{highlight.selectionText.highlight}</span>

@@ -1,8 +1,10 @@
+import { shapeStrokeHex } from '@core'
 import { useBackClose } from '../../../../hooks/app/useBackClose'
 import { useT } from '../../../../i18n'
 import type { DrawingSelection, SurfaceDrawing } from '../logic/readingSurface'
 import { useSettledColor } from '../logic/useSettledColor'
 import { StrokeLookControls } from './MobileDrawOptions'
+import { MobileHexColorPicker } from './MobileHexColorPicker'
 import { MobileReaderIcon } from './MobileReaderIcons'
 
 /**
@@ -19,7 +21,9 @@ export function MobileDrawingSelectionSheet({ drawing, selection }: { drawing: S
   useBackClose(true, drawing.clearSelection)
   const stroke = selection.kind === 'stroke' ? selection.stroke : null
   const title = stroke ? t('reader.chrome.ink.selectedStroke') : t('reader.phone.drawing.selectedShape')
+  const shape = selection.kind === 'shape' ? selection.shape : null
   const [strokeColor, setStrokeColor] = useSettledColor(stroke?.colorHex ?? '#000000', (hex) => drawing.updateStroke({ colorHex: hex }))
+  const [shapeColor, setShapeColor] = useSettledColor(shape ? shapeStrokeHex(shape.colorHex) : '#000000', drawing.recolourShape)
 
   return (
     <section
@@ -57,6 +61,13 @@ export function MobileDrawingSelectionSheet({ drawing, selection }: { drawing: S
             onWidth={(width) => drawing.updateStroke({ width })}
             onOpacity={(opacity) => drawing.updateStroke({ opacity })}
           />
+        ) : null}
+        {shape ? (
+          // A saved shape offers its colour and Delete, as on the computer (thickness / opacity are the next shape's).
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[12px] font-bold tracking-wide text-lib-faint uppercase">{t('reader.chrome.ink.color')}</span>
+            <MobileHexColorPicker key={shape.id} value={shapeColor} onChange={setShapeColor} />
+          </div>
         ) : null}
       </div>
     </section>

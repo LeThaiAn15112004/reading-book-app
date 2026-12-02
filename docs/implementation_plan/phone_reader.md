@@ -82,6 +82,26 @@ Tools panel, in EPUB, PDF, TXT and Markdown.
 | Mark panel | `MobileMarkSheet`: style switch = the four line kinds, only for a line-kind mark; Replace / Insert: no switch, the note field is labelled with the computer's "Replace with…" / "Text to insert…", an emptied text is never saved |
 | Icons | `MobileReaderIcons` `squiggly`, `replace`, `insert` (also `toolIcon`) |
 
+## Drawing (spec 020-3)
+
+`specs/020-phone-reader-tools/020-3-pdf-drawing/` — on PDF the phone draws exactly what the computer draws: Freehand
+(Pen / Pencil / Marker / Brush), the Eraser (Stroke / Partial, one fixed size), Shapes (rectangle / ellipse / line /
+arrow), and a stroke or shape selected afterwards. Other apps' graphic objects are shown only (the phone never writes
+into the PDF).
+
+| What | Where |
+|---|---|
+| Drawing itself | the shared `PdfRenderer` with the computer's props, passed by `useReadingSurface` (PDF branch): `inkStrokes` / `inkPen` / `onInkStroke` / `onInkSelect` / `onInkMove` / `onInkResize` / `eraserMode` / `onInkErase` / `onInkPartialErase`, `shapes` / `shapePen` / `onShapeCreate` / `onShapeSelect` / `onShapeResize`; `interactionTool` from the active tool; NO floating toolbars |
+| Stores (the computer's) | `pdfInkStore` (via `useReaderPdfInk`), `pdfInkPrefsStore`, `pdfShapePrefsStore`, `pdfHighlightsStore` (shapes are its rows), `pdfUndoRouter` (ONE PDF history; `pdfCanUndo` / `pdfCanRedo` read-only exports for the buttons) |
+| Storage on the phone | `platforms/native/stores/overlay-store.ts` `listInk` / `saveInk` / `deleteInk` on core `overlayStatements` + `overlayCodec` (no migration); `bridge/overlay.ts` validates like Main's `overlay:saveInk`; shapes accepted with Main's shape rule (`MOBILE_WRITABLE_STYLE_KINDS`; text marks alone in `MOBILE_TEXT_MARK_KINDS`, also used by `txt.commit`) |
+| Two fingers (FR-008) | the renderer blocks the browser's pinch / scroll while drawing (`touch-action: none`), so `usePhonePageGestures` reads two fingers: the second finger calls `onTwoFingerStart` → `PdfRendererApi.cancelGesture()` (the stroke is dropped, nothing saved), then core `classifyTwoFingerMove` → `pinch` (`surface.zoom.pinchTo` → `applyFocalZoom`), `pan` (`surface.zoom.panBy` → `scrollBy`), or the 020-1 swipe when the fingers lift (a zoomed page only at the edge already reached) |
+| System Back edge | `MobileReaderScreen`: while a Draw tool is active, a capture `pointerdown` within core `SYSTEM_EDGE_PX` (24 px) of either screen edge never reaches the renderer |
+| Taps while drawing | a tap is a dot / an Eraser or Shape press, never a bars toggle (both tap paths return early while a Draw tool is active and nothing is open); the chip's ✕ goes back to normal reading |
+| Selecting | in normal reading a tap selects (the renderer's Select mode); `coarseHandles` gives 44 × 44 pt handle targets; `PdfRendererApi.isSelectionAt` drives a non-passive `touchstart` guard (no native scroll) and makes `usePhonePageGestures` skip the press; layer `drawingSelection` + `MobileDrawingSelectionSheet` (NO backdrop, so the selection can still be dragged): stroke = style · colour · thickness · opacity · Delete, shape = colour (opacity kept) · Delete; colour changes settle after 400 ms (`useSettledColor`) so a drag is one edit; Back / ✕ / a tap on blank page deselect |
+| Undo / Redo | two buttons after `MobileActiveToolChip` while a Draw tool is active |
+| Options | `MobileDrawOptions` (via `toolOptions.tsx`): Freehand = style + that style's colour / thickness / opacity; Shapes = kind + colour / thickness / opacity; Eraser = Stroke / Partial (`eraserMode` in the chrome state, reset per book like the computer's per-session state) |
+| Notes list | text marks + shapes (kind name + page); a shape row jumps to it and selects it; strokes are not listed |
+
 ## Mobile bridge
 
 `platforms/native/bridge/txt.ts` `txt.commit` — marks only (contract `contracts/mobile-txt-commit.md`), rows written

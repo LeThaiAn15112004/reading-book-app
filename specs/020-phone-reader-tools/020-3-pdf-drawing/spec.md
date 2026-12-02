@@ -7,7 +7,7 @@ FR-017 apply.
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Implemented (2026-12-02) — `npm run check` green; device pass (quickstart.md rows 1 – 15) still open
 
 **Depends on**: 020-1 (the tools are picked from the Tools panel).
 

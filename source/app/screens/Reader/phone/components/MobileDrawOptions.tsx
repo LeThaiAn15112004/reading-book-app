@@ -1,7 +1,18 @@
 import { useId, useState, type ReactNode } from 'react'
-import { INK_PEN_PRESETS, INK_PEN_STYLES, type InkPenStyle, type MessageKey, type PhoneToolId } from '@core'
+import {
+  INK_PEN_PRESETS,
+  INK_PEN_STYLES,
+  PDF_SHAPE_KINDS,
+  PDF_SHAPE_MAX_STROKE,
+  PDF_SHAPE_MIN_STROKE,
+  type InkPenStyle,
+  type MessageKey,
+  type PdfShapeKind,
+  type PhoneToolId,
+} from '@core'
 import { useT } from '../../../../i18n'
 import { inkWidthToPoints, usePdfInkPrefsStore } from '../../logic/pdfInk/pdfInkPrefsStore'
+import { usePdfShapePrefsStore } from '../../logic/pdfShapes/pdfShapePrefsStore'
 import { usePhoneReaderChromeStore } from '../logic/phoneReaderChromeStore'
 import { MobileHexColorPicker } from './MobileHexColorPicker'
 
@@ -11,6 +22,14 @@ const INK_STYLE_LABEL: Record<InkPenStyle, MessageKey> = {
   pencil: 'reader.chrome.ink.styles.pencil',
   marker: 'reader.chrome.ink.styles.marker',
   brush: 'reader.chrome.ink.styles.brush',
+}
+
+/** The computer's names of the four shapes. */
+const SHAPE_KIND_LABEL: Record<PdfShapeKind, MessageKey> = {
+  rectangle: 'reader.chrome.shape.kinds.rectangle',
+  ellipse: 'reader.chrome.shape.kinds.ellipse',
+  line: 'reader.chrome.shape.kinds.line',
+  arrow: 'reader.chrome.shape.kinds.arrow',
 }
 
 const sectionLabel = 'text-[12px] font-bold tracking-wide text-lib-faint uppercase'
@@ -188,6 +207,56 @@ function FreehandOptions() {
   )
 }
 
+/** Shapes' options: the kind and the look of the NEXT shape (the computer's `pdfShapePrefsStore`). */
+function ShapeOptions() {
+  const t = useT()
+  const kind = usePdfShapePrefsStore((s) => s.kind)
+  const colorHex = usePdfShapePrefsStore((s) => s.colorHex)
+  const width = usePdfShapePrefsStore((s) => s.width)
+  const opacity = usePdfShapePrefsStore((s) => s.opacity)
+  const prefs = usePdfShapePrefsStore.getState
+  const [widthDraft, setWidthDraft] = useState<number | null>(null)
+  const [opacityDraft, setOpacityDraft] = useState<number | null>(null)
+  return (
+    <>
+      <MobileChoiceGroup
+        label={t('reader.chrome.shape.shapeType')}
+        value={kind}
+        choices={PDF_SHAPE_KINDS.map((k) => ({ value: k, label: t(SHAPE_KIND_LABEL[k]) }))}
+        onChange={(next) => prefs().setKind(next)}
+      />
+      <div className="flex flex-col gap-1.5">
+        <span className={sectionLabel}>{t('reader.chrome.ink.color')}</span>
+        <MobileHexColorPicker value={colorHex} onChange={(hex) => prefs().setColor(hex)} />
+      </div>
+      <MobileSlider
+        label={t('reader.chrome.ink.thickness')}
+        valueText={t('reader.chrome.ink.points', { value: inkWidthToPoints(widthDraft ?? width).toFixed(1) })}
+        min={PDF_SHAPE_MIN_STROKE}
+        max={PDF_SHAPE_MAX_STROKE}
+        value={width}
+        onChange={setWidthDraft}
+        onCommit={(value) => {
+          setWidthDraft(null)
+          prefs().setWidth(value)
+        }}
+      />
+      <MobileSlider
+        label={t('reader.chrome.ink.opacity')}
+        valueText={`${Math.round((opacityDraft ?? opacity) * 100)}%`}
+        min={0.05}
+        max={1}
+        value={opacity}
+        onChange={setOpacityDraft}
+        onCommit={(value) => {
+          setOpacityDraft(null)
+          prefs().setOpacity(value)
+        }}
+      />
+    </>
+  )
+}
+
 /** The Eraser's one option (the computer's): whole strokes or only the part it passes over. */
 function EraserOptions() {
   const t = useT()
@@ -208,6 +277,6 @@ function EraserOptions() {
 
 /** The options sheet of a Draw tool (spec 020-3); null for a tool without options here. */
 export function DrawToolOptions({ tool }: { tool: PhoneToolId }): ReactNode {
-  const body = tool === 'pen' ? <FreehandOptions /> : tool === 'eraser' ? <EraserOptions /> : null
+  const body = tool === 'pen' ? <FreehandOptions /> : tool === 'eraser' ? <EraserOptions /> : tool === 'shape' ? <ShapeOptions /> : null
   return body ? <div className="flex flex-col gap-4 p-4">{body}</div> : null
 }

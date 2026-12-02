@@ -26,6 +26,8 @@ import {
   mdInsertContextAtEnd,
   pdfInsertPointAtSelectionEnd,
   placeFor,
+  shapeColorHex,
+  shapeOpacityOf,
   type InteractionTool,
   type ReaderHighlightBase,
   type TextMarkKind,
@@ -38,7 +40,7 @@ import {
   type EpubRendererApi,
   type EpubTocItem,
 } from '../../../../components/reader/renderers/epub'
-import { PdfRenderer, type PdfRendererApi } from '../../../../components/reader/renderers/pdf'
+import { PdfRenderer, type PdfRendererApi, type PdfShapeMark } from '../../../../components/reader/renderers/pdf'
 import { TxtRenderer, type TxtRendererApi, type TxtSelectionInfo } from '../../../../components/reader/renderers/txt'
 import { MdRenderer, type MdRendererApi } from '../../../../components/reader/renderers/md'
 import { leaveBookOpening } from '../../../../hooks/reader/readerOpeningStore'
@@ -51,6 +53,7 @@ import { useTxtDocumentStore } from '../../logic/txtDocument/txtDocumentStore'
 import { usePdfSelectionMenu } from '../../logic/hooks/usePdfSelectionMenu'
 import { useReaderPdfInk } from '../../logic/hooks/useReaderPdfInk'
 import { usePdfInkPrefsStore } from '../../logic/pdfInk/pdfInkPrefsStore'
+import { usePdfShapePrefsStore } from '../../logic/pdfShapes/pdfShapePrefsStore'
 // Importing the router also starts its store subscriptions (the ONE PDF undo history, spec 020-3).
 import { pdfCanRedo, pdfCanUndo, pdfRedo, pdfUndo } from '../../logic/pdfInk/pdfUndoRouter'
 import { usePdfSelectionMenuStore } from '../../logic/pdfSelection/pdfSelectionMenuStore'
@@ -308,10 +311,49 @@ export function useReadingSurface({
     activeToolForPdf === 'pen' ? 'pen' : activeToolForPdf === 'eraser' ? 'eraser' : activeToolForPdf === 'shape' ? 'shape' : TOOL
   const selectedStroke = useMemo(() => pdfInk.strokes.find((m) => m.id === pdfInk.selectedId) ?? null, [pdfInk.strokes, pdfInk.selectedId])
 
-  /** PDF: only text markup is listed and painted; shapes, typewriter notes and attachments are not in this release. */
+  /** PDF: text markup is painted as annotations; shapes by their own layer; typewriter notes and attachments not yet. */
   const pdfTextHighlights = useMemo(
     () => pdfHighlights.highlights.filter((h) => !isShapeStyleKind(h.styleKind) && h.styleKind !== 'typewriter' && h.styleKind !== 'attachment'),
     [pdfHighlights.highlights],
+  )
+  // Spec 020-3: shapes are rows of the same list / history / table, painted and selected by their own layer — built
+  // exactly as the computer's ReaderScreen builds them. The focused row is the selected shape.
+  const pdfShapes = useMemo(
+    () =>
+      pdfHighlights.highlights.flatMap((h): PdfShapeMark[] => {
+        const rect = h.rects[0]
+        if (!isShapeStyleKind(h.styleKind) || !h.shape || !rect) return []
+        return [{ id: h.id, kind: h.styleKind, pageIndex: h.page - 1, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, shape: h.shape, colorHex: h.colorHex }]
+      }),
+    [pdfHighlights.highlights],
+  )
+  const selectedShape = pdfShapes.find((s) => s.id === pdfHighlights.focusedHighlightId) ?? null
+  const shapeKind = usePdfShapePrefsStore((s) => s.kind)
+  const shapeColorPref = usePdfShapePrefsStore((s) => s.colorHex)
+  const shapeWidth = usePdfShapePrefsStore((s) => s.width)
+  const shapeOpacity = usePdfShapePrefsStore((s) => s.opacity)
+  const shapePen = useMemo(() => ({ kind: shapeKind, colorHex: shapeColorPref, width: shapeWidth, opacity: shapeOpacity }), [shapeKind, shapeColorPref, shapeWidth, shapeOpacity])
+  /** The Notes list of a PDF: text marks and shapes (freehand strokes are not listed, as on the computer). */
+  const pdfListedMarks = useMemo(
+    () => pdfHighlights.highlights.filter((h) => isShapeStyleKind(h.styleKind) || (h.styleKind !== 'typewriter' && h.styleKind !== 'attachment')),
+    [pdfHighlights.highlights],
+  )
+  /** One selection at a time: selecting a stroke drops the shape and the other way round (as on the computer). */
+  const selectStroke = useCallback(
+    (id: string | null) => {
+      if (id && usePdfHighlightsStore.getState().focusedHighlightId) pdfHighlights.focusHighlight(null)
+      pdfInk.select(id)
+    },
+    [pdfHighlights, pdfInk],
+  )
+  const selectShape = useCallback(
+    (id: string | null) => {
+      if (id) {
+        pdfInk.select(null)
+        pdfHighlights.focusHighlight(id)
+      } else if (selectedShape) pdfHighlights.focusHighlight(null)
+    },
+    [pdfHighlights, pdfInk, selectedShape],
   )
 
   // Read reactively, so a colour picked in the selection bar or a Mark text tool's options shows at once (020-1 FR-003d).
@@ -342,14 +384,23 @@ export function useReadingSurface({
         }
       case 'pdf':
         return {
-          list: pdfTextHighlights as readonly ReaderHighlightBase[],
+          list: pdfListedMarks as readonly ReaderHighlightBase[],
           active: pdfHighlights.activeHighlight?.highlight ?? null,
           lastColorHex: pdfHighlights.lastUsedColorHex,
           setLastColor: (hex: string) => usePdfHighlightsStore.setState({ lastUsedColorHex: hex }),
-          open: (id: string) => pdfHighlights.openHighlight(id),
+          // Spec 020-3: a shape from the Notes list is jumped to and selected — never the text mark sheet.
+          open: (id: string) => {
+            const row = pdfHighlights.highlights.find((h) => h.id === id)
+            if (row && isShapeStyleKind(row.styleKind)) {
+              pdfHighlights.jumpToHighlight(row)
+              selectShape(id)
+            } else pdfHighlights.openHighlight(id)
+          },
           jump: (id: string) => {
             const row = pdfHighlights.highlights.find((h) => h.id === id)
-            if (row) pdfHighlights.jumpToHighlight(row)
+            if (!row) return
+            pdfHighlights.jumpToHighlight(row)
+            if (isShapeStyleKind(row.styleKind)) selectShape(id)
           },
           setColor: pdfHighlights.updateHighlightColor,
           setStyle: (id: string, kind: MarkKind) => pdfHighlights.updateHighlightStyleKind(id, kind),
@@ -397,7 +448,7 @@ export function useReadingSurface({
       default:
         return null
     }
-  }, [format, highlights, pdfHighlights, pdfTextHighlights, mdHighlights, txt, txtLastColorHex])
+  }, [format, highlights, pdfHighlights, pdfListedMarks, selectShape, mdHighlights, txt, txtLastColorHex])
 
   /** The mark opened with "Note": its panel opens on the note field. */
   const focusNoteIdRef = useRef<string | null>(null)
@@ -710,14 +761,25 @@ export function useReadingSurface({
   const drawing: SurfaceDrawing | undefined =
     format === 'pdf'
       ? {
-          selection: selectedStroke ? { kind: 'stroke', stroke: selectedStroke } : null,
-          clearSelection: () => pdfInk.select(null),
+          selection: selectedStroke
+            ? { kind: 'stroke', stroke: selectedStroke }
+            : selectedShape
+              ? { kind: 'shape', shape: selectedShape }
+              : null,
+          clearSelection: () => {
+            pdfInk.select(null)
+            if (selectedShape) pdfHighlights.focusHighlight(null)
+          },
           updateStroke: (patch) => {
             if (selectedStroke) pdfInk.updateStroke(selectedStroke.id, patch)
           },
-          recolourShape: () => {},
+          // The colour edit keeps the shape's opacity (they share one #RRGGBBAA string), as on the computer.
+          recolourShape: (hex) => {
+            if (selectedShape) pdfHighlights.updateHighlightColor(selectedShape.id, shapeColorHex(hex, shapeOpacityOf(selectedShape.colorHex)))
+          },
           deleteSelected: () => {
             if (selectedStroke) pdfInk.deleteSelected()
+            else if (selectedShape) pdfHighlights.deleteHighlight(selectedShape.id)
           },
           undo: pdfUndo,
           redo: pdfRedo,
@@ -934,12 +996,20 @@ export function useReadingSurface({
         selectedInkId={pdfInk.selectedId}
         inkPen={inkPen}
         onInkStroke={pdfInk.commitStroke}
-        onInkSelect={pdfInk.select}
+        onInkSelect={selectStroke}
         onInkMove={pdfInk.moveStroke}
         onInkResize={pdfInk.resizeStroke}
         eraserMode={eraserMode}
         onInkErase={pdfInk.eraseStrokes}
         onInkPartialErase={pdfInk.applyPartialErase}
+        shapes={pdfShapes}
+        selectedShapeId={selectedShape?.id ?? null}
+        onShapeSelect={selectShape}
+        shapePen={shapePen}
+        onShapeCreate={(pageIndex, kind, geometry) => {
+          pdfHighlights.createShape(pageIndex, kind, geometry, { colorHex: shapePen.colorHex, opacity: shapePen.opacity })
+        }}
+        onShapeResize={pdfHighlights.updateShapeGeometry}
         coarseHandles
         apiRef={pdfApiRef}
         onNavState={(state) => {

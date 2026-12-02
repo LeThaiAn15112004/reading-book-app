@@ -438,6 +438,8 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   (read-only) on SQLite stores in `stores/*` (own Mobile schema in `db/`, statements and codecs shared from
   `source/core/src/db/`, tested against Desktop's contract fixtures in `source/core/tests/contracts/`); everything else
   answers `NOT_AVAILABLE_ON_PLATFORM` (`unavailable.ts`). Every call is counted in `window.__readmateBridgeLog`.
+  `overlay` creates text marks (incl. Replace / Insert), PDF shapes and PDF freehand Ink (`listInk` / `saveInk` /
+  `deleteInk`, spec 020-3) with Main's validation; only the PDF file sync is absent (the phone never writes into a PDF).
 - **Host services** (`contracts/host-services.md`): small JSON messages only (`sql.*`, `files.*`, `app.*`), dispatched
   by `host/rpc.ts`; no service accepts a path or writes to an imported book. Books are **copied** into app storage
   (`books/{uuid}/file`), never referenced.
@@ -478,6 +480,13 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   above the keyboard) and then make the mark from a snapshot of the selection in ONE save (optional trailing `note` on
   the four shared stores' create — the computer never passes it); Insert is the computer's row per format (caret in
   PDF / Markdown via `beginInsert` + `commitInsert`, range in EPUB / TXT), always `#ec407a`.
+  **Drawing (spec 020-3, `specs/020-phone-reader-tools/020-3-pdf-drawing/`)**: on PDF the phone draws exactly what the
+  computer draws (Freehand 4 styles, Stroke / Partial Eraser, Shapes; select to move / resize / restyle / delete) through
+  the computer's `PdfRenderer` props and stores, with the ONE PDF undo history (`pdfUndoRouter`) as Undo / Redo next to the
+  chip; other apps' graphic objects are view-only. Touch-only additions: two fingers read by `usePhonePageGestures` (core
+  `classifyTwoFingerMove`; the second finger cancels the stroke via `PdfRendererApi.cancelGesture`), a 24 px edge band
+  for the system Back gesture, `coarseHandles` + `isSelectionAt` for dragging a selection; map in
+  `docs/implementation_plan/phone_reader.md` "Drawing (spec 020-3)".
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core
