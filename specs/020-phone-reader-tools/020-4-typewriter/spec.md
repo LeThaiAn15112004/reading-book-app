@@ -31,12 +31,19 @@ that field or to the whole box (FR-007c).
   formatting (font, size, colour, bold, italic, underline, strikethrough, paragraph alignment), defaults for new notes
   and a note's own properties, select / move / resize / edit / delete, the same limits and the same history — only the
   writing into the PDF file is left out (parent FR-012).
+- Q: Where is the Typewriter tool picked on the phone (the phone's "toolbar")? → A: In the Tools panel, Draw group, next
+  to Freehand / Shapes / Eraser (PDF only), like the computer's toolbar group; once picked it shows the active-tool chip
+  like every tool. No separate button on the reader's bars.
+- Q: Which controls does the formatting bar above the keyboard hold? → A: One row: Bold · Italic · Underline ·
+  Strikethrough · Colour · Size · Alignment (one button cycling left / centre / right / justified) · "Aa" (the full panel:
+  font family, size, colour with HEX, alignment).
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Create a note and type in it (Priority: P1)
 
-With Typewriter active on a PDF, a tap on the page creates a text box there (default width, height growing with its
+With Typewriter picked in the Tools panel (Draw group, as on the computer's toolbar) on a PDF, a tap on the page creates
+a text box there (default width, height growing with its
 text) and a one-finger drag creates a box of the dragged size; the box opens for typing with the phone keyboard, stays
 visible above it, and is saved when the reader leaves it.
 
@@ -63,8 +70,9 @@ outside; drag a second box and type two lines; reopen the book: both texts are e
 
 ### User Story 2 - Format text like on the computer (Priority: P1)
 
-While typing, a formatting bar above the keyboard offers bold, italic, underline, strikethrough, colour, size, font and
-paragraph alignment. With text selected a change applies to that text only; with just a caret it applies to what is typed
+While typing, a formatting bar above the keyboard offers, in one row, Bold, Italic, Underline, Strikethrough, Colour,
+Size, Alignment (one button cycling left / centre / right / justified) and "Aa", which opens the full panel (font family,
+size, colour with HEX, alignment). With text selected a change applies to that text only; with just a caret it applies to what is typed
 next; on a selected note that is not being edited it applies to the whole box.
 
 **Why this priority**: per-range formatting is what makes it the computer's Typewriter (the user's requirement).
@@ -147,7 +155,9 @@ defaults are kept; open a note's Properties: it shows that note's own style, and
 
 ### Functional Requirements
 
-- **FR-007 (Typewriter part)**: On PDF, the phone MUST offer the computer's Typewriter: create by tap (default width) or
+- **FR-007 (Typewriter part)**: On PDF, the phone MUST offer the computer's Typewriter, picked in the Tools panel's Draw
+  group next to Freehand / Shapes / Eraser (no separate button on the reader's bars) and shown by the active-tool chip
+  while on (020-1): create by tap (default width) or
   one-finger drag (that rectangle), type in place, select, move, resize, edit and delete, with the computer's limits
   (box inside its page, width ≥ 4 % of the page, height ≥ one line and never less than its text, 10 000 characters).
 - **FR-007a**: The phone MUST format text per range exactly as the computer does: font family, size, colour, bold,
@@ -156,8 +166,10 @@ defaults are kept; open a note's Properties: it shows that note's own style, and
   on either host MUST look the same on the other. (Supersedes the parent's 2026-11-30 "whole box" clarification.)
 - **FR-007b**: The font families, the disabled styles and the size refusals MUST be the computer's (same list, same
   reasons, same messages).
-- **FR-007c**: While typing, the formatting controls MUST sit above the keyboard and MUST NOT close the keyboard or take
-  the selection from the box; their changes show at once on the page.
+- **FR-007c**: While typing, ONE row above the keyboard MUST hold Bold, Italic, Underline, Strikethrough, Colour, Size,
+  Alignment (one button cycling left → centre → right → justified, showing the current one) and "Aa" (the full panel:
+  font family, size, colour with HEX, alignment). These controls MUST NOT close the keyboard or take the selection from
+  the box; their changes show at once on the page; each is ≥ 44 × 44 pt.
 - **FR-007d**: The Typewriter options MUST set the defaults of new notes (persisting across books and restarts, reset by
   Reset App Settings); a selected note's Properties MUST change only that note.
 - **FR-007e**: Text input MUST give exactly the typed text, including Vietnamese composed with the phone's keyboards; a
@@ -198,5 +210,6 @@ defaults are kept; open a note's Properties: it shows that note's own style, and
 - The trial result (passed / fallback used / moved to a later spec) is recorded with the feature (parent SC-011).
 - The computer's Typewriter fonts can be shown on the phone; which files the phone carries is a planning decision.
 - Notes are stored as the computer's rows; the phone has no file sync, so a note never reaches the PDF from the phone.
-- The formatting bar holds the frequent controls; the full set (font family, size, colour with HEX) is also in the note's
-  Properties and in the tool's options.
+- The "Aa" panel, the note's Properties and the tool's options show the same full set of controls (font family, size,
+  colour with HEX, styles, alignment), each acting on its own target (the text being typed, the selected note, the
+  defaults).
