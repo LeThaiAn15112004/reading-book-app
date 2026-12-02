@@ -8,7 +8,7 @@ opened (FR-005).
 The computer's tool id spelling, limited to the inventory rows with a ✓ in the parent spec's "020" column:
 
 `search` · `speech` · `translate` · `edit` · `highlight` · `underline` · `squiggly` · `strikethrough` · `replace` ·
-`insert` · `pen` · `shape` · `eraser` · `typewriter` · `snapshot` · `wordCount`
+`insert` · `pen` · `shape` · `eraser` · `typewriter` · `wordCount` (`snapshot` removed on 2026-12-03: left out for good)
 
 Never present: `hand`, `fileAttachment`, `select` (normal mode), `settings` (Appearance sheet) — FR-022, Assumptions.
 

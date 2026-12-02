@@ -4,8 +4,8 @@
  * each one can run right now. Pure: the reading surface reports availability, the Tools sheet renders the listing.
  *
  * A tool appears on the phone when its sub-feature (020-2 … 020-9) ships: flip its `shippedOnPhone` here. Tools left out
- * for good (Hand, File Attachment — and Export PDF / Relink, which are not tools) are not in the catalogue at all
- * (parent spec FR-022); "Select" is the phone's normal reading mode and Reading settings stay in the Appearance sheet.
+ * for good (Hand, File Attachment, Snapshot — the phone's own screenshot does that — and Export PDF / Relink, which are
+ * not tools) are not in the catalogue at all (parent spec FR-022); "Select" is the phone's normal reading mode and Reading settings stay in the Appearance sheet.
  */
 import type { MessageKey } from '../i18n/translate.js'
 import type { Params } from '../i18n/types.js'
@@ -29,7 +29,6 @@ export type PhoneToolId =
   | 'shape'
   | 'eraser'
   | 'typewriter'
-  | 'snapshot'
   | 'wordCount'
 
 /** The computer's Navigate · Annotation · Freehand · Tools groups, in toolbar order. */
@@ -114,7 +113,6 @@ export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('shape', 'draw', PDF, 'draw', true),
   tool('eraser', 'draw', PDF, 'draw', true),
   tool('typewriter', 'draw', PDF, 'draw'),
-  tool('snapshot', 'tools', ALL, 'action'),
   tool('wordCount', 'tools', ALL, 'action'),
 ]
 

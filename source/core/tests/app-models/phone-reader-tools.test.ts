@@ -25,7 +25,7 @@ const ids = (groups: ReturnType<typeof toolsForFormat>) => groups.map((g) => ({ 
 describe('phone tool catalogue (spec 020-1)', () => {
   it('never contains the tools left out for good, nor the normal mode or the Appearance sheet (FR-022)', () => {
     const catalogue = PHONE_TOOLS.map((t) => t.id as string)
-    for (const id of ['hand', 'fileAttachment', 'select', 'settings']) expect(catalogue).not.toContain(id)
+    for (const id of ['hand', 'fileAttachment', 'snapshot', 'select', 'settings']) expect(catalogue).not.toContain(id)
   })
 
   it('has unique ids and only known groups', () => {
@@ -90,7 +90,7 @@ describe('toolsForFormat', () => {
       { group: 'navigate', tools: ['search', 'translate'] },
       { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] },
       { group: 'draw', tools: ['pen', 'shape', 'eraser', 'typewriter'] },
-      { group: 'tools', tools: ['snapshot', 'wordCount'] },
+      { group: 'tools', tools: ['wordCount'] },
     ])
     expect(ids(toolsForFormatIn(ALL_SHIPPED, 'epub'))[0]).toEqual({ group: 'navigate', tools: ['search', 'speech', 'translate'] })
     expect(ids(toolsForFormatIn(ALL_SHIPPED, 'txt'))[0]).toEqual({ group: 'navigate', tools: ['edit', 'search', 'translate'] })

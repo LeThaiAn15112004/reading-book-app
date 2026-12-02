@@ -20,7 +20,6 @@ export const TOOL_LABEL: Record<PhoneToolId, MessageKey> = {
   shape: 'reader.chrome.tools.shape',
   eraser: 'reader.chrome.tools.eraser',
   typewriter: 'reader.chrome.tools.typewriter',
-  snapshot: 'reader.chrome.tools.snapshot',
   wordCount: 'reader.chrome.tools.wordCount',
 }
 

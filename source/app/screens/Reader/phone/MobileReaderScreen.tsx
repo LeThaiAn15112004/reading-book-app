@@ -19,7 +19,7 @@
  *     `markText`); Done makes the mark from the selection taken when it was asked for, Cancel / Back / a tap make none.
  *
  * Not here yet (later 020 sub-features): TXT editing, ink, shapes, typewriter, search, read aloud, translation,
- * snapshot, word count. Never on the phone: attachments, export, relink, keyboard shortcuts.
+ * word count. Never on the phone: attachments, snapshot (the phone's screenshot), export, relink, keyboard shortcuts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fixDialogStillNeeded, isDrawTool, isShapeStyleKind, phoneTool, startsInSystemEdge, type PhoneToolId } from '@core'

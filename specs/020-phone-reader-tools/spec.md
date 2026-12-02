@@ -34,7 +34,7 @@ hidden, never disabled, elsewhere). "Phone today" is the phone reader after spec
 | 15 | | Eraser | Remove drawn strokes | | ✓ | | | — | ✓ (Story 3) |
 | 16 | | Typewriter | A text box typed on the page | | ✓ | | | — | ✓ (Story 3) |
 | 17 | | File Attachment | Put a file on a PDF page (inside the file) | | ✓ | | | — | **Left out (final)** |
-| 18 | Tools | Snapshot | Picture of a page region | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
+| 18 | Tools | Snapshot | Picture of a page region | ✓ | ✓ | ✓ | ✓ | — | **Left out (final)**: the phone's own screenshot does it (2026-12-03) |
 | 19 | | Word Count | Word statistics of the book | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
 | 20 | Settings | Reading settings (Aa) | Font, size, margins… | ✓ | | ✓ | ✓ | ✓ (Appearance sheet) | Unchanged |
 
@@ -60,7 +60,8 @@ Appearance and the progress slider. Every other tool above is switched off on th
 ### Session 2026-11-30
 
 - Q1: Which tools ship in this feature? → C: all of them — Tools entry, Search, PDF drawing (Pen / Eraser / Shape /
-  Typewriter), Squiggly / Replace / Insert, Read Aloud, Translate, Word count, Snapshot and TXT Edit. Stories keep their
+  Typewriter), Squiggly / Replace / Insert, Read Aloud, Translate, Word count, Snapshot (dropped on 2026-12-03, see
+  below) and TXT Edit. Stories keep their
   priorities as the build order, not as a scope cut.
 - Q2: Do marks made on the phone reach the PDF file? → A: no; they stay in the phone app only, like every phone mark
   today. No "export PDF with marks" on the phone in this feature.
@@ -70,7 +71,8 @@ Appearance and the progress slider. Every other tool above is switched off on th
 - Q: Which translation language pairs does the phone offer? → A: A — the computer's list; each pair's model is
   downloaded on first use after the reader agrees; English ↔ Vietnamese is the reference pair for SC-009.
 - Q: Which book formats offer Read Aloud on the phone? → A: A — EPUB only, as on the computer.
-- Q: Where does a Snapshot picture go? → A: C — a small sheet with Save to Photos, Share and Copy.
+- Q: Where does a Snapshot picture go? → A: C — a small sheet with Save to Photos, Share and Copy. (Superseded on
+  2026-12-03: Snapshot is left out on the phone.)
 - Q: Do Search and Word count use a text index made ahead, or read the book each time? → A: B — the phone builds each
   book's text index in the background after import (as the computer does), used by both; books imported earlier are
   indexed the first time they are opened; until a book's index is ready, Search reads the book directly.
@@ -83,9 +85,15 @@ Appearance and the progress slider. Every other tool above is switched off on th
 - Q: What happens when a device trial shows a risky tool cannot meet this spec? → A: B — that tool ships with its
   agreed fallback (FR-023); only if the fallback also fails is the tool moved to a later spec.
 
+### Session 2026-12-03
+
+- Q: Is Snapshot kept on the phone? → A: No — left out for good. The phone's own screenshot already gives a picture of
+  the page, and the phone has no copy-the-picture flow like the computer's; keeping the reader lean wins. Sub-feature
+  020-8 is withdrawn and `snapshot` is removed from the phone's tool catalogue.
+
 ## Sub-features
 
-020 is split into nine sub-features, each with its own spec (and later its own plan and tasks) in a folder of this one.
+020 is split into eight sub-features (020-8 Snapshot was withdrawn on 2026-12-03), each with its own spec (and later its own plan and tasks) in a folder of this one.
 Each can be planned, built and released on its own, in the order below; the rules of this parent spec apply to all of
 them. Requirement and success-criterion ids are kept from the original 020 so earlier references stay valid.
 
@@ -98,17 +106,16 @@ them. Requirement and success-criterion ids are kept from the original 020 so ea
 | 020-5 | [020-5-search-word-count](020-5-search-word-count/spec.md) | Search, Word count | Story 2, FR-006 – FR-006b | 020-1 | Full-text index on the phone |
 | 020-6 | [020-6-read-aloud](020-6-read-aloud/spec.md) | Read Aloud (EPUB) | Story 5, FR-019, FR-019a | 020-1 | Marking the spoken sentence |
 | 020-7 | [020-7-translate](020-7-translate/spec.md) | Translate | Story 5, FR-018, FR-018a | 020-1 | Computer's model on the phone |
-| 020-8 | [020-8-snapshot](020-8-snapshot/spec.md) | Snapshot | Story 5, FR-020 | 020-1 | — |
 | 020-9 | [020-9-txt-edit](020-9-txt-edit/spec.md) | Edit (TXT) | Story 6, FR-021 | 020-1 (020-5 for the index rebuild) | — |
 
-Suggested order: 020-1 → 020-2 → 020-3 → 020-5 → 020-8 → 020-9, with the trials of 020-4, 020-6 and 020-7 run early so
+Suggested order: 020-1 → 020-2 → 020-3 → 020-5 → 020-9, with the trials of 020-4, 020-6 and 020-7 run early so
 their results are known before they are built.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The computer's reading tools on the phone (Priority: P1)
 
-A reader who uses the computer app finds the same reading tools in the phone reader — except the four left out for good —
+A reader who uses the computer app finds the same reading tools in the phone reader — except the five left out for good —
 reached from one Tools panel, working with touch, and producing the same marks and results as the computer.
 
 **Why this priority**: the goal of 020; each sub-feature delivers a part of it on its own.
@@ -140,8 +147,9 @@ phone for the formats the computer offers it in, once its sub-feature has shippe
 - **FR-015**: All tool names, reasons and messages MUST be available in English and Vietnamese like the rest of the app.
 - **FR-016**: Every tool control MUST be at least 44 × 44 pt, have an accessible name, and announce its active state.
 - **FR-017**: The computer app's tools and behaviour MUST stay unchanged by every sub-feature.
-- **FR-022**: The phone MUST NOT offer Hand, File Attachment, Export PDF with annotations or Relink, in the Tools panel
-  or anywhere else in the phone reader. This is a final decision for the phone, not a later phase.
+- **FR-022**: The phone MUST NOT offer Hand, File Attachment, Snapshot, Export PDF with annotations or Relink, in the
+  Tools panel or anywhere else in the phone reader. This is a final decision for the phone, not a later phase (Snapshot:
+  the phone's screenshot covers it; its FR-020 is withdrawn).
 - **FR-023**: Four tools MUST be proven on a real mid-range Android phone before their full version is committed to. If a
   trial fails, the tool MUST ship with its fallback below; only if the fallback also fails is the tool moved to a later
   spec (and removed from the Tools panel), without holding back the other tools:
