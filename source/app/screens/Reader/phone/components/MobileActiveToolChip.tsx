@@ -1,6 +1,7 @@
 import { longPressAction, phoneTool, type PhoneToolId } from '@core'
 import { useT } from '../../../../i18n'
 import { withLongPress } from '../../../../platforms/longPress'
+import type { SurfaceDrawing } from '../logic/readingSurface'
 import { MobileReaderIcon } from './MobileReaderIcons'
 import { TOOL_LABEL, toolIcon } from './phoneToolMeta'
 
@@ -9,17 +10,22 @@ import { TOOL_LABEL, toolIcon } from './phoneToolMeta'
  * status bar when they hide — so it is clear of the selection column on the left edge and the gesture area at the
  * bottom. Icon + name + ✕: ✕ goes back to normal reading; a long-press on the chip, or a tap on the name, opens the
  * tool's options (when it has some). The screen hides it while a sheet or dialog covers the page.
+ *
+ * Spec 020-3: while a Draw tool is active, Undo and Redo sit right after it — the computer's ONE PDF history.
  */
 export function MobileActiveToolChip({
   tool,
   barsVisible,
   onOptions,
   onOff,
+  drawing,
 }: {
   tool: PhoneToolId
   barsVisible: boolean
   onOptions: () => void
   onOff: () => void
+  /** Spec 020-3: present while a Draw tool is active (PDF). */
+  drawing?: Pick<SurfaceDrawing, 'undo' | 'redo' | 'canUndo' | 'canRedo'>
 }) {
   const t = useT()
   const name = t(TOOL_LABEL[tool])
@@ -63,6 +69,29 @@ export function MobileActiveToolChip({
       >
         <MobileReaderIcon name="close" size={20} />
       </button>
+      {drawing ? (
+        <>
+          <span aria-hidden className="mx-0.5 h-6 w-px bg-lib-border" />
+          <button
+            type="button"
+            onClick={drawing.undo}
+            disabled={!drawing.canUndo}
+            aria-label={t('common.actions.undo')}
+            className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full active:bg-lib-hint disabled:opacity-35"
+          >
+            <MobileReaderIcon name="undo" size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={drawing.redo}
+            disabled={!drawing.canRedo}
+            aria-label={t('common.actions.redo')}
+            className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full active:bg-lib-hint disabled:opacity-35"
+          >
+            <MobileReaderIcon name="redo" size={20} />
+          </button>
+        </>
+      ) : null}
     </div>
   )
 }

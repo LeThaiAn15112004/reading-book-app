@@ -46,6 +46,12 @@ export function toolIcon(id: PhoneToolId): MobileReaderIconName {
       return 'replace'
     case 'insert':
       return 'insert'
+    case 'pen':
+      return 'pen'
+    case 'eraser':
+      return 'eraser'
+    case 'shape':
+      return 'shape'
     default:
       return 'tools'
   }

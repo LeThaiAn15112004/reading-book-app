@@ -97,7 +97,7 @@ function tool(
 
 /**
  * The parent spec's tool inventory, rows with a ✓ in its "020" column; order inside a group = the computer's toolbar
- * order. Shipped today: the six Mark text tools (spec 019 + 020-2).
+ * order. Shipped today: the six Mark text tools (spec 019 + 020-2), Freehand and the Eraser (020-3).
  */
 export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('edit', 'navigate', ['txt'], 'action'),
@@ -110,9 +110,9 @@ export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('strikethrough', 'mark', ALL, 'mark', true),
   tool('replace', 'mark', ALL, 'mark', true),
   tool('insert', 'mark', ALL, 'mark', true),
-  tool('pen', 'draw', PDF, 'draw'),
+  tool('pen', 'draw', PDF, 'draw', true),
   tool('shape', 'draw', PDF, 'draw'),
-  tool('eraser', 'draw', PDF, 'draw'),
+  tool('eraser', 'draw', PDF, 'draw', true),
   tool('typewriter', 'draw', PDF, 'draw'),
   tool('snapshot', 'tools', ALL, 'action'),
   tool('wordCount', 'tools', ALL, 'action'),

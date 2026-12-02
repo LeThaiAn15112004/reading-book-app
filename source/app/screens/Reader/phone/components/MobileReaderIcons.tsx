@@ -32,6 +32,11 @@ export type MobileReaderIconName =
   | 'squiggly'
   | 'replace'
   | 'insert'
+  | 'pen'
+  | 'eraser'
+  | 'shape'
+  | 'undo'
+  | 'redo'
 
 const PATHS: Record<MobileReaderIconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -121,6 +126,40 @@ const PATHS: Record<MobileReaderIconName, ReactNode> = {
       <path d="M3.5 18 8 6l4.5 12M5.2 14h5.6" />
       <path d="M2.5 11.5h12" />
       <path d="M15 19h6M19 17l2 2-2 2" />
+    </>
+  ),
+  /** Spec 020-3: Freehand (a pen over a curve). */
+  pen: (
+    <>
+      <path d="m14.5 4.5 5 5L9 20H4v-5z" />
+      <path d="M12.5 6.5l5 5" />
+    </>
+  ),
+  /** Spec 020-3: Eraser. */
+  eraser: (
+    <>
+      <path d="m7 20-3.5-3.5a2 2 0 0 1 0-2.8L13.7 3.5a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L11 20z" />
+      <path d="M8.5 9.5l6 6M11 20h9" />
+    </>
+  ),
+  /** Spec 020-3: Shapes (a square and a circle). */
+  shape: (
+    <>
+      <rect x="3.5" y="3.5" width="10" height="10" rx="1.5" />
+      <circle cx="15.5" cy="15.5" r="5" />
+    </>
+  ),
+  /** Spec 020-3: Undo / Redo (curved arrows). */
+  undo: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </>
+  ),
+  redo: (
+    <>
+      <path d="m15 14 5-5-5-5" />
+      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
     </>
   ),
   /** Spec 020-2: Insert text (a caret over the line). */

@@ -49,6 +49,10 @@ import { usePdfHighlightsStore } from '../../logic/pdfHighlights/pdfHighlightsSt
 import { useMdHighlightsStore } from '../../logic/mdHighlights/mdHighlightsStore'
 import { useTxtDocumentStore } from '../../logic/txtDocument/txtDocumentStore'
 import { usePdfSelectionMenu } from '../../logic/hooks/usePdfSelectionMenu'
+import { useReaderPdfInk } from '../../logic/hooks/useReaderPdfInk'
+import { usePdfInkPrefsStore } from '../../logic/pdfInk/pdfInkPrefsStore'
+// Importing the router also starts its store subscriptions (the ONE PDF undo history, spec 020-3).
+import { pdfCanRedo, pdfCanUndo, pdfRedo, pdfUndo } from '../../logic/pdfInk/pdfUndoRouter'
 import { usePdfSelectionMenuStore } from '../../logic/pdfSelection/pdfSelectionMenuStore'
 import { useReaderTxt } from '../../logic/hooks/useReaderTxt'
 import { useReaderZoomControls } from '../../logic/hooks/useReaderZoomControls'
@@ -65,6 +69,7 @@ import {
   type MarkKind,
   type PendingTextMark,
   type ReadingSurface,
+  type SurfaceDrawing,
   type SurfaceFormat,
   type SurfaceSelection,
   type SurfaceTools,
@@ -291,6 +296,18 @@ export function useReadingSurface({
     getScrollRoot: () => zoom.zoomViewportRef.current?.getElement() ?? null,
     zoom: zoom.viewZoom,
   })
+  // ── PDF drawing (spec 020-3): the computer's Ink store, pen settings and undo history ──────────────────────────
+  const pdfInk = useReaderPdfInk({ bookId, isPdfSurface, setToast })
+  const inkStyle = usePdfInkPrefsStore((s) => s.tool)
+  const inkStyles = usePdfInkPrefsStore((s) => s.styles)
+  const inkPen = useMemo(() => ({ penStyle: inkStyle, ...inkStyles[inkStyle] }), [inkStyle, inkStyles])
+  const eraserMode = usePhoneReaderChromeStore((s) => s.eraserMode)
+  const activeToolForPdf = usePhoneReaderChromeStore((s) => s.activeTool)
+  /** The renderer's tool: a Draw tool takes the one-finger touch; otherwise the phone's normal reading (select). */
+  const pdfInteractionTool: InteractionTool =
+    activeToolForPdf === 'pen' ? 'pen' : activeToolForPdf === 'eraser' ? 'eraser' : activeToolForPdf === 'shape' ? 'shape' : TOOL
+  const selectedStroke = useMemo(() => pdfInk.strokes.find((m) => m.id === pdfInk.selectedId) ?? null, [pdfInk.strokes, pdfInk.selectedId])
+
   /** PDF: only text markup is listed and painted; shapes, typewriter notes and attachments are not in this release. */
   const pdfTextHighlights = useMemo(
     () => pdfHighlights.highlights.filter((h) => !isShapeStyleKind(h.styleKind) && h.styleKind !== 'typewriter' && h.styleKind !== 'attachment'),
@@ -686,6 +703,30 @@ export function useReadingSurface({
   )
 
   const toc = format === 'epub' ? nav.epubToc : format === 'pdf' ? nav.pdfToc : format === 'md' ? mdToc : NO_TOC
+  /** Spec 020-3: the zoom when a two-finger pinch began (the pinch scales it). */
+  const pinchBaseRef = useRef(1)
+
+  // Read on every render: the stores this surface subscribes to (strokes, annotation rows) change with every edit.
+  const drawing: SurfaceDrawing | undefined =
+    format === 'pdf'
+      ? {
+          selection: selectedStroke ? { kind: 'stroke', stroke: selectedStroke } : null,
+          clearSelection: () => pdfInk.select(null),
+          updateStroke: (patch) => {
+            if (selectedStroke) pdfInk.updateStroke(selectedStroke.id, patch)
+          },
+          recolourShape: () => {},
+          deleteSelected: () => {
+            if (selectedStroke) pdfInk.deleteSelected()
+          },
+          undo: pdfUndo,
+          redo: pdfRedo,
+          canUndo: pdfCanUndo(),
+          canRedo: pdfCanRedo(),
+          cancelGesture: () => pdfApiRef.current?.cancelGesture(),
+          isSelectionAt: (x, y) => Boolean(pdfApiRef.current?.isSelectionAt(x, y)),
+        }
+      : undefined
 
   const surface: ReadingSurface | null =
     format && markStore
@@ -735,10 +776,24 @@ export function useReadingSurface({
           lastColorHex: markStore.lastColorHex,
           setMarkColor: markStore.setLastColor,
           tools: ALL_TOOLS_READY,
+          drawing,
           appearance: { text: format !== 'pdf', view: format === 'epub' || format === 'pdf', zoom: format === 'pdf' },
           zoom:
             format === 'pdf'
-              ? { percent: Math.round(zoom.viewZoom * 100), step: zoom.handleZoomStep, fit: fitPdf }
+              ? {
+                  percent: Math.round(zoom.viewZoom * 100),
+                  step: zoom.handleZoomStep,
+                  fit: fitPdf,
+                  pinchBegin: () => {
+                    pinchBaseRef.current = zoom.viewZoom
+                  },
+                  pinchTo: (scale, client) => {
+                    const viewport = zoom.zoomViewportRef.current
+                    const focal = viewport?.focalFromClient(client.x, client.y)
+                    if (viewport && focal) viewport.applyFocalZoom(pinchBaseRef.current * scale, focal)
+                  },
+                  panBy: (dx, dy) => zoom.zoomViewportRef.current?.getElement()?.scrollBy(-dx, -dy),
+                }
               : undefined,
           zoomEdge: format === 'pdf' && view === 'page' ? zoomEdge : undefined,
           isMarkAt:
@@ -850,7 +905,7 @@ export function useReadingSurface({
         initialPage={
           pdfPageCurrent > 0 ? pdfPageCurrent : book.resumeLocation instanceof PageRectLocation ? book.resumeLocation.page : 1
         }
-        interactionTool={TOOL}
+        interactionTool={pdfInteractionTool}
         pagesPerView={1}
         flow={view === 'page' ? 'paged' : 'scroll'}
         tapZones={false}
@@ -874,6 +929,18 @@ export function useReadingSurface({
           blankTap()
         }}
         hiddenEmbeddedAnnotationIds={pdfHighlights.hiddenEmbeddedObjectIds}
+        // Spec 020-3: the computer's drawing, as is (no floating toolbar: the phone has its own selection panel).
+        inkStrokes={pdfInk.strokes}
+        selectedInkId={pdfInk.selectedId}
+        inkPen={inkPen}
+        onInkStroke={pdfInk.commitStroke}
+        onInkSelect={pdfInk.select}
+        onInkMove={pdfInk.moveStroke}
+        onInkResize={pdfInk.resizeStroke}
+        eraserMode={eraserMode}
+        onInkErase={pdfInk.eraseStrokes}
+        onInkPartialErase={pdfInk.applyPartialErase}
+        coarseHandles
         apiRef={pdfApiRef}
         onNavState={(state) => {
           nav.setPdfNav(state)

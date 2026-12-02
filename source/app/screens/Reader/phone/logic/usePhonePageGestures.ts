@@ -18,7 +18,9 @@
  *     taps no renderer covers are acted on here.
  *
  * Spec 020-1 FR-003b: while a Draw tool is active one finger draws (`allowed()` is false), and a two-finger swipe turns
- * the page instead (`twoFingerAllowed()`, core `recognizeTwoFingerSwipe`); a pinch stays the browser's zoom.
+ * the page instead (`twoFingerAllowed()`, core `recognizeTwoFingerSwipe`). Spec 020-3 FR-008: the renderer then blocks
+ * the browser's own pinch / scroll, so two fingers are read here (core `classifyTwoFingerMove`): a pinch zooms
+ * (`onPinch`), a pan scrolls (`onPan`), a swipe turns the page; the second finger first drops the one-finger stroke.
  *
  * Tracking lives in a plain closure object, not React state: it changes on every pointer move and never renders.
  */
@@ -26,11 +28,12 @@ import { useCallback, useEffect, useRef } from 'react'
 import {
   TAP_MAX_MS,
   classifyGesture,
+  classifyTwoFingerMove,
   isSwipeCandidate,
-  recognizeTwoFingerSwipe,
   type GestureKind,
   type GesturePoint,
   type GestureView,
+  type TwoFingerMove,
   type ZoomEdge,
 } from '@core'
 import type { EpubPagePointerEvent } from '../../../../components/reader/renderers/epub'
@@ -66,6 +69,16 @@ export interface PhonePageGesturesOptions {
   onTap: (kind: Extract<GestureKind, 'tap-prev' | 'tap-next' | 'tap-middle'>) => void
   /** Any touch on the page (restarts the bars' idle countdown). */
   onActivity?: () => void
+  /**
+   * Spec 020-3 (while `twoFingerAllowed`): a second finger landed — the one-finger press (a stroke being drawn) must be
+   * dropped. Then `onPinch` (scale since the fingers went down, their midpoint) or `onPan` (move since the last event),
+   * or a page turn at the end (core `classifyTwoFingerMove`).
+   */
+  onTwoFingerStart?: () => void
+  onPinch?: (scale: number, midpoint: { x: number; y: number }) => void
+  onPan?: (dx: number, dy: number) => void
+  /** Spec 020-3: the selected stroke / shape (or a handle) is under this point — its drag is never a page gesture. */
+  isSelectionAt?: (x: number, y: number) => boolean
 }
 
 interface Tracking {
@@ -125,7 +138,7 @@ export function usePhonePageGestures(options: PhonePageGesturesOptions) {
       start: point,
       last: point,
       early: { dx: 0, dy: 0 },
-      startedOnMarkOrLink: onLink || Boolean(o.isMarkAt?.(point.x, point.y)),
+      startedOnMarkOrLink: onLink || Boolean(o.isMarkAt?.(point.x, point.y)) || Boolean(o.isSelectionAt?.(point.x, point.y)),
       unowned: doc === document && element !== null && !onLink && !element.closest(RENDERER_TAP_SELECTOR),
       selectionSeen: hasSelection(doc),
       layersOpen: !o.allowed(),
@@ -231,16 +244,35 @@ export function usePhonePageGestures(options: PhonePageGesturesOptions) {
       rootCleanupRef.current = null
       if (!element) return
       const pointOf = (touch: Touch): GesturePoint => ({ x: touch.clientX, y: touch.clientY, t: performance.now() })
-      /** Two fingers on the page while a Draw tool is active: their start and latest points (spec 020-1 FR-003b). */
-      let two: { start: [GesturePoint, GesturePoint]; last: [GesturePoint, GesturePoint] } | null = null
+      /**
+       * Two fingers on the page while a Draw tool is active (spec 020-1 FR-003b, 020-3 FR-008): their start and latest
+       * points, the zoom edges when they went down, and what the gesture turned out to be. A pinch or a pan, once
+       * recognized, stays that for the rest of the gesture; a swipe turns the page when the fingers lift.
+       */
+      let two: {
+        start: [GesturePoint, GesturePoint]
+        last: [GesturePoint, GesturePoint]
+        zoomEdge: ZoomEdge | null
+        mode: TwoFingerMove | null
+      } | null = null
       const pairOf = (touches: TouchList): [GesturePoint, GesturePoint] => [pointOf(touches[0]!), pointOf(touches[1]!)]
+      const midpointOf = ([a, b]: readonly [GesturePoint, GesturePoint]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+      const spreadOf = ([a, b]: readonly [GesturePoint, GesturePoint]) => Math.hypot(b.x - a.x, b.y - a.y)
+      const classifyPair = (pair: NonNullable<typeof two>, now: [GesturePoint, GesturePoint]) => {
+        const o = optionsRef.current
+        return classifyTwoFingerMove({ view: o.view, start: pair.start, now, width: o.pageRef.current?.clientWidth ?? 0, zoomEdge: pair.zoomEdge })
+      }
       const onStart = (event: TouchEvent) => {
         if (event.touches.length !== 1) {
           // A second finger (pinch zoom): not a one-finger page gesture.
           if (trackRef.current?.following) setTransform(0, false)
           trackRef.current = null
           const o = optionsRef.current
-          two = event.touches.length === 2 && o.view === 'page' && o.twoFingerAllowed?.() ? { start: pairOf(event.touches), last: pairOf(event.touches) } : null
+          if (event.touches.length === 2 && o.twoFingerAllowed?.()) {
+            o.onTwoFingerStart?.()
+            const pair = pairOf(event.touches)
+            two = { start: pair, last: pair, zoomEdge: o.view === 'page' ? (o.zoomEdge?.() ?? null) : null, mode: null }
+          } else two = null
           return
         }
         two = null
@@ -248,7 +280,22 @@ export function usePhonePageGestures(options: PhonePageGesturesOptions) {
       }
       const onMove = (event: TouchEvent) => {
         if (event.touches.length === 2 && two) {
-          two.last = pairOf(event.touches)
+          const now = pairOf(event.touches)
+          const previous = two.last
+          two.last = now
+          if (two.mode === null) {
+            const kind = classifyPair(two, now)
+            if (kind === 'pinch' || kind === 'pan') two.mode = kind
+          }
+          const o = optionsRef.current
+          if (two.mode === 'pinch') {
+            const spread = spreadOf(two.start)
+            if (spread > 0) o.onPinch?.(spreadOf(now) / spread, midpointOf(now))
+          } else if (two.mode === 'pan') {
+            const from = midpointOf(previous)
+            const to = midpointOf(now)
+            o.onPan?.(to.x - from.x, to.y - from.y)
+          }
           return
         }
         if (event.touches.length !== 1) return
@@ -260,13 +307,10 @@ export function usePhonePageGestures(options: PhonePageGesturesOptions) {
           const pair = two
           two = null
           const o = optionsRef.current
-          const kind = recognizeTwoFingerSwipe({
-            view: o.view,
-            start: pair.start,
-            end: pair.last,
-            width: o.pageRef.current?.clientWidth ?? 0,
-          })
-          if (kind && o.twoFingerAllowed?.()) o.turn(kind === 'swipe-next' ? 'next' : 'prev')
+          if (pair.mode === null) {
+            const kind = classifyPair(pair, pair.last)
+            if ((kind === 'swipe-next' || kind === 'swipe-prev') && o.twoFingerAllowed?.()) o.turn(kind === 'swipe-next' ? 'next' : 'prev')
+          }
           lastEndAtRef.current = performance.now()
           return
         }

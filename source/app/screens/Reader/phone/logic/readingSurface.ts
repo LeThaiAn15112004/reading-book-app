@@ -15,6 +15,8 @@ import {
   type ZoomEdge,
 } from '@core'
 import type { EpubTocItem } from '../../../../components/reader/renderers/epub'
+import type { PdfShapeMark } from '../../../../components/reader/renderers/pdf'
+import type { PdfInkMark } from '../../logic/pdfInk/pdfInkStore'
 
 export type SurfaceFormat = 'epub' | 'pdf' | 'md' | 'txt'
 export type SurfaceView = 'page' | 'scroll'
@@ -69,6 +71,32 @@ export interface SurfaceTools {
   availability: Partial<Record<PhoneToolId, ToolAvailability>>
 }
 
+/** Spec 020-3: what is selected on a PDF page — a freehand stroke or a shape (never both). */
+export type DrawingSelection = { kind: 'stroke'; stroke: PdfInkMark } | { kind: 'shape'; shape: PdfShapeMark }
+
+/** The look of a stroke the selection panel may change (one undo step per change, as the computer's panel). */
+export type StrokePatch = Partial<Pick<PdfInkMark, 'penStyle' | 'colorHex' | 'width' | 'opacity'>>
+
+/**
+ * Spec 020-3 (PDF only): drawing on the page — the computer's Ink / shape stores and its ONE PDF undo history, plus the
+ * renderer's touch hooks the phone needs (cancel the one-finger press when a second finger lands, hit-test the
+ * selection so its drag neither scrolls nor turns the page).
+ */
+export interface SurfaceDrawing {
+  selection: DrawingSelection | null
+  clearSelection: () => void
+  updateStroke: (patch: StrokePatch) => void
+  /** A shape keeps its opacity (they share one `#RRGGBBAA`). */
+  recolourShape: (hex: string) => void
+  deleteSelected: () => void
+  undo: () => void
+  redo: () => void
+  canUndo: boolean
+  canRedo: boolean
+  cancelGesture: () => void
+  isSelectionAt: (x: number, y: number) => boolean
+}
+
 /** Which Appearance sections take effect in this format (FR-013). */
 export interface SurfaceAppearance {
   text: boolean
@@ -80,6 +108,11 @@ export interface SurfaceZoom {
   percent: number
   step: (direction: 1 | -1) => void
   fit: () => void
+  /** Spec 020-3: a two-finger pinch while a Draw tool is active — remember the zoom, then scale it toward the fingers. */
+  pinchBegin: () => void
+  pinchTo: (scale: number, client: { x: number; y: number }) => void
+  /** Spec 020-3: a two-finger pan — the page follows the fingers. */
+  panBy: (dx: number, dy: number) => void
 }
 
 export interface ReadingSurface {
@@ -116,6 +149,8 @@ export interface ReadingSurface {
   setMarkColor: (hex: string) => void
   /** Spec 020-1: the Tools panel's availability per tool. */
   tools: SurfaceTools
+  /** Spec 020-3: PDF only. */
+  drawing?: SurfaceDrawing
 
   appearance: SurfaceAppearance
   zoom?: SurfaceZoom

@@ -22,12 +22,13 @@
  * snapshot, word count. Never on the phone: attachments, export, relink, keyboard shortcuts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fixDialogStillNeeded, phoneTool, type PhoneToolId } from '@core'
+import { fixDialogStillNeeded, isDrawTool, phoneTool, startsInSystemEdge, type PhoneToolId } from '@core'
 import { ReaderOpeningScreen } from '../../../components/reader/ReaderOpeningScreen'
 import { useT } from '../../../i18n'
 import { copyTextToClipboard } from '../../../utils/clipboard'
 import { ActiveToolAnnouncer, MobileActiveToolChip } from './components/MobileActiveToolChip'
 import { MobileAppearanceSheet } from './components/MobileAppearanceSheet'
+import { MobileDrawingSelectionSheet } from './components/MobileDrawingSelectionSheet'
 import { MobileMarkSheet } from './components/MobileMarkSheet'
 import { MobileMarkTextBar } from './components/MobileMarkTextBar'
 import { MobileMarksSheet } from './components/MobileMarksSheet'
@@ -115,6 +116,9 @@ export default function MobileReaderScreen() {
     () => ({
       onBlankTap: () => {
         if (closeMarkTextOnTap()) return
+        // Spec 020-3: with a Draw tool the renderer reports every press that starts a stroke as a blank click — that
+        // is drawing, never a tap on the page (bars).
+        if (isDrawTool(phoneChrome.get().activeTool) && phoneChrome.get().layers.length === 0) return
         // Page view: the page gestures decide every tap themselves (one tap rule, `recognizeTap`); the renderer's blank
         // click has already closed its own UI and means nothing more here.
         if (viewRef.current === 'page') return
@@ -176,8 +180,19 @@ export default function MobileReaderScreen() {
     turn: turnPage,
     zoomEdge: surface?.zoomEdge,
     isMarkAt: surface?.isMarkAt,
+    // Spec 020-3: a second finger drops the stroke being drawn; then the fingers zoom, pan or turn (FR-008).
+    onTwoFingerStart: () => {
+      surfaceNowRef.current?.drawing?.cancelGesture()
+      surfaceNowRef.current?.zoom?.pinchBegin()
+    },
+    onPinch: (scale, midpoint) => surfaceNowRef.current?.zoom?.pinchTo(scale, midpoint),
+    onPan: (dx, dy) => surfaceNowRef.current?.zoom?.panBy(dx, dy),
+    isSelectionAt: (x, y) => Boolean(surfaceNowRef.current?.drawing?.isSelectionAt(x, y)),
     onTap: (kind) => {
       if (closeMarkTextOnTap()) return
+      // Spec 020-3: with a Draw tool a tap is a dot (or an Eraser / Shape press), not a page tap; the chip's ✕ goes back
+      // to normal reading, where a tap shows the bars again. A layer over the page still closes on a tap.
+      if (isDrawTool(phoneChrome.get().activeTool) && phoneChrome.get().layers.length === 0) return
       // A tap beside a selection only drops it (the same rule as a renderer's blank tap).
       if (surfaceNowRef.current?.selection) {
         surfaceNowRef.current.clearSelection()
@@ -196,6 +211,36 @@ export default function MobileReaderScreen() {
     gestures.bindRoot(mountable ? surfaceRef.current : null)
     return () => gestures.bindRoot(null)
   }, [gestures, view, mountable])
+
+  // Spec 020-3 (the system Back gesture): while a Draw tool is active a press in the edge band never reaches the page,
+  // so a stroke never starts there and the Back swipe stays the system's.
+  const drawToolActive = isDrawTool(activeTool)
+  useEffect(() => {
+    const el = surfaceRef.current
+    if (!el || !mountable || !drawToolActive) return
+    const onDown = (event: PointerEvent) => {
+      if (!startsInSystemEdge(event.clientX, window.innerWidth)) return
+      event.stopPropagation()
+      event.preventDefault()
+    }
+    el.addEventListener('pointerdown', onDown, { capture: true })
+    return () => el.removeEventListener('pointerdown', onDown, { capture: true })
+  }, [mountable, drawToolActive])
+
+  // Spec 020-3: while a stroke / shape is selected, a touch that starts on it (or a handle) moves / resizes it — never a
+  // native scroll or zoom (a non-passive listener, so `preventDefault` holds).
+  const drawingSelected = Boolean(surface?.drawing?.selection)
+  useEffect(() => {
+    const el = surfaceRef.current
+    if (!el || !mountable || !drawingSelected) return
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      if (event.touches.length !== 1 || !touch) return
+      if (surfaceNowRef.current?.drawing?.isSelectionAt(touch.clientX, touch.clientY)) event.preventDefault()
+    }
+    el.addEventListener('touchstart', onStart, { passive: false })
+    return () => el.removeEventListener('touchstart', onStart)
+  }, [mountable, drawingSelected])
 
   // Any scroll inside the page (every format, every view) is "reading on".
   useEffect(() => {
@@ -223,6 +268,18 @@ export default function MobileReaderScreen() {
     if (pendingText.from === 'bar') pendingText.mark.restore()
     else surfaceNowRef.current?.clearSelection()
   }, [markTextOpen, pendingText, reader.bookId])
+  // Spec 020-3: the selected stroke / shape panel is a layer too; closing the layer (a tap, Back) deselects.
+  const drawingSelectionOpen = layers.includes('drawingSelection')
+  const drawingSelectionOpenRef = useRef(false)
+  useEffect(() => {
+    if (drawingSelected) openLayer('drawingSelection')
+    else closeLayer('drawingSelection')
+  }, [drawingSelected, openLayer, closeLayer])
+  useEffect(() => {
+    const wasOpen = drawingSelectionOpenRef.current
+    drawingSelectionOpenRef.current = drawingSelectionOpen
+    if (wasOpen && !drawingSelectionOpen && surfaceNowRef.current?.drawing?.selection) surfaceNowRef.current.drawing.clearSelection()
+  }, [drawingSelectionOpen])
   const activeMark = surface?.activeMark ?? null
   const markOpen = activeMark !== null
   useEffect(() => {
@@ -328,6 +385,7 @@ export default function MobileReaderScreen() {
           barsVisible={barsVisible}
           onOptions={() => openLayer('toolOptions')}
           onOff={clearTool}
+          drawing={isDrawTool(activeTool) ? surface.drawing : undefined}
         />
       ) : null}
       <ActiveToolAnnouncer tool={activeTool} />
@@ -392,6 +450,10 @@ export default function MobileReaderScreen() {
         >
           <ToolOptions tool={activeTool} surface={surface} />
         </MobileSheet>
+      ) : null}
+
+      {drawingSelectionOpen && surface.drawing?.selection ? (
+        <MobileDrawingSelectionSheet drawing={surface.drawing} selection={surface.drawing.selection} />
       ) : null}
 
       {has('toc') ? (
