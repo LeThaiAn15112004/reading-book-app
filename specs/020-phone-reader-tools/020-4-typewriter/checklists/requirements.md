@@ -32,3 +32,6 @@
 ## Notes
 
 - Split from 020 on 2026-12-01; inherits the parent's clarifications and shared rules. Ready for `/speckit-plan`.
+- Rewritten 2026-12-03 to the computer's behaviour (spec 005), per the user: per-range formatting, tap / drag to create,
+  defaults + properties, select / move / resize / edit / delete; writing into the PDF stays out (parent FR-012). All items
+  re-checked against the rewrite: pass.

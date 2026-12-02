@@ -68,6 +68,8 @@ Appearance and the progress slider. Every other tool above is switched off on th
 - Q: Does the phone Typewriter note need the computer's per-word text styling? → A: B — one style for the whole box
   (font, size, colour, bold / italic, alignment); a note styled per word on the computer is shown as it is and keeps
   that styling when its text is edited on the phone.
+  (Superseded on 2026-12-03: the phone's Typewriter works as the computer's, per-range formatting included — see
+  020-4.)
 - Q: Which translation language pairs does the phone offer? → A: A — the computer's list; each pair's model is
   downloaded on first use after the reader agrees; English ↔ Vietnamese is the reference pair for SC-009.
 - Q: Which book formats offer Read Aloud on the phone? → A: A — EPUB only, as on the computer.
