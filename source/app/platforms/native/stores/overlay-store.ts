@@ -7,10 +7,14 @@
  *
  * This is the one write path for these rows on Mobile, so it also does Main's re-validation of a save (Desktop
  * does it in `overlay:saveHighlight`, before its store): the locator must parse as a `Location`, a PDF / Markdown
- * payload must be valid and agree with the locator, and only the text-markup kinds of the first release are created.
+ * payload must be valid and agree with the locator, and only the kinds the phone makes are created — text markup
+ * (spec 008 / 020-2) and PDF shapes (spec 020-3, with Main's shape rule).
+ *
+ * PDF freehand Ink (spec 020-3): `type: 'ink'` rows of the same table, through Desktop's statements and codec
+ * (`listInk` / `saveInk` / `deleteInk`); the bridge does Main's `overlay:saveInk` validation before the store.
  *
  * Reading: rows of every kind Desktop lists are returned as Desktop returns them; rows of kinds this store does not
- * know (ink, anything newer) are never listed and never touched, so they survive unchanged (forward compatibility).
+ * know (anything newer) are never listed and never touched, so they survive unchanged (forward compatibility).
  *
  * TXT (data-model.md, resolved at M3): a TXT markup row has the same shape as on Desktop and this store reads and
  * writes it like any other. Desktop writes TXT rows only inside `txt:commit`, with a text revision; Mobile has no
@@ -23,6 +27,7 @@ import {
   ReadingSessionState,
   isConsistentMdHighlight,
   isConsistentPdfHighlight,
+  isShapeStyleKind,
   overlayCodec,
   overlayStatements as q,
   packSessionLocation,
@@ -33,7 +38,10 @@ import {
   type BookmarkRecord,
   type HighlightRecord,
   type HighlightStyleKind,
+  type NoteLocator,
   type OverlayStore,
+  type PdfInkRecord,
+  type PdfInkStroke,
   type ReadingStateJson,
   type SaveBookmarkInput,
   type SaveHighlightInput,
@@ -50,8 +58,14 @@ const queryOne = async <Row>(db: SqlDriver, statement: SqlStatement): Promise<Ro
 const queryAll = <Row>(db: SqlDriver, statement: SqlStatement): Promise<Row[]> => db.query<Row>(statement.sql, statement.params)
 const runOne = (db: SqlDriver, statement: SqlStatement) => db.run(statement.sql, statement.params)
 
-/** Kinds Mobile creates in the first release: text markup only (contracts/phone-ui.md, scope). */
-export const MOBILE_WRITABLE_STYLE_KINDS: readonly HighlightStyleKind[] = ['highlight', 'underline', 'strikethrough', 'squiggly']
+/**
+ * Text-markup kinds the phone makes (contracts/phone-ui.md, scope; spec 020-2 adds Replace / Insert): every text format,
+ * also the TXT marks of `txt.commit`.
+ */
+export const MOBILE_TEXT_MARK_KINDS: readonly HighlightStyleKind[] = ['highlight', 'underline', 'strikethrough', 'squiggly', 'replace', 'insert']
+
+/** Every annotation kind `overlay.saveHighlight` creates on Mobile: the text marks plus the PDF shapes (spec 020-3). */
+export const MOBILE_WRITABLE_STYLE_KINDS: readonly HighlightStyleKind[] = [...MOBILE_TEXT_MARK_KINDS, 'rectangle', 'ellipse', 'line', 'arrow']
 
 export class OverlayValidationError extends Error {
   constructor(message: string) {
@@ -79,8 +93,14 @@ export function validateHighlightInput(input: SaveHighlightInput): void {
   if (input.pdfAnnotation !== undefined) {
     const pdf = parsePdfAnnotation(input.pdfAnnotation, input.note)
     if (!pdf || !isConsistentPdfHighlight(input.locator, pdf)) fail('the PDF markup is invalid or does not match its page')
-    if (pdf?.attachment || pdf?.shape || pdf?.typewriter) fail('attachments, shapes and typewriter notes are not created on Mobile')
+    if (pdf?.attachment || pdf?.typewriter) fail('attachments and typewriter notes are not created on Mobile')
   }
+  // Main's shape rule: a shape kind carries its geometry (a line / arrow with endpoints); nothing else may carry one.
+  const shape = input.pdfAnnotation?.shape
+  if (isShapeStyleKind(input.styleKind)) {
+    if (!shape) fail('a shape needs its geometry')
+    if ((input.styleKind === 'line' || input.styleKind === 'arrow') !== (shape?.line !== undefined)) fail('only a line or an arrow has endpoints')
+  } else if (shape) fail('only a shape carries a shape geometry')
   if (input.mdAnnotation !== undefined) {
     const md = parseMdAnnotation(input.mdAnnotation)
     if (!md || !isConsistentMdHighlight(input.locator, md)) fail('the Markdown anchor is invalid or does not match its location')
@@ -230,6 +250,46 @@ export class MobileOverlayStore implements OverlayStore {
     const noteId = id.trim()
     if (!book || !noteId) return false
     const result = await runOne(this.db, q.deleteHighlight(noteId, book))
+    return result.changes > 0
+  }
+
+  // ── PDF freehand Ink (spec 020-3; Desktop's `SqliteOverlayStore` methods, async) ─────────────────────────────────
+
+  async listInk(bookId: string): Promise<PdfInkRecord[]> {
+    const id = bookId.trim()
+    if (!id) return []
+    const rows = await queryAll<NoteRow>(this.db, q.selectInk(id))
+    return rows.map(overlayCodec.inkFromRow).filter((r): r is PdfInkRecord => r !== undefined)
+  }
+
+  /** Insert or update one stroke. Null when `id` belongs to a row that is not an Ink stroke (never converted). */
+  async saveInk(input: {
+    id?: string
+    bookId: string
+    locator: NoteLocator
+    colorHex: string
+    opacity: number
+    ink: PdfInkStroke
+    createdAt?: string
+  }): Promise<PdfInkRecord | null> {
+    const bookId = input.bookId.trim()
+    if (!bookId) return null
+    const now = nowIso()
+    const existingId = input.id?.trim()
+    const id = existingId || newId()
+    const createdAt = input.createdAt?.trim() || (existingId ? await this.createdAtOf(existingId, bookId) : undefined) || now
+    // The upsert's guard keeps another kind of row (highlight, bookmark) from being converted into a stroke.
+    const noteJson = overlayCodec.buildInkNoteJson({ locator: input.locator, colorHex: input.colorHex, opacity: input.opacity, ink: input.ink, createdAt, modifiedAt: now })
+    const result = await runOne(this.db, q.upsertInk(id, bookId, noteJson, createdAt, now))
+    if (result.changes === 0) return null
+    return { id, bookId, locator: input.locator, colorHex: input.colorHex, opacity: input.opacity, ink: input.ink, createdAt, updatedAt: now }
+  }
+
+  async deleteInk(bookId: string, id: string): Promise<boolean> {
+    const book = bookId.trim()
+    const noteId = id.trim()
+    if (!book || !noteId) return false
+    const result = await runOne(this.db, q.deleteInk(noteId, book))
     return result.changes > 0
   }
 

@@ -96,6 +96,11 @@ export const en = {
     replace: 'Replace text',
     insert: 'Insert text',
   },
+  drawing: {
+    selectedShape: 'Selected shape',
+    deleteShape: 'Delete shape',
+    eraserMode: 'Eraser mode',
+  },
   markText: {
     done: 'Done',
     cancel: 'Cancel',

@@ -45,8 +45,8 @@ describe('phone tool catalogue (spec 020-1)', () => {
     ])
   })
 
-  it('gives the six Mark text tools options (their colour, FR-003d) and no other tool', () => {
-    for (const tool of PHONE_TOOLS) expect(tool.hasOptions).toBe(tool.kind === 'mark')
+  it('gives options to the six Mark text tools (their colour, FR-003d), Freehand, Shapes and the Eraser (spec 020-3) and no other tool', () => {
+    for (const tool of PHONE_TOOLS) expect(tool.hasOptions).toBe(tool.kind === 'mark' || ['pen', 'shape', 'eraser'].includes(tool.id))
     expect(PHONE_TOOLS.filter((t) => t.kind === 'mark').map((t) => t.id)).toEqual([
       'highlight',
       'underline',
@@ -144,7 +144,8 @@ describe('Tools UI decisions (FR-002 / FR-003c)', () => {
 
   it('a long-press on the chip opens the options only when the tool has some (U8)', () => {
     expect(longPressAction('chip', 'underline')).toBe('open-options')
-    expect(longPressAction('chip', 'pen')).toBe('none')
+    expect(longPressAction('chip', 'pen')).toBe('open-options')
+    expect(longPressAction('chip', 'typewriter')).toBe('none')
   })
 
   it('runToolFix: fixed only when the fix resolves true; false, a throw, a rejection or no fix are failures (U7)', async () => {

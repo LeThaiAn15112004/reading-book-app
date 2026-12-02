@@ -80,6 +80,9 @@ export const PHONE_TOOL_GROUPS: readonly PhoneToolGroup[] = ['navigate', 'mark',
 const ALL: readonly PhoneSurfaceFormat[] = ['epub', 'pdf', 'txt', 'md']
 const PDF: readonly PhoneSurfaceFormat[] = ['pdf']
 
+/** Non-mark tools that have an options sheet (spec 020-3); the Typewriter adds itself with 020-4. */
+const TOOLS_WITH_OPTIONS: readonly PhoneToolId[] = ['pen', 'shape', 'eraser']
+
 function tool(
   id: PhoneToolId,
   group: PhoneToolGroup,
@@ -87,8 +90,9 @@ function tool(
   kind: PhoneToolKind,
   shippedOnPhone = false,
 ): PhoneToolDef {
-  // The Mark text tools' one option is their colour (FR-003d); other tools add options with their sub-feature.
-  return { id, group, formats, shippedOnPhone, kind, hasOptions: kind === 'mark' }
+  // The Mark text tools' one option is their colour (FR-003d); other tools add options with their sub-feature
+  // (spec 020-3: Freehand, Shapes and the Eraser).
+  return { id, group, formats, shippedOnPhone, kind, hasOptions: kind === 'mark' || TOOLS_WITH_OPTIONS.includes(id) }
 }
 
 /**

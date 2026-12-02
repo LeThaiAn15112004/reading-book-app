@@ -99,6 +99,11 @@ export const vi = {
     replace: 'Thay chữ',
     insert: 'Chèn chữ',
   },
+  drawing: {
+    selectedShape: 'Hình đã chọn',
+    deleteShape: 'Xoá hình',
+    eraserMode: 'Chế độ tẩy',
+  },
   markText: {
     done: 'Xong',
     cancel: 'Hủy',

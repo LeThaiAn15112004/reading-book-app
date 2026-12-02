@@ -156,8 +156,8 @@ describe('MobileOverlayStore validation (Main re-validation, SDK functions)', ()
   it('refuses a locator that is not a Location', async () => {
     await expect(save({ locator: { kind: 'nonsense' } })).rejects.toBeInstanceOf(OverlayValidationError)
   })
-  it('refuses kinds Mobile does not create (shapes, typewriter, attachments)', async () => {
-    for (const styleKind of ['rectangle', 'typewriter', 'attachment', 'textbox']) await expect(save({ styleKind })).rejects.toThrow(/does not create/)
+  it('refuses kinds Mobile does not create (typewriter, attachments, text-box notes)', async () => {
+    for (const styleKind of ['typewriter', 'attachment', 'textbox']) await expect(save({ styleKind })).rejects.toThrow(/does not create/)
   })
   it('refuses PDF markup whose page does not match the locator', async () => {
     await expect(save({ pdfAnnotation: { pageIndex: 3, rects: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.02, pageIndex: 3 }] } })).rejects.toThrow(/PDF markup/)
@@ -167,5 +167,72 @@ describe('MobileOverlayStore validation (Main re-validation, SDK functions)', ()
   })
   it('accepts underline, strikethrough and squiggly', async () => {
     for (const styleKind of ['underline', 'strikethrough', 'squiggly']) await expect(save({ styleKind })).resolves.toMatchObject({ styleKind })
+  })
+  it('accepts Replace and Insert with their text (spec 020-2), and a PDF Insert caret', async () => {
+    await expect(save({ styleKind: 'replace', note: 'new words' })).resolves.toMatchObject({ styleKind: 'replace', note: 'new words' })
+    await expect(save({ styleKind: 'insert', note: 'added' })).resolves.toMatchObject({ styleKind: 'insert' })
+    const caret = { pageIndex: 0, rects: [{ x: 0.4, y: 0.2, width: 0.01, height: 0.02, pageIndex: 0 }], caret: true }
+    await expect(save({ styleKind: 'insert', colorHex: '#ec407a', note: 'added', pdfAnnotation: caret })).resolves.toMatchObject({ styleKind: 'insert' })
+  })
+
+  // Spec 020-3: shapes are created on Mobile with Main's rule (a shape kind carries its geometry; nothing else may).
+  const box = { pageIndex: 0, rects: [{ x: 0.1, y: 0.1, width: 0.3, height: 0.2, pageIndex: 0 }] }
+  const lineShape = { strokeWidth: 0.003, line: [0.1, 0.1, 0.4, 0.3] }
+  it('accepts rectangle / ellipse with a shape, line / arrow only with endpoints (spec 020-3)', async () => {
+    for (const styleKind of ['rectangle', 'ellipse']) {
+      await expect(save({ styleKind, colorHex: '#E53935FF', pdfAnnotation: { ...box, shape: { strokeWidth: 0.003 } } })).resolves.toMatchObject({ styleKind })
+    }
+    for (const styleKind of ['line', 'arrow']) {
+      await expect(save({ styleKind, colorHex: '#E53935FF', pdfAnnotation: { ...box, shape: lineShape } })).resolves.toMatchObject({ styleKind })
+      await expect(save({ styleKind, colorHex: '#E53935FF', pdfAnnotation: { ...box, shape: { strokeWidth: 0.003 } } })).rejects.toBeInstanceOf(OverlayValidationError)
+    }
+    await expect(save({ styleKind: 'rectangle', colorHex: '#E53935FF', pdfAnnotation: { ...box, shape: lineShape } })).rejects.toBeInstanceOf(OverlayValidationError)
+  })
+  it('refuses a shape kind without its geometry, and a shape on any other kind', async () => {
+    await expect(save({ styleKind: 'rectangle', colorHex: '#E53935FF', pdfAnnotation: box })).rejects.toBeInstanceOf(OverlayValidationError)
+    await expect(save({ styleKind: 'rectangle', colorHex: '#E53935FF' })).rejects.toBeInstanceOf(OverlayValidationError)
+    await expect(save({ styleKind: 'highlight', pdfAnnotation: { ...box, shape: { strokeWidth: 0.003 } } })).rejects.toBeInstanceOf(OverlayValidationError)
+  })
+})
+
+describe('MobileOverlayStore ink (spec 020-3)', () => {
+  const overlay = () => new MobileOverlayStore(driver)
+  const OTHER = '9b2d6a41-0c3e-4f5a-8b7c-1d2e3f4a5b6c'
+  const locator = { kind: 'page-rect' as const, page: 1, chapterIndex: 0 }
+  const ink = { pageIndex: 0, penStyle: 'pen' as const, width: 0.003, paths: [[[0.1, 0.1], [0.2, 0.25], [0.3, 0.2]]] as [number, number][][] }
+  beforeEach(async () => {
+    const library = new MobileLibraryStore(driver)
+    await library.save(book({ format: DocumentFormat.Pdf }))
+    await library.save(book({ id: OTHER, filePath: bookFilePath(OTHER), sha256: 'b'.repeat(64), format: DocumentFormat.Pdf }))
+  })
+
+  it('saves a stroke, lists it, updates it in place and keeps createdAt', async () => {
+    const saved = await overlay().saveInk({ bookId: ID, locator, colorHex: '#1E88E5', opacity: 1, ink })
+    expect(saved).toMatchObject({ bookId: ID, colorHex: '#1E88E5', opacity: 1, ink })
+    const listed = await overlay().listInk(ID)
+    expect(listed).toHaveLength(1)
+    expect(listed[0]).toMatchObject({ id: saved!.id, colorHex: '#1E88E5', opacity: 1, ink })
+    const updated = await overlay().saveInk({ id: saved!.id, bookId: ID, locator, colorHex: '#000000', opacity: 0.5, ink: { ...ink, penStyle: 'marker' } })
+    expect(updated).toMatchObject({ id: saved!.id, colorHex: '#000000', opacity: 0.5, createdAt: saved!.createdAt })
+    const again = await overlay().listInk(ID)
+    expect(again).toHaveLength(1)
+    expect(again[0]!.ink.penStyle).toBe('marker')
+  })
+
+  it('never converts another kind of row into a stroke, and keeps strokes out of the highlights', async () => {
+    const highlight = await overlay().saveHighlight({ bookId: ID, locator, styleKind: 'highlight', colorHex: '#FFEB3B' } as never)
+    expect(await overlay().saveInk({ id: highlight.id, bookId: ID, locator, colorHex: '#1E88E5', opacity: 1, ink })).toBeNull()
+    expect(await overlay().listHighlights(ID)).toHaveLength(1)
+    await overlay().saveInk({ bookId: ID, locator, colorHex: '#1E88E5', opacity: 1, ink })
+    expect(await overlay().listHighlights(ID)).toHaveLength(1)
+    expect(await overlay().listInk(ID)).toHaveLength(1)
+  })
+
+  it('deletes a stroke of its own book only', async () => {
+    const saved = await overlay().saveInk({ bookId: ID, locator, colorHex: '#1E88E5', opacity: 1, ink })
+    expect(await overlay().listInk(OTHER)).toEqual([])
+    expect(await overlay().deleteInk(OTHER, saved!.id)).toBe(false)
+    expect(await overlay().deleteInk(ID, saved!.id)).toBe(true)
+    expect(await overlay().listInk(ID)).toEqual([])
   })
 })

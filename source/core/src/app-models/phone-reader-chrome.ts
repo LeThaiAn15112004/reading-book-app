@@ -23,6 +23,8 @@ export type ChromeLayer =
   | 'toolFix'
   /** Spec 020-2: the Replace / Insert input bar (Back / a tap on the page = Cancel). */
   | 'markText'
+  /** Spec 020-3: the selected stroke / shape panel. */
+  | 'drawingSelection'
 
 export interface ChromeToast {
   id: number
@@ -43,7 +45,11 @@ export interface ChromeState {
   lastTapAt: number | null
   /** Spec 020-1: the tool a touch on the page uses; null = normal reading (select). Reset by `open-book` (FR-005). */
   activeTool: PhoneToolId | null
+  /** Spec 020-3: Stroke or Partial Eraser — kept for the reading session like the computer's, reset by `open-book`. */
+  eraserMode: EraserMode
 }
+
+export type EraserMode = 'stroke' | 'partial'
 
 export type ChromeEvent =
   | { type: 'open-book'; bookId: string | null }
@@ -64,6 +70,8 @@ export type ChromeEvent =
   | { type: 'tool-pick'; tool: PhoneToolId; withOptions?: boolean }
   /** Back to normal reading (the chip's ✕); closes the tool's options. */
   | { type: 'tool-clear' }
+  /** Spec 020-3: the Eraser's option. */
+  | { type: 'eraser-mode'; mode: EraserMode }
 
 /** Bars hide after this long without interaction (FR-008). */
 export const CHROME_IDLE_MS = 4000
@@ -88,6 +96,7 @@ export function initialChromeState(bookId: string | null = null): ChromeState {
     topInsetPx: 0,
     lastTapAt: null,
     activeTool: null,
+    eraserMode: 'stroke',
   }
 }
 
@@ -143,6 +152,8 @@ export function reduceChrome(state: ChromeState, event: ChromeEvent): ChromeStat
         layers: event.withOptions ? [...layers.filter((l) => l !== 'toolOptions'), 'toolOptions'] : layers,
       }
     }
+    case 'eraser-mode':
+      return state.eraserMode === event.mode ? state : { ...state, eraserMode: event.mode }
     case 'tool-clear': {
       if (state.activeTool === null && !state.layers.includes('toolOptions')) return state
       const at = state.layers.indexOf('toolOptions')

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  SYSTEM_EDGE_PX,
   classifyGesture,
+  classifyTwoFingerMove,
   isSwipeCandidate,
+  startsInSystemEdge,
   recognizeSwipe,
   recognizeTap,
   recognizeTwoFingerSwipe,
@@ -180,5 +183,63 @@ describe('recognizeTwoFingerSwipe (spec 020-1 FR-003b)', () => {
 
   it('Scroll view never turns', () => {
     expect(two(-80, -80, 0, 'scroll')).toBeNull()
+  })
+})
+
+describe('classifyTwoFingerMove (spec 020-3 FR-008)', () => {
+  const pt = (x: number, y = 300, t = 1000): GesturePoint => ({ x, y, t })
+  type Context = { view?: 'page' | 'scroll'; zoomEdge?: { left: boolean; right: boolean } | null }
+  /** Two fingers 100 px apart, each moved by (dx1, dy) / (dx2, dy). */
+  const move = (dx1: number, dx2 = dx1, dy = 0, { view = 'page', zoomEdge = null }: Context = {}) =>
+    classifyTwoFingerMove({
+      start: [pt(150), pt(250)],
+      now: [pt(150 + dx1, 300 + dy, 1200), pt(250 + dx2, 300 + dy, 1200)],
+      width: W,
+      view,
+      zoomEdge,
+    })
+
+  it('a spread change of at least PINCH_MAX_SPREAD_PX is a pinch, in both views, however long the move', () => {
+    expect(move(-60, 60)).toBe('pinch')
+    expect(move(0, PINCH_MAX_SPREAD_PX)).toBe('pinch')
+    expect(move(-200, -200 + PINCH_MAX_SPREAD_PX)).toBe('pinch')
+    expect(move(-60, 60, 0, { view: 'scroll' })).toBe('pinch')
+  })
+
+  it('Scroll view: a parallel move scrolls (pan), in any direction', () => {
+    expect(move(0, 0, -80, { view: 'scroll' })).toBe('pan')
+    expect(move(-80, -80, 0, { view: 'scroll' })).toBe('pan')
+  })
+
+  it('Page view, fitted page: the 020-1 two-finger swipe turns the page; anything else does nothing', () => {
+    expect(move(-80)).toBe('swipe-next')
+    expect(move(80)).toBe('swipe-prev')
+    expect(move(0, 0, -80)).toBeNull()
+    expect(move(-(SWIPE_MIN_PX - 1))).toBeNull()
+  })
+
+  it('Page view, zoomed: a parallel move pans until the page edge in that direction was already reached', () => {
+    expect(move(-80, -80, 0, { zoomEdge: { left: false, right: false } })).toBe('pan')
+    expect(move(0, 0, -80, { zoomEdge: { left: true, right: true } })).toBe('pan')
+    expect(move(-80, -80, 0, { zoomEdge: { left: false, right: true } })).toBe('swipe-next')
+    expect(move(80, 80, 0, { zoomEdge: { left: true, right: false } })).toBe('swipe-prev')
+    expect(move(80, 80, 0, { zoomEdge: { left: false, right: true } })).toBe('pan')
+  })
+
+  it('a tiny move is nothing yet', () => {
+    expect(move(3, 3, 2)).toBeNull()
+    expect(move(3, 3, 2, { view: 'scroll' })).toBeNull()
+  })
+})
+
+describe('startsInSystemEdge (spec 020-3, the system Back gesture)', () => {
+  it('is a 24 px band on the left and the right edge of the screen', () => {
+    expect(SYSTEM_EDGE_PX).toBe(24)
+    expect(startsInSystemEdge(0, 400)).toBe(true)
+    expect(startsInSystemEdge(10, 400)).toBe(true)
+    expect(startsInSystemEdge(390, 400)).toBe(true)
+    expect(startsInSystemEdge(24, 400)).toBe(false)
+    expect(startsInSystemEdge(376, 400)).toBe(false)
+    expect(startsInSystemEdge(200, 400)).toBe(false)
   })
 })

@@ -27,6 +27,7 @@ describe('reduceChrome (spec 019 FR-008 / FR-021)', () => {
       topInsetPx: 52,
       lastTapAt: 1000,
       activeTool: 'highlight',
+      eraserMode: 'partial',
     }
     const next = reduceChrome(busy, { type: 'open-book', bookId: 'b2' })
     expect(next).toEqual({
@@ -38,6 +39,7 @@ describe('reduceChrome (spec 019 FR-008 / FR-021)', () => {
       topInsetPx: 52,
       lastTapAt: null,
       activeTool: null,
+      eraserMode: 'stroke',
     })
   })
 
@@ -198,6 +200,23 @@ describe('active tool (spec 020-1 FR-003 – FR-005)', () => {
     const cleared = reduceChrome(s, { type: 'tool-clear' })
     expect(cleared.layers).toEqual(['markText'])
     expect(cleared.activeTool).toBeNull()
+  })
+
+  it('the Eraser mode is stroke by default, set by eraser-mode and reset with the book (spec 020-3)', () => {
+    const s = initialChromeState('b1')
+    expect(s.eraserMode).toBe('stroke')
+    const partial = reduceChrome(s, { type: 'eraser-mode', mode: 'partial' })
+    expect(partial.eraserMode).toBe('partial')
+    expect(reduceChrome(partial, { type: 'eraser-mode', mode: 'partial' })).toBe(partial)
+    expect(reduceChrome(partial, { type: 'open-book', bookId: 'b2' }).eraserMode).toBe('stroke')
+  })
+
+  it('the selected stroke / shape panel (layer drawingSelection) closes on a tap and survives tool-pick / tool-clear (spec 020-3)', () => {
+    const s = run(shown(), { type: 'layer-open', layer: 'drawingSelection' })
+    expect(swipesAllowed(s)).toBe(false)
+    expect(reduceChrome(s, { type: 'tap-middle' }).layers).toEqual([])
+    expect(reduceChrome(s, { type: 'tool-pick', tool: 'pen' }).layers).toEqual(['drawingSelection'])
+    expect(reduceChrome(run(s, { type: 'tool-pick', tool: 'pen' }), { type: 'tool-clear' }).layers).toEqual(['drawingSelection'])
   })
 
   it('one finger turns pages except while a Draw tool is active; two fingers only then (FR-003b)', () => {

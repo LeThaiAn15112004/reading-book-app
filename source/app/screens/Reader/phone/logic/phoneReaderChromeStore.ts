@@ -25,6 +25,7 @@ import {
   type ChromeEvent,
   type ChromeLayer,
   type ChromeState,
+  type EraserMode,
   type MdHeadingInfo,
   type PhoneToolId,
 } from '@core'
@@ -62,6 +63,8 @@ interface PhoneReaderChromeStore extends ChromeState {
   pickTool: (tool: PhoneToolId, withOptions?: boolean) => void
   /** Back to normal reading (the chip's ✕). */
   clearTool: () => void
+  /** Spec 020-3: Stroke or Partial Eraser (the Eraser's options). */
+  setEraserMode: (mode: EraserMode) => void
   setLive: (patch: Partial<PhoneSurfaceLive>) => void
   /** A different book (or none): everything back to its opening state. */
   resetFor: (bookId: string | null) => void
@@ -104,8 +107,8 @@ export const usePhoneReaderChromeStore = create<PhoneReaderChromeStore>()((set, 
       const before = get()
       const next = reduceChrome(before, event)
       if (next !== before) {
-        const { bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt, activeTool } = next
-        set({ bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt, activeTool })
+        const { bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt, activeTool, eraserMode } = next
+        set({ bookId, barsVisible, layers, sliderDragging, toast, topInsetPx, lastTapAt, activeTool, eraserMode })
       }
       // Every interaction restarts the countdown; the timer's own event and toasts do not count as one.
       syncIdle(event.type !== 'idle-elapsed' && event.type !== 'toast' && event.type !== 'toast-expired')
@@ -133,6 +136,7 @@ export const usePhoneReaderChromeStore = create<PhoneReaderChromeStore>()((set, 
     closeLayer: (layer) => get().dispatch({ type: 'layer-close', layer }),
     pickTool: (tool, withOptions = false) => get().dispatch({ type: 'tool-pick', tool, withOptions }),
     clearTool: () => get().dispatch({ type: 'tool-clear' }),
+    setEraserMode: (mode) => get().dispatch({ type: 'eraser-mode', mode }),
 
     setLive: (patch) => set({ live: { ...get().live, ...patch } }),
 

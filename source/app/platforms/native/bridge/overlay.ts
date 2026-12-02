@@ -1,16 +1,42 @@
 /**
  * `overlay.*` (spec 008, T059). Same validation and DTOs as Desktop's `overlay.ipc.ts`, with Mobile's limits on
- * what is created: text markup only (`MOBILE_WRITABLE_STYLE_KINDS`), no TXT rows (TXT is read-only in the first
- * release, and on Desktop TXT rows are written only by `txt:commit`). A rejected save resolves to `null`, as on
- * Desktop. PDF ink and the PDF file sync do not exist on Mobile: their reads are safe empty results.
+ * what is created: text markup and PDF shapes (`MOBILE_WRITABLE_STYLE_KINDS`), no TXT rows here (on Desktop too TXT
+ * rows are written only by `txt:commit`). PDF freehand Ink (spec 020-3) is saved with Main's `overlay:saveInk`
+ * validation. A rejected save resolves to `null`, as on Desktop. The PDF file sync does not exist on Mobile (the phone
+ * never writes into the PDF): its reads are safe empty results.
  */
-import { parseMdAnnotationRef, parsePdfAnnotationRef, type MdAnnotation, type PdfAnnotation } from '@core'
+import {
+  isConsistentPdfInk,
+  isValidHexColor,
+  packPdfInkRef,
+  parseMdAnnotationRef,
+  parsePdfAnnotationRef,
+  parsePdfInkRef,
+  type MdAnnotation,
+  type PdfAnnotation,
+  type PdfInkRecord,
+} from '@core'
 import { MOBILE_WRITABLE_STYLE_KINDS } from '../stores/overlay-store'
 import { idOf, type BridgeContext } from './context'
 import { parseLocatorRef, parseSelectionTextRef, toBookmarkDto, toHighlightDto, toSessionDto } from './dto'
 import { noEvents, notAvailable, notAvailableResult } from './unavailable'
 
 type Overlay = Window['api']['overlay']
+type InkDto = Awaited<ReturnType<Overlay['listInk']>>[number]
+
+/** Desktop's `toInkDto` (`overlay.ipc.ts`). */
+function toInkDto(record: PdfInkRecord): InkDto {
+  return {
+    id: record.id,
+    bookId: record.bookId,
+    locatorRef: JSON.stringify(record.locator),
+    colorHex: record.colorHex,
+    opacity: record.opacity,
+    pdfInkRef: packPdfInkRef(record.ink),
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  }
+}
 
 export function createOverlayGroup(ctx: BridgeContext): Overlay {
   const { overlay, writes } = ctx
@@ -147,8 +173,43 @@ export function createOverlayGroup(ctx: BridgeContext): Overlay {
         }
       }),
 
+    async listInk(bookId) {
+      const id = idOf(bookId)
+      return id ? (await overlay.listInk(id)).map(toInkDto) : []
+    },
+
+    // Main's `overlay:saveInk` validation: a present-but-invalid stroke rejects the save.
+    saveInk: (input) =>
+      writes.run(async () => {
+        const body = (input && typeof input === 'object' ? input : {}) as Partial<Parameters<Overlay['saveInk']>[0]>
+        const bookId = idOf(body.bookId)
+        const locator = parseLocatorRef(body.locatorRef)
+        if (!bookId || !locator) return null
+        const ink = parsePdfInkRef(body.pdfInkRef)
+        if (!ink || !isConsistentPdfInk(locator, ink)) return null
+        if (typeof body.colorHex !== 'string' || !isValidHexColor(body.colorHex.trim())) return null
+        const opacity = body.opacity === undefined ? 1 : body.opacity
+        if (typeof opacity !== 'number' || !Number.isFinite(opacity) || opacity <= 0 || opacity > 1) return null
+        try {
+          const saved = await overlay.saveInk({ id: idOf(body.id), bookId, locator, colorHex: body.colorHex.trim(), opacity, ink, createdAt: idOf(body.createdAt) })
+          return saved ? toInkDto(saved) : null
+        } catch {
+          return null
+        }
+      }),
+
+    deleteInk: (input) =>
+      writes.run(async () => {
+        const body = (input && typeof input === 'object' ? input : {}) as { bookId?: unknown; id?: unknown }
+        if (typeof body.bookId !== 'string' || typeof body.id !== 'string') return { ok: false }
+        try {
+          return { ok: await overlay.deleteInk(body.bookId, body.id) }
+        } catch {
+          return { ok: false }
+        }
+      }),
+
     // Safe empty results: the Reader calls these while a PDF is open.
-    listInk: async () => [],
     listPdfAnnotationConflicts: async () => [],
     watchPdfEmbeddedAnnotations: async () => ({ ok: true }),
     unwatchPdfEmbeddedAnnotations: async () => ({ ok: true }),
@@ -156,8 +217,6 @@ export function createOverlayGroup(ctx: BridgeContext): Overlay {
 
     getAudioProgress: notAvailable('overlay.getAudioProgress'),
     saveAudioProgress: notAvailable('overlay.saveAudioProgress'),
-    saveInk: notAvailable('overlay.saveInk'),
-    deleteInk: notAvailable('overlay.deleteInk'),
     exportAnnotatedPdf: notAvailableResult('overlay.exportAnnotatedPdf'),
     confirmSignedPdfWrite: notAvailable('overlay.confirmSignedPdfWrite'),
     resolvePdfAnnotationConflict: notAvailableResult('overlay.resolvePdfAnnotationConflict'),

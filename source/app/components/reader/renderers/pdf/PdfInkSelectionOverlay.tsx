@@ -11,6 +11,8 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from
 import { INK_RESIZE_HANDLES, inkHandlePosition, inkToolbarSide, type InkBox } from '@core'
 
 const HANDLE_PX = 10
+/** Spec 020-3 (the phone): a handle's touch target, 44 × 44 pt; the painted square stays `HANDLE_PX`. */
+const COARSE_HANDLE_PX = 44
 
 const HANDLE_CURSOR: Record<string, string> = {
   nw: 'nwse-resize',
@@ -49,11 +51,14 @@ type PdfInkSelectionOverlayProps = PdfInkResizeEvents & {
   selected: (PdfOutlineTarget & { resizable: boolean; handles?: readonly PdfCustomHandle[] }) | null
   /** The compact toolbar for the selected object. */
   toolbar: ReactNode
+  /** Spec 020-3 (the phone): finger-sized handle targets. */
+  coarseHandles?: boolean
 }
 
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
 
-export function PdfInkSelectionOverlay({ pageHeightPx, hovered, selected, toolbar, onHandleDown, onHandleMove, onHandleUp }: PdfInkSelectionOverlayProps) {
+export function PdfInkSelectionOverlay({ pageHeightPx, hovered, selected, toolbar, onHandleDown, onHandleMove, onHandleUp, coarseHandles = false }: PdfInkSelectionOverlayProps) {
+  const hitPx = coarseHandles ? COARSE_HANDLE_PX : HANDLE_PX
   const hoverBox = hovered?.box ?? null
   const selectedBox = selected?.box ?? null
   if (!hoverBox && !selectedBox) return null
@@ -91,17 +96,32 @@ export function PdfInkSelectionOverlay({ pageHeightPx, hovered, selected, toolba
                       position: 'absolute',
                       left: `${((hx - selectedBox.x) / selectedBox.width) * 100}%`,
                       top: `${((hy - selectedBox.y) / selectedBox.height) * 100}%`,
-                      width: HANDLE_PX,
-                      height: HANDLE_PX,
+                      width: hitPx,
+                      height: hitPx,
                       transform: 'translate(-50%, -50%)',
-                      background: 'var(--lib-surface-strong, #fff)',
-                      border: '1.5px solid var(--lib-accent, #3b82f6)',
-                      borderRadius: 2,
+                      ...(coarseHandles
+                        ? { display: 'flex', alignItems: 'center', justifyContent: 'center' }
+                        : { background: 'var(--lib-surface-strong, #fff)', border: '1.5px solid var(--lib-accent, #3b82f6)', borderRadius: 2 }),
                       cursor: HANDLE_CURSOR[handle] ?? 'crosshair',
                       pointerEvents: 'auto',
                       touchAction: 'none',
                     }}
-                  />
+                  >
+                    {coarseHandles ? (
+                      // The painted square inside the finger-sized target (the phone).
+                      <span
+                        aria-hidden
+                        style={{
+                          width: HANDLE_PX + 4,
+                          height: HANDLE_PX + 4,
+                          background: 'var(--lib-surface-strong, #fff)',
+                          border: '1.5px solid var(--lib-accent, #3b82f6)',
+                          borderRadius: 3,
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    ) : null}
+                  </div>
                 )
               })
             : null}

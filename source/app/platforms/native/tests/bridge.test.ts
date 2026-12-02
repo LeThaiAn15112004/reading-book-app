@@ -56,7 +56,6 @@ describe('not available on this platform', () => {
 describe('safe empty results', () => {
   it('answers what the Reader calls while reading, without errors', async () => {
     host = await createFakeHost()
-    expect(await host.api.overlay.listInk('b')).toEqual([])
     expect(await host.api.overlay.listPdfAnnotationConflicts('b')).toEqual([])
     expect(await host.api.overlay.watchPdfEmbeddedAnnotations('b')).toEqual({ ok: true })
     expect(await host.api.overlay.unwatchPdfEmbeddedAnnotations('b')).toEqual({ ok: true })
@@ -232,11 +231,42 @@ describe('library, overlay and txt over the bridge', () => {
     const saved = await host.api.overlay.saveHighlight({ bookId, locatorRef, styleKind: 'highlight', colorHex: '#FFEB3B', mdAnnotationRef, note: ' n ' })
     expect(saved).toMatchObject({ bookId, styleKind: 'highlight', note: 'n', mdAnnotationRef })
     expect(await host.api.overlay.saveHighlight({ bookId, locatorRef, styleKind: 'rectangle', colorHex: '#000' })).toBeNull()
+    expect(await host.api.overlay.saveHighlight({ bookId, locatorRef, styleKind: 'typewriter', colorHex: '#000' })).toBeNull()
     expect(await host.api.overlay.saveHighlight({ bookId, locatorRef, styleKind: 'highlight', colorHex: '#000', txtAnnotationRef: '{"startOffset":0,"endOffset":1}' })).toBeNull()
     expect(await host.api.overlay.saveHighlight({ bookId, locatorRef: 'not json', styleKind: 'highlight', colorHex: '#000' })).toBeNull()
     expect(await host.api.overlay.listHighlights(bookId)).toHaveLength(1)
     expect(await host.api.overlay.deleteHighlight({ bookId, id: saved!.id })).toEqual({ ok: true })
     expect(count(host, 'notes')).toBe(0)
+  })
+
+  it('saves, lists and deletes PDF ink strokes with the validation of Main (spec 020-3)', async () => {
+    host = await createFakeHost()
+    const bookId = await importText('Doc.md', '# A')
+    const locatorRef = JSON.stringify({ kind: 'page-rect', page: 1, chapterIndex: 0 })
+    const ink = { pageIndex: 0, penStyle: 'pen', width: 0.003, paths: [[[0.1, 0.1], [0.2, 0.2]]] }
+    const pdfInkRef = JSON.stringify(ink)
+    const good = { bookId, locatorRef, colorHex: '#1E88E5', opacity: 1, pdfInkRef }
+    expect(await host.api.overlay.listInk(bookId)).toEqual([])
+    const saved = await host.api.overlay.saveInk(good)
+    expect(saved).toMatchObject({ bookId, colorHex: '#1E88E5', opacity: 1 })
+    expect(JSON.parse(saved!.locatorRef)).toMatchObject({ kind: 'page-rect', page: 1 })
+    expect(JSON.parse(saved!.pdfInkRef)).toMatchObject(ink)
+    const refused = [
+      { ...good, bookId: '' },
+      { ...good, locatorRef: 'not json' },
+      { ...good, pdfInkRef: 'not json' },
+      { ...good, locatorRef: JSON.stringify({ kind: 'page-rect', page: 3, chapterIndex: 2 }) },
+      { ...good, colorHex: 'blue' },
+      { ...good, opacity: 0 },
+      { ...good, opacity: 1.5 },
+      { ...good, opacity: Number.NaN },
+    ]
+    for (const input of refused) expect(await host.api.overlay.saveInk(input)).toBeNull()
+    expect(await host.api.overlay.listInk(bookId)).toHaveLength(1)
+    expect(await host.api.overlay.listHighlights(bookId)).toEqual([])
+    expect(await host.api.overlay.deleteInk({ bookId, id: saved!.id })).toEqual({ ok: true })
+    expect(await host.api.overlay.listInk(bookId)).toEqual([])
+    expect(await host.api.overlay.deleteInk({ bookId: 1 as never, id: saved!.id })).toEqual({ ok: false })
   })
 
   it('opens TXT read-only, decoded as Desktop decodes it', async () => {

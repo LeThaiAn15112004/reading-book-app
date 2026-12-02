@@ -290,6 +290,7 @@ export {
   type ChromeLayer,
   type ChromeState,
   type ChromeToast,
+  type EraserMode,
 } from './phone-reader-chrome.js'
 export {
   autoMarkStep,
@@ -367,6 +368,11 @@ export {
   recognizeSwipe,
   recognizeTap,
   recognizeTwoFingerSwipe,
+  SYSTEM_EDGE_PX,
+  classifyTwoFingerMove,
+  startsInSystemEdge,
+  type TwoFingerMove,
+  type TwoFingerMoveInput,
   type TwoFingerSwipeInput,
   type SwipeKind,
   type TapKind,

@@ -20,7 +20,7 @@ import {
   quoteMatchesText,
   type SaveHighlightInput,
 } from '@core'
-import { MOBILE_WRITABLE_STYLE_KINDS, OverlayValidationError } from '../stores/overlay-store'
+import { MOBILE_TEXT_MARK_KINDS, OverlayValidationError } from '../stores/overlay-store'
 import { idOf, type BridgeContext } from './context'
 import { parseLocatorRef, parseSelectionTextRef, toHighlightDto } from './dto'
 import { HostCallError } from './host-client'
@@ -52,7 +52,7 @@ function validateUpsert(bookId: string, raw: unknown, text: string): SaveHighlig
   if (!raw || typeof raw !== 'object') return null
   const row = raw as Partial<UpsertDto>
   if (!validId(row.id)) return null
-  if (typeof row.styleKind !== 'string' || !MOBILE_WRITABLE_STYLE_KINDS.includes(row.styleKind)) return null
+  if (typeof row.styleKind !== 'string' || !MOBILE_TEXT_MARK_KINDS.includes(row.styleKind)) return null
   if (typeof row.colorHex !== 'string' || !row.colorHex.trim() || row.colorHex.length > 32) return null
   if (row.note !== undefined && (typeof row.note !== 'string' || row.note.length > MAX_NOTE_LENGTH)) return null
   if (row.tags !== undefined) {

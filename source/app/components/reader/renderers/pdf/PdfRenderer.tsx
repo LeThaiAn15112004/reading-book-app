@@ -207,6 +207,13 @@ export interface PdfRendererApi {
    * page tap (bars / page turn).
    */
   isTargetAt: (x: number, y: number) => boolean
+  /**
+   * Spec 020-3 (the phone; Desktop never calls it): drop the press in progress — a freehand / shape draft, an Eraser
+   * sweep, a stroke move or a handle drag — WITHOUT saving it (a second finger landed: the gesture is a pinch / pan).
+   */
+  cancelGesture: () => void
+  /** Spec 020-3 (the phone): the selected stroke / shape, or one of its handles, is under client (`x`, `y`). */
+  isSelectionAt: (x: number, y: number) => boolean
 }
 
 export type PdfSearchTarget = { pageIndex: number; occurrence: number; count: number }
@@ -356,6 +363,8 @@ export interface PdfRendererProps {
   eraserMode?: 'stroke' | 'partial'
   /** The Partial Eraser was released: each touched stroke becomes its remaining `pieces` (empty: removed). */
   onInkPartialErase?: (edits: { id: string; pieces: InkPoint[][] }[]) => void
+  /** Spec 020-3 (the phone): selection handles take finger-sized hits (at least 44 × 44 pt). Desktop leaves it off. */
+  coarseHandles?: boolean
 }
 
 /** One primary-button press on the pages, from pointerdown to pointerup. */
@@ -512,6 +521,7 @@ export function PdfRenderer({
   onInkErase,
   eraserMode = 'stroke',
   onInkPartialErase,
+  coarseHandles = false,
 }: PdfRendererProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [sizes, setSizes] = useState<PageSize[]>([])
@@ -1207,11 +1217,16 @@ export function PdfRenderer({
 
   /** The latest hit test (its helpers are re-created each render); read by `apiRef.isTargetAt`. */
   const hitTestRef = useRef<(x: number, y: number) => boolean>(() => false)
+  /** Spec 020-3: the latest `apiRef.cancelGesture` / `apiRef.isSelectionAt` (they use helpers defined further down). */
+  const cancelGestureRef = useRef<() => void>(() => {})
+  const selectionAtRef = useRef<(x: number, y: number) => boolean>(() => false)
 
   useEffect(() => {
     if (!apiRef) return
     apiRef.current = {
       isTargetAt: (x, y) => hitTestRef.current(x, y),
+      cancelGesture: () => cancelGestureRef.current(),
+      isSelectionAt: (x, y) => selectionAtRef.current(x, y),
       renderThumbnail,
       measurePage: async (pageNumber) => {
         const pdf = docRef.current
@@ -2237,6 +2252,41 @@ export function PdfRenderer({
     if (geometry) onShapeCreateRef.current?.(draft.pageIndex, draft.kind, geometry)
   }
 
+  // Spec 020-3: a second finger cancels whatever the first one started; nothing of it is saved.
+  cancelGestureRef.current = () => {
+    const draft = inkDraftRef.current
+    inkDraftRef.current = null
+    if (inkFrameRef.current !== null) {
+      cancelAnimationFrame(inkFrameRef.current)
+      inkFrameRef.current = null
+    }
+    setInkDraft(null)
+    if (draft) {
+      try {
+        if (rootRef.current?.hasPointerCapture(draft.pointerId)) rootRef.current.releasePointerCapture(draft.pointerId)
+      } catch {
+        /* element already detached */
+      }
+    }
+    endShape(false)
+    endErase(false)
+    endInkMove(false)
+    endInkResize(false)
+  }
+  // Spec 020-3: the selection box (drawn by `PdfInkSelectionOverlay`) or a handle is under the point.
+  selectionAtRef.current = (x, y) => {
+    const root = rootRef.current
+    if (!root) return false
+    const handle = document.elementFromPoint(x, y)?.closest('[data-pdf-ink-handle]')
+    if (handle && root.contains(handle)) return true
+    const slop = coarseHandles ? 22 : 6
+    for (const box of root.querySelectorAll<HTMLElement>('[data-pdf-ink-selection]')) {
+      const r = box.getBoundingClientRect()
+      if (x >= r.left - slop && x <= r.right + slop && y >= r.top - slop && y <= r.bottom + slop) return true
+    }
+    return false
+  }
+
   /** The saved Typewriter note under the pointer (topmost), or null. */
   const typewriterAt = (clientX: number, clientY: number): PdfTypewriterMark | null => {
     const hit = slotAt(clientX, clientY)
@@ -2854,6 +2904,7 @@ export function PdfRenderer({
                   onHandleDown={beginInkResize}
                   onHandleMove={moveInkResize}
                   onHandleUp={releaseInkResize}
+                  coarseHandles={coarseHandles}
                 />
               ) : null}
             </div>

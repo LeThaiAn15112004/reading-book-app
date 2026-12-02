@@ -173,3 +173,53 @@ export function recognizeTwoFingerSwipe(input: TwoFingerSwipeInput): SwipeKind |
   if (Math.abs(spread1 - spread0) >= PINCH_MAX_SPREAD_PX) return null
   return dx < 0 ? 'swipe-next' : 'swipe-prev'
 }
+
+// ── Two fingers while a Draw tool has the one-finger touch (spec 020-3 FR-008) ───────────────────────────────────
+
+export interface TwoFingerMoveInput {
+  view: GestureView
+  start: readonly [GesturePoint, GesturePoint]
+  /** Where the two fingers are now. */
+  now: readonly [GesturePoint, GesturePoint]
+  /** Page width, CSS px. */
+  width: number
+  /** Page view zoomed: the page edges ALREADY reached when the fingers went down; null = the page fits (or Scroll view). */
+  zoomEdge: ZoomEdge | null
+}
+
+export type TwoFingerMove = 'pinch' | 'pan' | SwipeKind
+
+/**
+ * What two fingers do while a Draw tool is active (the WebView neither pinches nor scrolls by itself then):
+ * - their distance changes by at least `PINCH_MAX_SPREAD_PX` → `pinch` (a zoom, never a turn);
+ * - Scroll view → `pan` (scroll);
+ * - Page view, page fitted → the 020-1 two-finger swipe (`recognizeTwoFingerSwipe`), else nothing;
+ * - Page view, zoomed → `pan`, unless the move is mostly horizontal toward a page edge that was already reached when the
+ *   fingers went down — then the swipe (the one-finger rule of a zoomed page, `isSwipeCandidate`).
+ * A move shorter than `TAP_MAX_PX` is nothing yet (null).
+ */
+export function classifyTwoFingerMove(input: TwoFingerMoveInput): TwoFingerMove | null {
+  const [a0, b0] = input.start
+  const [a1, b1] = input.now
+  const spread0 = Math.hypot(b0.x - a0.x, b0.y - a0.y)
+  const spread1 = Math.hypot(b1.x - a1.x, b1.y - a1.y)
+  if (Math.abs(spread1 - spread0) >= PINCH_MAX_SPREAD_PX) return 'pinch'
+  const dx = (a1.x - a0.x + (b1.x - b0.x)) / 2
+  const dy = (a1.y - a0.y + (b1.y - b0.y)) / 2
+  if (Math.hypot(dx, dy) < TAP_MAX_PX) return null
+  if (input.view === 'scroll') return 'pan'
+  const swipe = recognizeTwoFingerSwipe({ view: input.view, start: input.start, end: input.now, width: input.width })
+  const edge = input.zoomEdge
+  if (!edge) return swipe
+  const horizontal = Math.abs(dx) >= SWIPE_RATIO * Math.abs(dy)
+  const atEdge = horizontal && (dx < 0 ? edge.right : edge.left)
+  return atEdge && swipe ? swipe : 'pan'
+}
+
+/** A press this close (CSS px) to the screen's left or right edge belongs to the system Back gesture (spec 020-3). */
+export const SYSTEM_EDGE_PX = 24
+
+/** Whether a press at client `x` starts inside the system gesture band of a `screenWidth` wide screen. */
+export function startsInSystemEdge(x: number, screenWidth: number): boolean {
+  return x < SYSTEM_EDGE_PX || x > screenWidth - SYSTEM_EDGE_PX
+}

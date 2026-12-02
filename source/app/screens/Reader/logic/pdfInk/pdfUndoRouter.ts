@@ -89,6 +89,19 @@ export function pdfRedo(): void {
   }
 }
 
+/**
+ * Read-only (spec 020-3, the phone's Undo / Redo buttons): whether `pdfUndo()` / `pdfRedo()` would change something.
+ * Undo falls back to either store when its log is used up, so it can run whenever one of them has an edit to undo; redo
+ * only replays what an undo of this router recorded.
+ */
+export function pdfCanUndo(): boolean {
+  return canUndo('ink') || canUndo('hl')
+}
+
+export function pdfCanRedo(): boolean {
+  return redoOrder.some(canRedo)
+}
+
 /** Delete targets whichever store has the selection/focus: a selected stroke first, else the focused text mark. */
 export function pdfHasFocusedMark(): boolean {
   return usePdfInkStore.getState().selectedId != null || usePdfHighlightsStore.getState().hasFocusedHighlight()
