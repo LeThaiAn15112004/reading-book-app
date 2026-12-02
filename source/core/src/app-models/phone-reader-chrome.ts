@@ -21,6 +21,8 @@ export type ChromeLayer =
   | 'tools'
   | 'toolOptions'
   | 'toolFix'
+  /** Spec 020-2: the Replace / Insert input bar (Back / a tap on the page = Cancel). */
+  | 'markText'
 
 export interface ChromeToast {
   id: number

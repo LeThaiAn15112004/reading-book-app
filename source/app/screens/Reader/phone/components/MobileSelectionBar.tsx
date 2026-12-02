@@ -1,10 +1,11 @@
 import { useState, type PointerEvent as ReactPointerEvent } from 'react'
+import type { MessageKey, TextMarkKind } from '@core'
 import { useBackClose } from '../../../../hooks/app/useBackClose'
 import { useT } from '../../../../i18n'
-import type { SurfaceSelection } from '../logic/readingSurface'
+import type { MarkKind, SurfaceSelection } from '../logic/readingSurface'
 import { MobileHexColorPicker } from './MobileHexColorPicker'
 import { hex6 } from './markColor'
-import { MobileReaderIcon } from './MobileReaderIcons'
+import { MobileReaderIcon, type MobileReaderIconName } from './MobileReaderIcons'
 
 /** Keeps the native selection alive: a tap on a button must not collapse it before the action reads it. */
 const keepSelection = (event: ReactPointerEvent) => event.preventDefault()
@@ -12,29 +13,46 @@ const keepSelection = (event: ReactPointerEvent) => event.preventDefault()
 const iconButton =
   'focus-ring flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-lib-text-strong active:bg-lib-hint'
 
+/** Spec 020-2 FR-011: the line kinds behind the ONE line-style button, in the computer's toolbar order. */
+const LINE_STYLES: readonly { kind: Exclude<MarkKind, 'highlight'>; label: MessageKey; icon: MobileReaderIconName }[] = [
+  { kind: 'underline', label: 'reader.phone.selection.underline', icon: 'underline' },
+  { kind: 'squiggly', label: 'reader.phone.selection.squiggly', icon: 'squiggly' },
+  { kind: 'strikethrough', label: 'reader.phone.selection.strike', icon: 'strike' },
+]
+
+/** At most one popover beside the column. */
+type Popover = 'color' | 'line' | null
+
 /**
  * The selection bar, ONE step (spec 019, FR-015, SC-006): shown as soon as a selection is finished, as a vertical
- * column on the left edge of the screen — colour, highlight, underline, strike, note, copy, close. The colour is ONE
- * button (a swatch of the current colour) that opens a hex picker beside the column; highlight / underline / strike /
- * note use that colour, so a mark is still one tap. The colour is the format's ONE current mark colour (spec 020-1
- * FR-003d), shared with the Mark text tools' options. Back closes the picker first, then clears the selection (FR-001).
+ * column on the left edge of the screen — colour, highlight, line style, replace, insert, note, copy, close (spec 020-2
+ * FR-011). The colour is ONE button (a swatch of the current colour) that opens a hex picker beside the column; the
+ * line-style button opens Underline / Squiggly / Strikethrough beside it (one tap marks and closes). Highlight, the
+ * line kinds, Replace and note use the current colour, so a mark is still one or two taps. Replace / Insert ask for
+ * their text first (`onTextMark` → the input bar). The colour is the format's ONE current mark colour (spec 020-1
+ * FR-003d), shared with the Mark text tools' options. Back closes an open popover first, then clears the selection
+ * (FR-001).
  */
 export function MobileSelectionBar({
   selection,
   lastColorHex,
   onColorChange,
   onCopy,
+  onTextMark,
 }: {
   selection: SurfaceSelection
   lastColorHex: string
   onColorChange: (hex: string) => void
   onCopy: (text: string) => void
+  /** Spec 020-2: Replace / Insert — the screen snapshots the selection and opens the input bar. */
+  onTextMark: (kind: TextMarkKind) => void
 }) {
   const t = useT()
   const color = hex6(lastColorHex)
-  const [pickerOpen, setPickerOpen] = useState(false)
+  const [popover, setPopover] = useState<Popover>(null)
+  const toggle = (which: Exclude<Popover, null>) => setPopover((open) => (open === which ? null : which))
   useBackClose(true, selection.close)
-  useBackClose(pickerOpen, () => setPickerOpen(false))
+  useBackClose(popover !== null, () => setPopover(null))
 
   return (
     <div
@@ -51,9 +69,9 @@ export function MobileSelectionBar({
           type="button"
           className={iconButton}
           onPointerDown={keepSelection}
-          onClick={() => setPickerOpen((open) => !open)}
+          onClick={() => toggle('color')}
           aria-label={t('reader.phone.selection.pickColor', { color })}
-          aria-expanded={pickerOpen}
+          aria-expanded={popover === 'color'}
           aria-haspopup="dialog"
         >
           <span
@@ -77,10 +95,12 @@ export function MobileSelectionBar({
         <span aria-hidden className="my-0.5 h-px w-6 shrink-0 bg-lib-border" />
         <button
           type="button"
-          className={iconButton}
+          className={`${iconButton} ${popover === 'line' ? 'bg-lib-hint' : ''}`}
           onPointerDown={keepSelection}
-          onClick={() => selection.mark('underline', color)}
-          aria-label={t('reader.phone.selection.underline')}
+          onClick={() => toggle('line')}
+          aria-label={t('reader.phone.selection.lineStyle')}
+          aria-expanded={popover === 'line'}
+          aria-haspopup="menu"
         >
           <MobileReaderIcon name="underline" />
         </button>
@@ -88,10 +108,19 @@ export function MobileSelectionBar({
           type="button"
           className={iconButton}
           onPointerDown={keepSelection}
-          onClick={() => selection.mark('strikethrough', color)}
-          aria-label={t('reader.phone.selection.strike')}
+          onClick={() => onTextMark('replace')}
+          aria-label={t('reader.phone.selection.replace')}
         >
-          <MobileReaderIcon name="strike" />
+          <MobileReaderIcon name="replace" />
+        </button>
+        <button
+          type="button"
+          className={iconButton}
+          onPointerDown={keepSelection}
+          onClick={() => onTextMark('insert')}
+          aria-label={t('reader.phone.selection.insert')}
+        >
+          <MobileReaderIcon name="insert" />
         </button>
         <button
           type="button"
@@ -120,13 +149,38 @@ export function MobileSelectionBar({
         </button>
       </div>
 
-      {pickerOpen ? (
+      {popover === 'color' ? (
         <div
           role="dialog"
           aria-label={t('reader.phone.selection.colorPicker')}
           className="w-[212px] rounded-2xl border border-lib-border bg-lib-surface-strong p-3 shadow-2xl"
         >
           <MobileHexColorPicker value={color} onChange={onColorChange} />
+        </div>
+      ) : null}
+
+      {popover === 'line' ? (
+        <div
+          role="menu"
+          aria-label={t('reader.phone.selection.lineStyle')}
+          className="flex flex-col gap-0.5 rounded-2xl border border-lib-border bg-lib-surface-strong p-1 shadow-2xl"
+        >
+          {LINE_STYLES.map((style) => (
+            <button
+              key={style.kind}
+              type="button"
+              role="menuitem"
+              className="focus-ring flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 text-[14px] font-semibold text-lib-text-strong active:bg-lib-hint"
+              onPointerDown={keepSelection}
+              onClick={() => {
+                setPopover(null)
+                selection.mark(style.kind, color)
+              }}
+            >
+              <MobileReaderIcon name={style.icon} />
+              {t(style.label)}
+            </button>
+          ))}
         </div>
       ) : null}
     </div>

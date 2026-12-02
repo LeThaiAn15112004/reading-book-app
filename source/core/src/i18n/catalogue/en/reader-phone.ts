@@ -91,6 +91,14 @@ export const en = {
     note: 'Add a note',
     copy: 'Copy',
     close: 'Close',
+    lineStyle: 'Line style',
+    squiggly: 'Squiggly underline',
+    replace: 'Replace text',
+    insert: 'Insert text',
+  },
+  markText: {
+    done: 'Done',
+    cancel: 'Cancel',
   },
   tools: {
     open: 'Tools',

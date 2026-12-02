@@ -472,6 +472,12 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   A Draw tool takes the one-finger touch: `oneFingerTurnsAllowed` / `twoFingerTurnsAllowed` + core
   `recognizeTwoFingerSwipe` (a pinch is never a turn). A tool that cannot run now reports `unavailable` (+ optional
   `fix`) in `surface.tools.availability` → `MobileToolFixDialog`.
+  **More text marks (spec 020-2, `specs/020-phone-reader-tools/020-2-more-text-marks/`)**: all six Mark text tools ship
+  (core `app-models/phone-text-marks.ts`); the selection bar groups Underline / Squiggly / Strikethrough behind ONE
+  line-style button and has Replace / Insert, which ask for their text FIRST in `MobileMarkTextBar` (layer `markText`,
+  above the keyboard) and then make the mark from a snapshot of the selection in ONE save (optional trailing `note` on
+  the four shared stores' create — the computer never passes it); Insert is the computer's row per format (caret in
+  PDF / Markdown via `beginInsert` + `commitInsert`, range in EPUB / TXT), always `#ec407a`.
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core

@@ -94,6 +94,14 @@ export const vi = {
     note: 'Thêm ghi chú',
     copy: 'Sao chép',
     close: 'Đóng',
+    lineStyle: 'Kiểu gạch',
+    squiggly: 'Gạch lượn sóng',
+    replace: 'Thay chữ',
+    insert: 'Chèn chữ',
+  },
+  markText: {
+    done: 'Xong',
+    cancel: 'Hủy',
   },
   tools: {
     open: 'Công cụ',

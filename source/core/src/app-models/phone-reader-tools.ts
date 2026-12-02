@@ -93,7 +93,7 @@ function tool(
 
 /**
  * The parent spec's tool inventory, rows with a ✓ in its "020" column; order inside a group = the computer's toolbar
- * order. Shipped today: the three marks the phone already had (spec 019).
+ * order. Shipped today: the six Mark text tools (spec 019 + 020-2).
  */
 export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('edit', 'navigate', ['txt'], 'action'),
@@ -102,10 +102,10 @@ export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('translate', 'navigate', ALL, 'action'),
   tool('highlight', 'mark', ALL, 'mark', true),
   tool('underline', 'mark', ALL, 'mark', true),
-  tool('squiggly', 'mark', ALL, 'mark'),
+  tool('squiggly', 'mark', ALL, 'mark', true),
   tool('strikethrough', 'mark', ALL, 'mark', true),
-  tool('replace', 'mark', ALL, 'mark'),
-  tool('insert', 'mark', ALL, 'mark'),
+  tool('replace', 'mark', ALL, 'mark', true),
+  tool('insert', 'mark', ALL, 'mark', true),
   tool('pen', 'draw', PDF, 'draw'),
   tool('shape', 'draw', PDF, 'draw'),
   tool('eraser', 'draw', PDF, 'draw'),

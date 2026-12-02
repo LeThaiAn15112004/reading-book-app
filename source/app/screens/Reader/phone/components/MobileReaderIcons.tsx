@@ -29,6 +29,9 @@ export type MobileReaderIconName =
   | 'edit'
   | 'tools'
   | 'highlight'
+  | 'squiggly'
+  | 'replace'
+  | 'insert'
 
 const PATHS: Record<MobileReaderIconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -103,6 +106,28 @@ const PATHS: Record<MobileReaderIconName, ReactNode> = {
     <>
       <path d="m9 14.5 6.5-9.5 3.5 2.5-6.5 9.5H9z" />
       <path d="M9 14.5 7.5 17h3M4 20.5h16" />
+    </>
+  ),
+  /** Spec 020-2: Squiggly underline (a letter over a wavy line). */
+  squiggly: (
+    <>
+      <path d="M7 3.5v6.5a5 5 0 0 0 10 0V3.5" />
+      <path d="M3.5 19.5c1.4-1.6 2.8-1.6 4.2 0s2.8 1.6 4.3 0 2.8-1.6 4.3 0 2.8 1.6 4.2 0" />
+    </>
+  ),
+  /** Spec 020-2: Replace text (a struck-through letter, an arrow to its replacement). */
+  replace: (
+    <>
+      <path d="M3.5 18 8 6l4.5 12M5.2 14h5.6" />
+      <path d="M2.5 11.5h12" />
+      <path d="M15 19h6M19 17l2 2-2 2" />
+    </>
+  ),
+  /** Spec 020-2: Insert text (a caret over the line). */
+  insert: (
+    <>
+      <path d="M7.5 15.5 12 8l4.5 7.5" />
+      <path d="M4 20h16M12 4v1" />
     </>
   ),
 }

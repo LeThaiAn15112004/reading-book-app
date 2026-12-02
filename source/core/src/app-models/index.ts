@@ -316,6 +316,21 @@ export {
   type ToolListingGroup,
 } from './phone-reader-tools.js'
 export {
+  INSERT_MARK_COLOR,
+  LINE_MARK_KINDS,
+  TEXT_MARK_KINDS,
+  insertShapeFor,
+  isLineMarkKind,
+  isTextMarkKind,
+  mdInsertContextAtEnd,
+  normalizeMarkText,
+  pdfInsertPointAtSelectionEnd,
+  type LineMarkKind,
+  type PdfInsertPoint,
+  type PdfSelectionRect,
+  type TextMarkKind,
+} from './phone-text-marks.js'
+export {
   bookmarkLabelFor,
   chapterNameFor,
   placeFor,

@@ -6,7 +6,7 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Implemented (2026-12-02) — automated checks green; device pass (quickstart.md steps 1 – 11) still open
 
 **Depends on**: 020-1 (shipped): the three tools are already in the phone tool catalogue (`shippedOnPhone: false`);
 020-2 ships them in the selection bar AND the Tools panel.

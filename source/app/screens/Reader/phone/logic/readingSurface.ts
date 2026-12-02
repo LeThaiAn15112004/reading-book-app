@@ -3,20 +3,23 @@
  * reading-surface.md`): ONE object answering, for the open format, everything the phone chrome needs. Built by
  * `useReadingSurface` — the only place in `screens/Reader/phone/**` that branches on the book's format.
  */
-import type {
-  HighlightStyleKind,
-  PhoneToolId,
-  Place,
-  ReaderBookmark,
-  ReaderHighlightBase,
-  ToolAvailability,
-  ZoomEdge,
+import {
+  LINE_MARK_KINDS,
+  type LineMarkKind,
+  type PhoneToolId,
+  type TextMarkKind,
+  type Place,
+  type ReaderBookmark,
+  type ReaderHighlightBase,
+  type ToolAvailability,
+  type ZoomEdge,
 } from '@core'
 import type { EpubTocItem } from '../../../../components/reader/renderers/epub'
 
 export type SurfaceFormat = 'epub' | 'pdf' | 'md' | 'txt'
 export type SurfaceView = 'page' | 'scroll'
-export type MarkKind = 'highlight' | 'underline' | 'strikethrough'
+/** The kinds made in one step and switched in the mark panel (spec 020-2: highlight, underline, squiggly, strike). */
+export type MarkKind = LineMarkKind
 
 export interface ActiveMark {
   highlight: ReaderHighlightBase
@@ -36,6 +39,20 @@ export interface SurfaceSelection {
   /** Mark it as a highlight, then open the mark's panel on its note. */
   note: (colorHex: string) => void
   close: () => void
+  /** Spec 020-2: snapshot the selection for Replace / Insert (their text comes first); null when it cannot be marked. */
+  beginText: (kind: TextMarkKind) => PendingTextMark | null
+}
+
+/**
+ * A Replace / Insert mark waiting for its text (spec 020-2, research R2). The selection was taken when it was asked for,
+ * so focusing the input bar (which may collapse the page's selection) changes nothing.
+ */
+export interface PendingTextMark {
+  kind: TextMarkKind
+  /** Make the mark WITH its text (already normalized) in one save; false when the store refused it (nothing made). */
+  commit: (text: string) => boolean
+  /** Put the snapshot back as the pending selection (Cancel from the selection bar: the bar comes back). */
+  restore: () => void
 }
 
 export interface SurfaceBookmarks {
@@ -107,8 +124,4 @@ export interface ReadingSurface {
   isMarkAt?: (x: number, y: number) => boolean
 }
 
-export const MARK_STYLES: readonly MarkKind[] = ['highlight', 'underline', 'strikethrough']
-
-export function isMarkKind(kind: HighlightStyleKind): kind is MarkKind {
-  return (MARK_STYLES as readonly string[]).includes(kind)
-}
+export const MARK_STYLES: readonly MarkKind[] = LINE_MARK_KINDS

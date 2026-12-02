@@ -86,12 +86,14 @@ type MdHighlightsStoreState = MdHighlightsContext & {
   loadHighlights: () => Promise<void>
   /**
    * Mark `selection` (from the selection menu or a markup-tool drag) as `styleKind`. A `textbox` note
-   * and a `replace` open their popup at `anchor` right away; other kinds just get the focus outline.
+   * and a `replace` open their popup at `anchor` right away; other kinds just get the focus outline. `note` (phone
+   * Replace / Insert, spec 020-2) saves the mark WITH its text and opens no popup; absent = unchanged behaviour.
    */
   createFromSelection: (
     selection: MdSelectionInfo,
     styleKind: HighlightStyleKind,
     anchor?: MdAnnotationAnchor,
+    note?: string,
   ) => MdReaderHighlight | null
   /** A markup tool's press ended with text selected — mark it with the last-used color. */
   commitMarkupSelection: (selection: MdSelectionInfo, tool: MdMarkupTool) => void
@@ -157,7 +159,7 @@ export const useMdHighlightsStore = create<MdHighlightsStoreState>()((set, get) 
     }
   },
 
-  createFromSelection: (selection, styleKind, anchor) => {
+  createFromSelection: (selection, styleKind, anchor, note) => {
     const { bookId, onToast } = get()
     if (!bookId) return null
     const annotation = { startSegment: selection.start.segment, startOffset: selection.start.offset, endSegment: selection.end.segment, endOffset: selection.end.offset }
@@ -169,6 +171,7 @@ export const useMdHighlightsStore = create<MdHighlightsStoreState>()((set, get) 
       chapterIndex: annotation.startSegment,
       styleKind,
       colorHex: get().lastUsedColorHex,
+      ...(note !== undefined ? { note } : {}),
       tags: [],
       selectionText: buildMdSelectionText(selection.before, selection.text, selection.after),
       createdAt: now,
@@ -178,7 +181,7 @@ export const useMdHighlightsStore = create<MdHighlightsStoreState>()((set, get) 
     set((s) => ({
       highlights: [...s.highlights, highlight],
       focusedHighlightId: highlight.id,
-      activeHighlight: opensNotePopup(styleKind) && anchor ? { highlight, rect: anchor } : null,
+      activeHighlight: opensNotePopup(styleKind) && anchor && note === undefined ? { highlight, rect: anchor } : null,
     }))
     window.getSelection()?.removeAllRanges()
     persistNew(get, set, highlight, onToast)

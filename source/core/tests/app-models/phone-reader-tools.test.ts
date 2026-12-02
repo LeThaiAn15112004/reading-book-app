@@ -34,8 +34,15 @@ describe('phone tool catalogue (spec 020-1)', () => {
     for (const tool of PHONE_TOOLS) expect(PHONE_TOOL_GROUPS).toContain(tool.group)
   })
 
-  it('ships only Highlight, Underline and Strikethrough today', () => {
-    expect(PHONE_TOOLS.filter((t) => t.shippedOnPhone).map((t) => t.id)).toEqual(['highlight', 'underline', 'strikethrough'])
+  it('ships the six Mark text tools (spec 020-2)', () => {
+    expect(PHONE_TOOLS.filter((t) => t.shippedOnPhone).map((t) => t.id)).toEqual([
+      'highlight',
+      'underline',
+      'squiggly',
+      'strikethrough',
+      'replace',
+      'insert',
+    ])
   })
 
   it('gives the six Mark text tools options (their colour, FR-003d) and no other tool', () => {
@@ -54,7 +61,9 @@ describe('phone tool catalogue (spec 020-1)', () => {
 describe('toolsForFormat', () => {
   it('lists exactly the Mark text group in every format with today’s flags', () => {
     for (const format of FORMATS) {
-      expect(ids(toolsForFormat(format))).toEqual([{ group: 'mark', tools: ['highlight', 'underline', 'strikethrough'] }])
+      expect(ids(toolsForFormat(format))).toEqual([
+        { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] },
+      ])
       for (const tool of toolsForFormat(format)[0]!.tools) expect(tool.def.hasOptions).toBe(true)
     }
   })
@@ -92,7 +101,7 @@ describe('toolsForFormat', () => {
     }
     const groups = toolsForFormat('epub', { underline: unavailable })
     const tools = groups[0]!.tools
-    expect(tools.map((t) => t.def.id)).toEqual(['highlight', 'underline', 'strikethrough'])
+    expect(tools.map((t) => t.def.id)).toEqual(['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'])
     expect(tools[0]!.availability).toEqual({ status: 'ready' })
     expect(tools[1]!.availability).toBe(unavailable)
   })

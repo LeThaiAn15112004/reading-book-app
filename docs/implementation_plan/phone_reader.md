@@ -62,8 +62,25 @@ its tool:
 | UI | `MobileToolsSheet`, `MobileActiveToolChip` (+ `ActiveToolAnnouncer`), `MobileToolFixDialog`, Tools button in `MobileReaderBottomBar` |
 | Touch decisions (pure, tested) | core `rowTapAction`, `longPressAction('row' \| 'chip')`, `runToolFix` (false / throw / reject = failed), `fixDialogStillNeeded` (the screen closes the `toolFix` layer when its tool is no longer fixable-unavailable), `autoMarkStep` (each selection marked once; forgotten when it clears) |
 
-Today only Highlight / Underline / Strikethrough are shipped, so the panel shows the Mark text group alone; the
-two-finger turn and "Fix it" are covered by core tests until 020-3 / 020-6 / 020-7 ship tools that use them.
+Today the six Mark text tools are shipped (020-2 added Squiggly / Replace / Insert), so the panel shows the Mark text
+group alone; the two-finger turn and "Fix it" are covered by core tests until 020-3 / 020-6 / 020-7 ship tools that use
+them.
+
+## More text marks (spec 020-2)
+
+`specs/020-phone-reader-tools/020-2-more-text-marks/` — Squiggly, Replace and Insert from the selection bar and the
+Tools panel, in EPUB, PDF, TXT and Markdown.
+
+| What | Where |
+|---|---|
+| Kinds, text rule, Insert per format (pure, tested) | core `app-models/phone-text-marks.ts`: `LINE_MARK_KINDS` / `TEXT_MARK_KINDS`, `isLineMarkKind` / `isTextMarkKind`, `normalizeMarkText` (ends trimmed, empty = no mark), `insertShapeFor` (pdf, md → caret; epub, txt → range), `INSERT_MARK_COLOR` `#ec407a`, `pdfInsertPointAtSelectionEnd` (last rect of the last page), `mdInsertContextAtEnd` (32 chars each side) |
+| Line-style popover | `MobileSelectionBar`: ONE button → Underline · Squiggly · Strikethrough beside the column (`role="menu"`), one popover at a time (colour or line), Back closes it first. Column: colour · highlight · line style · replace · insert · note · copy · close |
+| Text first, one save | `SurfaceSelection.beginText(kind)` (`useReadingSurface` `beginTextMark`) takes a SNAPSHOT of the pending selection (EPUB `pendingSelection` + `selectionMenu`, PDF `pdfSelectionMenuStore.menu`, Markdown `live.mdSelection`, TXT `live.txtSelection`) and returns a `PendingTextMark { kind, commit(text), restore() }`. `commit` makes the mark from the snapshot WITH its text: the four shared stores take an optional trailing `note` (EPUB `createHighlight(colorHex, styleKind, note?)`, PDF / MD / TXT `createFromSelection(selection, styleKind, anchor?, note?)`; with a note the row is saved with it and no note popup opens — the computer never passes it) |
+| Insert per format | PDF / Markdown: a caret at the selection's end through the stores' own `beginInsert` + `commitInsert` (PDF point from the last selection rect + the page box aspect; Markdown point = `selection.end`); EPUB / TXT: the range row of kind `insert` (dashed underline). Always `INSERT_MARK_COLOR`; the current colour is put back after an EPUB / TXT Insert |
+| Input bar | layer `markText` (core `ChromeLayer`; Back / a tap on the page / Cancel close it = no mark) + `MobileMarkTextBar` (bottom offset follows `visualViewport`, so it sits above the keyboard; Done disabled while `normalizeMarkText` is null; Enter = Done). `MobileReaderScreen` closes the `selection` layer BEFORE opening `markText` (a layer closes every layer above it) and hides the selection bar while it is open; ONE cleanup effect handles every close without Done: from the bar → `restore()` (the selection bar is back), from a tool → the selection is dropped, the tool stays |
+| Tools panel | `squiggly` / `replace` / `insert` `shippedOnPhone: true`. Squiggly marks at once (a line kind, the 020-1 `markTool` path); Replace / Insert: the same once-per-selection guard calls `SurfacePageEvents.onTextMarkRequest(pending)` and the screen opens the input bar |
+| Mark panel | `MobileMarkSheet`: style switch = the four line kinds, only for a line-kind mark; Replace / Insert: no switch, the note field is labelled with the computer's "Replace with…" / "Text to insert…", an emptied text is never saved |
+| Icons | `MobileReaderIcons` `squiggly`, `replace`, `insert` (also `toolIcon`) |
 
 ## Mobile bridge
 

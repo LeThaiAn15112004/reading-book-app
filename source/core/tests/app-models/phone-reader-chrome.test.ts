@@ -186,6 +186,20 @@ describe('active tool (spec 020-1 FR-003 – FR-005)', () => {
     expect(hidden.activeTool).toBe('highlight')
   })
 
+  it('the Replace / Insert input bar (layer markText) closes on a tap and is left alone by tool-pick / tool-clear (spec 020-2)', () => {
+    const s = run(shown(), { type: 'tool-pick', tool: 'replace' }, { type: 'layer-open', layer: 'markText' })
+    expect(topLayer(s)).toBe('markText')
+    expect(swipesAllowed(s)).toBe(false)
+    expect(oneFingerTurnsAllowed(s)).toBe(false)
+    expect(reduceChrome(s, { type: 'tap-middle' }).layers).toEqual([])
+    const picked = reduceChrome(s, { type: 'tool-pick', tool: 'insert' })
+    expect(picked.layers).toEqual(['markText'])
+    expect(picked.activeTool).toBe('insert')
+    const cleared = reduceChrome(s, { type: 'tool-clear' })
+    expect(cleared.layers).toEqual(['markText'])
+    expect(cleared.activeTool).toBeNull()
+  })
+
   it('one finger turns pages except while a Draw tool is active; two fingers only then (FR-003b)', () => {
     const plain = shown()
     expect(oneFingerTurnsAllowed(plain)).toBe(true)

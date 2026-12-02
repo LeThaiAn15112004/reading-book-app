@@ -40,6 +40,12 @@ export function toolIcon(id: PhoneToolId): MobileReaderIconName {
       return 'underline'
     case 'strikethrough':
       return 'strike'
+    case 'squiggly':
+      return 'squiggly'
+    case 'replace':
+      return 'replace'
+    case 'insert':
+      return 'insert'
     default:
       return 'tools'
   }

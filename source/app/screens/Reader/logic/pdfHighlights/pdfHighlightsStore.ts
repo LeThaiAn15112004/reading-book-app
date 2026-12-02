@@ -118,12 +118,14 @@ type PdfHighlightsStoreState = PdfHighlightsContext & {
   resolveConflict: (id: string, choice: 'keep-readmate' | 'use-pdf') => Promise<void>
   /**
    * Mark `selection` (from the selection menu or a markup-tool drag) as `styleKind`. A `textbox`
-   * note opens its popup at `anchor` right away; other kinds just get the focus outline.
+   * note opens its popup at `anchor` right away; other kinds just get the focus outline. `note` (phone Replace /
+   * Insert, spec 020-2) saves the mark WITH its text and opens no popup; absent = unchanged behaviour.
    */
   createFromSelection: (
     selection: PdfSelectionInfo,
     styleKind: HighlightStyleKind,
     anchor?: PdfAnnotationAnchor,
+    note?: string,
   ) => PdfReaderHighlight | null
   /** A markup tool's press ended with text selected — mark it with the last-used color. */
   commitMarkupSelection: (selection: PdfSelectionInfo, tool: PdfMarkupTool) => void
@@ -322,7 +324,7 @@ export const usePdfHighlightsStore = create<PdfHighlightsStoreState>()((set, get
     }
   },
 
-  createFromSelection: (selection, styleKind, anchor) => {
+  createFromSelection: (selection, styleKind, anchor, note) => {
     const { bookId, pdfApiRef, onToast } = get()
     if (!bookId) return null
     const annotation = pdfAnnotationFromRects(selection.rects)
@@ -341,6 +343,7 @@ export const usePdfHighlightsStore = create<PdfHighlightsStoreState>()((set, get
       rects: pdfRectsFromAnnotation(annotation),
       styleKind,
       colorHex,
+      ...(note !== undefined ? { note } : {}),
       tags: [],
       selectionText: selection.text ? { highlight: selection.text } : undefined,
       createdAt: now,
@@ -350,7 +353,7 @@ export const usePdfHighlightsStore = create<PdfHighlightsStoreState>()((set, get
     set((s) => ({
       highlights: [...s.highlights, highlight],
       focusedHighlightId: highlight.id,
-      activeHighlight: opensNotePopup(styleKind) && anchor ? { highlight, rect: anchor } : null,
+      activeHighlight: opensNotePopup(styleKind) && anchor && note === undefined ? { highlight, rect: anchor } : null,
     }))
     pdfApiRef?.current?.clearSelection()
 

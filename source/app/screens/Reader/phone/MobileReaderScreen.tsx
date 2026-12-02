@@ -15,6 +15,8 @@
  *   - Spec 020-1: the bottom bar's Tools button opens the Tools panel; the picked tool shows in a chip at the top centre
  *     (✕ = normal reading, long-press / its name = its options); a Mark text tool marks each selection at once; while a
  *     Draw tool is active one finger draws and a two-finger swipe turns the page.
+ *   - Spec 020-2: Replace / Insert (selection bar or active tool) ask for their text first in the input bar (layer
+ *     `markText`); Done makes the mark from the selection taken when it was asked for, Cancel / Back / a tap make none.
  *
  * Not here yet (later 020 sub-features): TXT editing, ink, shapes, typewriter, search, read aloud, translation,
  * snapshot, word count. Never on the phone: attachments, export, relink, keyboard shortcuts.
@@ -27,6 +29,7 @@ import { copyTextToClipboard } from '../../../utils/clipboard'
 import { ActiveToolAnnouncer, MobileActiveToolChip } from './components/MobileActiveToolChip'
 import { MobileAppearanceSheet } from './components/MobileAppearanceSheet'
 import { MobileMarkSheet } from './components/MobileMarkSheet'
+import { MobileMarkTextBar } from './components/MobileMarkTextBar'
 import { MobileMarksSheet } from './components/MobileMarksSheet'
 import { MobileReaderBottomBar, MobileReaderTopBar } from './components/MobileReaderBars'
 import { MobileSelectionBar } from './components/MobileSelectionBar'
@@ -39,10 +42,18 @@ import { ToolOptions } from './components/toolOptions'
 import { phoneChrome, usePhoneReaderChromeStore } from './logic/phoneReaderChromeStore'
 import { usePhonePageGestures } from './logic/usePhonePageGestures'
 import { useReadingSurface, type SurfacePageEvents } from './logic/useReadingSurface'
-import type { ReadingSurface, SurfaceView } from './logic/readingSurface'
+import type { PendingTextMark, ReadingSurface, SurfaceView } from './logic/readingSurface'
 
 /** A scroll this soon after the slider let go is the jump, not reading on. */
 const SLIDER_SCROLL_GRACE_MS = 800
+
+/** Spec 020-2: a Replace / Insert mark waiting for its text, where it was asked from, and for which book. */
+interface PendingText {
+  mark: PendingTextMark
+  /** `bar`: Cancel brings the selection bar back; `tool`: Cancel drops the selection and the tool stays active. */
+  from: 'bar' | 'tool'
+  bookId: string | undefined
+}
 
 export default function MobileReaderScreen() {
   const t = useT()
@@ -58,6 +69,8 @@ export default function MobileReaderScreen() {
   const clearTool = usePhoneReaderChromeStore((s) => s.clearTool)
   /** The unavailable tool whose "Fix it" dialog is open (spec 020-1 FR-002). */
   const [fixingTool, setFixingTool] = useState<PhoneToolId | null>(null)
+  /** Spec 020-2: the Replace / Insert mark the input bar is asking the text for. */
+  const [pendingText, setPendingText] = useState<PendingText | null>(null)
   const dispatch = usePhoneReaderChromeStore((s) => s.dispatch)
   const openLayer = usePhoneReaderChromeStore((s) => s.openLayer)
   const closeLayer = usePhoneReaderChromeStore((s) => s.closeLayer)
@@ -70,6 +83,26 @@ export default function MobileReaderScreen() {
   const viewRef = useRef<SurfaceView>('scroll')
   const gesturesRef = useRef<ReturnType<typeof usePhonePageGestures> | null>(null)
   const sliderReleasedAtRef = useRef(0)
+  const bookIdRef = useRef<string | undefined>(undefined)
+  /**
+   * Opens the input bar for a pending Replace / Insert mark. The selection layer is closed FIRST: a layer closes every
+   * layer above it, so a selection that collapses while the user types must not take the input bar with it.
+   */
+  const startTextMark = useCallback(
+    (mark: PendingTextMark, from: PendingText['from']) => {
+      const chrome = phoneChrome.get()
+      chrome.closeLayer('selection')
+      setPendingText({ mark, from, bookId: bookIdRef.current })
+      chrome.openLayer('markText')
+    },
+    [],
+  )
+  /** A tap on the page while the input bar is open is its Cancel (data-model "Chrome additions"). */
+  const closeMarkTextOnTap = useCallback((): boolean => {
+    if (!phoneChrome.get().layers.includes('markText')) return false
+    phoneChrome.get().closeLayer('markText')
+    return true
+  }, [])
   const handleScrolled = useCallback(() => {
     if (phoneChrome.get().sliderDragging) return
     if (performance.now() - sliderReleasedAtRef.current < SLIDER_SCROLL_GRACE_MS) return
@@ -81,6 +114,7 @@ export default function MobileReaderScreen() {
   const events = useMemo<SurfacePageEvents>(
     () => ({
       onBlankTap: () => {
+        if (closeMarkTextOnTap()) return
         // Page view: the page gestures decide every tap themselves (one tap rule, `recognizeTap`); the renderer's blank
         // click has already closed its own UI and means nothing more here.
         if (viewRef.current === 'page') return
@@ -94,13 +128,15 @@ export default function MobileReaderScreen() {
       onScrolled: handleScrolled,
       onEpubPointer: (event) => gesturesRef.current?.onEpubPointer(event),
       onChromeHidden: (hidden) => dispatch(hidden ? { type: 'page-turned' } : { type: 'show-bars' }),
+      onTextMarkRequest: (mark) => startTextMark(mark, 'tool'),
     }),
-    [dispatch, handleScrolled],
+    [dispatch, handleScrolled, startTextMark, closeMarkTextOnTap],
   )
 
   const reader = useReadingSurface({ events, surfaceRef, layersOpen: layers.length > 0 })
   const { surface, opening } = reader
   surfaceNowRef.current = surface
+  bookIdRef.current = reader.bookId
   const view: SurfaceView = surface?.view ?? 'scroll'
   viewRef.current = view
 
@@ -141,6 +177,7 @@ export default function MobileReaderScreen() {
     zoomEdge: surface?.zoomEdge,
     isMarkAt: surface?.isMarkAt,
     onTap: (kind) => {
+      if (closeMarkTextOnTap()) return
       // A tap beside a selection only drops it (the same rule as a renderer's blank tap).
       if (surfaceNowRef.current?.selection) {
         surfaceNowRef.current.clearSelection()
@@ -168,12 +205,24 @@ export default function MobileReaderScreen() {
     return () => el.removeEventListener('scroll', handleScrolled, { capture: true })
   }, [mountable, handleScrolled])
 
-  // The selection bar and a mark's panel are layers too: they follow the surface.
-  const hasSelection = Boolean(surface?.selection)
+  // The selection bar and a mark's panel are layers too: they follow the surface. While the Replace / Insert input bar
+  // is open the selection bar is not shown (its selection is held by the pending mark).
+  const markTextOpen = layers.includes('markText')
+  const hasSelection = Boolean(surface?.selection) && !markTextOpen
   useEffect(() => {
     if (hasSelection) openLayer('selection')
     else closeLayer('selection')
   }, [hasSelection, openLayer, closeLayer])
+
+  // Spec 020-2: the input bar closed without Done (Cancel, Back, a tap, another book): no mark. From the selection bar
+  // the selection comes back with its bar; from an active Replace / Insert tool it is dropped and the tool stays.
+  useEffect(() => {
+    if (markTextOpen || !pendingText) return
+    setPendingText(null)
+    if (pendingText.bookId !== reader.bookId) return
+    if (pendingText.from === 'bar') pendingText.mark.restore()
+    else surfaceNowRef.current?.clearSelection()
+  }, [markTextOpen, pendingText, reader.bookId])
   const activeMark = surface?.activeMark ?? null
   const markOpen = activeMark !== null
   useEffect(() => {
@@ -268,7 +317,7 @@ export default function MobileReaderScreen() {
 
       <MobileReaderTopBar visible={barsVisible} title={reader.title} onBack={reader.leave} bookmarks={surface.bookmarks} />
       <MobileReaderBottomBar
-        visible={barsVisible && !hasSelection}
+        visible={barsVisible && !hasSelection && !markTextOpen}
         surface={surface}
         onOpen={(layer) => (layer === 'tools' ? openTools() : openLayer(layer))}
       />
@@ -283,12 +332,33 @@ export default function MobileReaderScreen() {
       ) : null}
       <ActiveToolAnnouncer tool={activeTool} />
 
-      {surface.selection ? (
+      {surface.selection && !markTextOpen ? (
         <MobileSelectionBar
           selection={surface.selection}
           lastColorHex={surface.lastColorHex}
           onColorChange={surface.setMarkColor}
           onCopy={copyText}
+          onTextMark={(kind) => {
+            const mark = surface.selection?.beginText(kind)
+            if (mark) startTextMark(mark, 'bar')
+          }}
+        />
+      ) : null}
+
+      {markTextOpen && pendingText ? (
+        <MobileMarkTextBar
+          kind={pendingText.mark.kind}
+          onDone={(text) => {
+            const pending = pendingText
+            // Cleared first: closing the layer must not run the Cancel path for a mark that is being made.
+            setPendingText(null)
+            closeLayer('markText')
+            if (pending.mark.commit(text)) return
+            // The store refused it (and said so): nothing was made — as after a Cancel.
+            if (pending.from === 'bar') pending.mark.restore()
+            else surface.clearSelection()
+          }}
+          onCancel={() => closeLayer('markText')}
         />
       ) : null}
 

@@ -113,7 +113,13 @@ type TxtDocumentStoreState = TxtContext & {
   redo: () => void
   setReadingOffset: (offset: number) => void
 
-  createFromSelection: (selection: TxtSelectionInfo, styleKind: HighlightStyleKind, anchor?: ClientBox) => TxtReaderHighlight | null
+  /** `note` (phone Replace / Insert, spec 020-2): the mark is made WITH its text (one save) and opens no popup. */
+  createFromSelection: (
+    selection: TxtSelectionInfo,
+    styleKind: HighlightStyleKind,
+    anchor?: ClientBox,
+    note?: string,
+  ) => TxtReaderHighlight | null
   commitMarkupSelection: (selection: TxtSelectionInfo, tool: TxtMarkupTool) => void
   /** `rect` absent = opened by identity only (spec 019 FR-023, the phone's mark sheet). */
   openHighlight: (id: string, rect?: ClientBox) => void
@@ -444,7 +450,7 @@ export const useTxtDocumentStore = create<TxtDocumentStoreState>()((set, get) =>
     },
 
     // ---- annotations --------------------------------------------------------------------
-    createFromSelection: (selection, styleKind, anchor) => {
+    createFromSelection: (selection, styleKind, anchor, note) => {
       const { doc, docBookId, onToast } = get()
       if (!doc || !docBookId) return null
       if (!isValidTxtRange(selection.start, selection.end, doc.text)) {
@@ -460,6 +466,7 @@ export const useTxtDocumentStore = create<TxtDocumentStoreState>()((set, get) =>
         chapterIndex: 0,
         styleKind,
         colorHex: get().lastUsedColorHex,
+        ...(note !== undefined ? { note } : {}),
         tags: [],
         selectionText: buildTxtSelectionText(doc.text, selection.start, selection.end),
         createdAt: now,
@@ -467,7 +474,7 @@ export const useTxtDocumentStore = create<TxtDocumentStoreState>()((set, get) =>
       }
       replaceDoc(addTxtHighlight(doc, highlight), {
         focusedHighlightId: highlight.id,
-        activeHighlight: opensNotePopup(styleKind) && anchor ? { highlight, rect: anchor } : null,
+        activeHighlight: opensNotePopup(styleKind) && anchor && note === undefined ? { highlight, rect: anchor } : null,
         selectionMenu: null,
       })
       get().txtApiRef?.current?.clearSelection()

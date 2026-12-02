@@ -146,7 +146,11 @@ type HighlightsStoreState = HighlightsContext & {
    *  `.rb-hl-focused` outline), and any native text selection epub.js's iframe may still be
    *  holding from the gesture that preceded the click. */
   dismissAnnotationUi: () => void
-  createHighlight: (colorHex: string, styleKind: HighlightStyleKind) => void
+  /**
+   * Mark the pending selection. `note` (phone Replace / Insert, spec 020-2) saves the mark WITH its text in the same
+   * save and opens no note popup; absent = unchanged behaviour.
+   */
+  createHighlight: (colorHex: string, styleKind: HighlightStyleKind, note?: string) => void
   updateHighlightColor: (id: string, colorHex: string) => void
   /**
    * epub.js/marks-pane keys a mark by the pair (cfiRange, type) — changing either one means the
@@ -302,7 +306,7 @@ export const useHighlightsStore = create<HighlightsStoreState>()((set, get) => (
     get().epubApiRef?.current?.clearSelection()
   },
 
-  createHighlight: (colorHex, styleKind) => {
+  createHighlight: (colorHex, styleKind, note) => {
     const { bookId, pendingSelection, epubNav, epubApiRef, onToast } = get()
     if (!bookId || !pendingSelection) return
     const chapterIndex = epubNav?.spineIndex ?? 0
@@ -316,6 +320,7 @@ export const useHighlightsStore = create<HighlightsStoreState>()((set, get) => (
       chapterIndex,
       styleKind,
       colorHex,
+      ...(note !== undefined ? { note } : {}),
       tags: [],
       selectionText: { highlight: pendingSelection.text },
       createdAt: new Date().toISOString(),
@@ -338,7 +343,7 @@ export const useHighlightsStore = create<HighlightsStoreState>()((set, get) => (
     // though, as feedback that it landed. A `textbox` note is the opposite: its whole point is
     // the note text, so it opens `NoteTextboxPopup` (via `activeHighlight`) right away instead.
     get().focusHighlight(highlight.id)
-    if (opensNotePopup(styleKind)) {
+    if (opensNotePopup(styleKind) && note === undefined) {
       set({ activeHighlight: { highlight, rect: pendingSelection.rect } })
     }
 
@@ -349,6 +354,7 @@ export const useHighlightsStore = create<HighlightsStoreState>()((set, get) => (
         locatorRef: highlight.locatorRef,
         styleKind: highlight.styleKind,
         colorHex: highlight.colorHex,
+        note: highlight.note,
         tags: highlight.tags,
         selectionTextRef: packSelectionTextRef(highlight.selectionText),
         createdAt: highlight.createdAt,

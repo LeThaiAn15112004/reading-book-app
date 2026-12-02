@@ -15,13 +15,20 @@ import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject
 import { useParams } from 'react-router-dom'
 import {
   CfiLocation,
+  INSERT_MARK_COLOR,
   PageRectLocation,
   autoMarkStep,
+  insertShapeFor,
+  isLineMarkKind,
   isMarkTool,
   isShapeStyleKind,
+  isTextMarkKind,
+  mdInsertContextAtEnd,
+  pdfInsertPointAtSelectionEnd,
   placeFor,
   type InteractionTool,
   type ReaderHighlightBase,
+  type TextMarkKind,
   type ZoomEdge,
 } from '@core'
 import { useAppTitle, useGlobalReadingPrefs, useOpenReading } from '../../../../components/chrome'
@@ -42,6 +49,7 @@ import { usePdfHighlightsStore } from '../../logic/pdfHighlights/pdfHighlightsSt
 import { useMdHighlightsStore } from '../../logic/mdHighlights/mdHighlightsStore'
 import { useTxtDocumentStore } from '../../logic/txtDocument/txtDocumentStore'
 import { usePdfSelectionMenu } from '../../logic/hooks/usePdfSelectionMenu'
+import { usePdfSelectionMenuStore } from '../../logic/pdfSelection/pdfSelectionMenuStore'
 import { useReaderTxt } from '../../logic/hooks/useReaderTxt'
 import { useReaderZoomControls } from '../../logic/hooks/useReaderZoomControls'
 import { MD_HEADING_HREF, mdInitialPointFor, mdSourceFor, mdTocFromHeadings, txtInitialOffsetFor } from '../../logic/reader-core/derivations'
@@ -53,9 +61,9 @@ import { useTxtOpeningReport } from '../../logic/reader-core/useTxtOpeningReport
 import { currentChapterName, formatPlaceDetail } from '../../logic/readerPlace'
 import { usePhoneReaderChromeStore } from './phoneReaderChromeStore'
 import {
-  MARK_STYLES,
   type ActiveMark,
   type MarkKind,
+  type PendingTextMark,
   type ReadingSurface,
   type SurfaceFormat,
   type SurfaceSelection,
@@ -81,6 +89,11 @@ export interface SurfacePageEvents {
   onEpubPointer: (event: EpubPagePointerEvent) => void
   /** A store asked to hide (true) or show (false) the bars. */
   onChromeHidden: (hidden: boolean) => void
+  /**
+   * Spec 020-2 FR-011c: Replace / Insert is the active tool and a new selection is finished — ask for its text (the
+   * input bar). The pending mark already holds the selection.
+   */
+  onTextMarkRequest: (pending: PendingTextMark) => void
 }
 
 export interface SurfaceOpening {
@@ -122,6 +135,12 @@ function formatOf(bookFormat: string | null | undefined): SurfaceFormat | null {
 function newMarkId(before: readonly { id: string }[], after: readonly { id: string }[]): string | null {
   const known = new Set(before.map((h) => h.id))
   return after.find((h) => !known.has(h.id))?.id ?? null
+}
+
+/** Width / height of a displayed PDF page box (0 when the page is not on screen). */
+function pdfPageAspect(page: number): number {
+  const box = document.querySelector<HTMLElement>(`[data-page-number="${page}"]`)?.getBoundingClientRect()
+  return box && box.width > 0 && box.height > 0 ? box.width / box.height : 0
 }
 
 export function useReadingSurface({
@@ -465,6 +484,99 @@ export function useReadingSurface({
     [markStore, format, highlights, pdfSelectionMenu, pdfHighlights, live.mdSelection, live.txtSelection, mdHighlights, txt, clearSelection],
   )
 
+  /**
+   * Spec 020-2 (FR-011b, research R1 – R3): Replace / Insert ask for their text first. The pending selection is taken
+   * NOW (focusing the input bar may collapse the page's selection) and the mark is made from that snapshot WITH its text
+   * in one save on `commit`. Replace uses the current colour; Insert is the computer's row for the format — a caret at
+   * the selection's end (PDF, Markdown) or the range (EPUB, TXT) — always in the caret pink, and never changes the
+   * current colour.
+   */
+  const beginTextMark = useCallback(
+    (kind: TextMarkKind): PendingTextMark | null => {
+      if (!markStore || !format) return null
+      const caret = kind === 'insert' && insertShapeFor(format) === 'caret'
+      let make: (text: string) => void
+      let restore: () => void
+      switch (format) {
+        case 'epub': {
+          const { pendingSelection, selectionMenu } = useHighlightsStore.getState()
+          if (!pendingSelection) return null
+          make = (text) => {
+            const store = useHighlightsStore
+            const current = store.getState().lastUsedColorHex
+            store.setState({ pendingSelection })
+            store.getState().createHighlight(kind === 'insert' ? INSERT_MARK_COLOR : current, kind, text)
+            // `createHighlight` records the colour it was given: the pink of an Insert must not become the current one.
+            store.setState({ lastUsedColorHex: current })
+          }
+          restore = () => useHighlightsStore.setState({ pendingSelection, selectionMenu })
+          break
+        }
+        case 'pdf': {
+          const menu = usePdfSelectionMenuStore.getState().menu
+          if (!menu || menu.selection.rects.length === 0) return null
+          const lastPage = Math.max(...menu.selection.rects.map((r) => r.page))
+          const point = caret ? pdfInsertPointAtSelectionEnd(menu.selection.rects, pdfPageAspect(lastPage)) : null
+          if (caret && !point) {
+            setToast(t('reader.pdf.toast.placeInsertFailed'))
+            return null
+          }
+          make = (text) => {
+            if (point) {
+              usePdfHighlightsStore.getState().beginInsert({ ...point, client: { x: 0, bottom: 0 } })
+              usePdfHighlightsStore.getState().commitInsert(text)
+            } else {
+              usePdfHighlightsStore.getState().createFromSelection(menu.selection, kind, undefined, text)
+            }
+          }
+          restore = () => usePdfSelectionMenuStore.getState().open(menu.selection, menu.point.x, menu.point.y)
+          break
+        }
+        case 'md': {
+          const pending = usePhoneReaderChromeStore.getState().live.mdSelection
+          if (!pending) return null
+          make = (text) => {
+            const sel = pending.selection
+            if (caret) {
+              useMdHighlightsStore.getState().beginInsert({ point: sel.end, ...mdInsertContextAtEnd(sel), client: { x: 0, top: 0, bottom: 0 } })
+              useMdHighlightsStore.getState().commitInsert(text)
+            } else {
+              useMdHighlightsStore.getState().createFromSelection(sel, kind, undefined, text)
+            }
+          }
+          restore = () => setLive({ mdSelection: pending })
+          break
+        }
+        case 'txt': {
+          const pending = usePhoneReaderChromeStore.getState().live.txtSelection
+          if (!pending) return null
+          make = (text) => {
+            const store = useTxtDocumentStore
+            const current = store.getState().lastUsedColorHex
+            // The TXT store makes a mark in its current colour: an Insert borrows the pink for its one row.
+            if (kind === 'insert') store.setState({ lastUsedColorHex: INSERT_MARK_COLOR })
+            store.getState().createFromSelection(pending, kind, undefined, text)
+            store.setState({ lastUsedColorHex: current })
+          }
+          restore = () => setLive({ txtSelection: pending })
+          break
+        }
+      }
+      return {
+        kind,
+        commit: (text) => {
+          const before = markStore.snapshot()
+          make(text)
+          const made = newMarkId(before, markStore.snapshot()) !== null
+          if (made) clearSelection()
+          return made
+        },
+        restore,
+      }
+    },
+    [markStore, format, setToast, t, setLive, clearSelection],
+  )
+
   const pendingText =
     format === 'epub'
       ? (highlights.selectionMenu?.selection.text ?? null)
@@ -488,6 +600,7 @@ export function useReadingSurface({
             requestAnimationFrame(() => markStore.open(id))
           },
           close: clearSelection,
+          beginText: beginTextMark,
         }
       : null
 
@@ -495,16 +608,25 @@ export function useReadingSurface({
   // A finished selection is marked at once in the tool's style and the current colour; the selection bar never shows.
   // Each pending selection is marked once (a re-render must not mark it twice); the guard is dropped as soon as the
   // selection clears (`markPending` clears it), so selecting the same words again marks them again.
-  const markTool: MarkKind | null =
-    isMarkTool(activeTool) && (MARK_STYLES as readonly string[]).includes(activeTool!) ? (activeTool as MarkKind) : null
+  // Spec 020-2 FR-011c: Squiggly is a line kind and marks at once too; Replace / Insert instead ask for their text (the
+  // screen opens the input bar for the pending mark) — the same once-per-selection guard decides when.
+  const markTool: MarkKind | null = activeTool && isMarkTool(activeTool) && isLineMarkKind(activeTool) ? activeTool : null
+  const textTool: TextMarkKind | null = activeTool && isMarkTool(activeTool) && isTextMarkKind(activeTool) ? activeTool : null
   const autoMarkedRef = useRef<string | null>(null)
   const pendingKey = pendingText !== null && pendingText.trim() ? `${format}|${pendingText}` : null
   useEffect(() => {
-    const step = autoMarkStep(autoMarkedRef.current, pendingKey, markTool !== null && markStore !== null)
+    const toolActive = (markTool !== null || textTool !== null) && markStore !== null
+    const step = autoMarkStep(autoMarkedRef.current, pendingKey, toolActive)
     autoMarkedRef.current = step.markedKey
-    if (step.mark && markTool && markStore) markPending(markTool, markStore.lastColorHex)
-  }, [pendingKey, markTool, markStore, markPending])
-  const shownSelection = markTool ? null : selection
+    if (!step.mark || !markStore) return
+    if (markTool) {
+      markPending(markTool, markStore.lastColorHex)
+      return
+    }
+    const pending = textTool ? beginTextMark(textTool) : null
+    if (pending) eventsRef.current.onTextMarkRequest(pending)
+  }, [pendingKey, markTool, textTool, markStore, markPending, beginTextMark])
+  const shownSelection = markTool || textTool ? null : selection
 
   // ── Moving ───────────────────────────────────────────────────────────────────────────────────────────────────
   const atStart =

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { HIGHLIGHT_COLOR_PRESETS, type MessageKey } from '@core'
+import { HIGHLIGHT_COLOR_PRESETS, isLineMarkKind, normalizeMarkText, type MessageKey } from '@core'
 import { useBackClose } from '../../../../hooks/app/useBackClose'
 import { useT } from '../../../../i18n'
-import { isMarkKind, MARK_STYLES, type ActiveMark, type MarkKind } from '../logic/readingSurface'
+import { MARK_STYLES, type ActiveMark, type MarkKind } from '../logic/readingSurface'
 import { MobileReaderIcon, type MobileReaderIconName } from './MobileReaderIcons'
 import { MobileSheet } from './MobileSheet'
 
 const STYLE_CHOICES: Record<MarkKind, { label: MessageKey; icon: MobileReaderIconName }> = {
   highlight: { label: 'reader.phone.mark.highlight', icon: 'edit' },
   underline: { label: 'reader.sidebar.notes.types.underline', icon: 'underline' },
+  squiggly: { label: 'reader.sidebar.notes.types.squiggly', icon: 'squiggly' },
   strikethrough: { label: 'reader.phone.mark.strike', icon: 'strike' },
 }
 
@@ -46,6 +47,10 @@ function ConfirmDelete({ onConfirm, onCancel }: { onConfirm: () => void; onCance
  * The panel of one mark, as a bottom sheet (spec 008 T103; spec 019 FR-015a / FR-016 / FR-023): colour, style, note,
  * copy, delete — the same for every format, opened by the mark's identity alone. A preset colour is stored as plain
  * `#RRGGBB`, like Desktop's picker. The note is a plain textarea inside the sheet; closing keeps what was typed.
+ *
+ * Spec 020-2 FR-011a: the style switch offers the four line kinds (highlight, underline, squiggly, strikethrough) and
+ * only for a line-kind mark. A Replace / Insert mark keeps its kind: its text (the replacement / inserted text, under the
+ * computer's label) and colour are edited, and an emptied text is never saved — the previous text stays.
  */
 export function MobileMarkSheet({
   mark,
@@ -67,8 +72,13 @@ export function MobileMarkSheet({
   const [note, setNote] = useState(highlight.note ?? '')
   const noteRef = useRef<HTMLTextAreaElement | null>(null)
   const isNote = highlight.styleKind === 'textbox'
-  const canRestyle = isMarkKind(highlight.styleKind)
-  const noteChanged = note !== (highlight.note ?? '')
+  const canRestyle = isLineMarkKind(highlight.styleKind)
+  /** Replace / Insert: the note IS the mark's text, required (FR-011a). */
+  const textKind = highlight.styleKind === 'replace' || highlight.styleKind === 'insert' ? highlight.styleKind : null
+  const noteLabel = textKind
+    ? t(textKind === 'replace' ? 'reader.annotations.edit.replaceWith' : 'reader.annotations.edit.textToInsert')
+    : t('reader.phone.mark.note')
+  const noteChanged = note !== (highlight.note ?? '') && (textKind === null || normalizeMarkText(note) !== null)
 
   useEffect(() => {
     if (mark.focusNote) noteRef.current?.focus()
@@ -84,7 +94,7 @@ export function MobileMarkSheet({
 
   return (
     <>
-      <MobileSheet title={isNote ? t('reader.phone.mark.note') : t('reader.phone.mark.highlight')} onClose={close}>
+      <MobileSheet title={isNote ? t('reader.phone.mark.note') : textKind ? noteLabel : t('reader.phone.mark.highlight')} onClose={close}>
         <div className="flex flex-col gap-4 p-4">
           {highlight.selectionText?.highlight ? (
             <blockquote className="m-0 line-clamp-3 border-l-4 pl-3 text-[14px] text-lib-text" style={{ borderColor: highlight.colorHex || undefined }}>
@@ -135,7 +145,7 @@ export function MobileMarkSheet({
           ) : null}
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-[12px] font-bold tracking-wide text-lib-faint uppercase">{t('reader.phone.mark.note')}</span>
+            <span className="text-[12px] font-bold tracking-wide text-lib-faint uppercase">{noteLabel}</span>
             <textarea
               ref={noteRef}
               value={note}

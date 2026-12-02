@@ -47,8 +47,14 @@ interface PendingTextMark {
   kind: TextMarkKind
   /** Make the mark with its text (already normalized); resolves false when the store refused it. */
   commit: (text: string) => boolean
+  /** Put the snapshot back as the pending selection (Cancel from the selection bar: the bar comes back). */
+  restore: () => void
 }
 ```
+
+Tool flow (FR-011c): while Replace / Insert is the active tool, each new finished selection is passed to the screen
+through `SurfacePageEvents.onTextMarkRequest(pending)` (the 020-1 once-per-selection guard decides when); the screen
+opens the same input bar. The surface itself keeps no React state for it.
 
 ## UI
 
@@ -85,4 +91,5 @@ colour · highlight · **line style** · **replace** · **insert** · note · co
 | `selection.insert` | Insert text | Chèn chữ |
 | `markText.done` | Done | Xong |
 | `markText.cancel` | Cancel | Hủy |
-| `mark.squiggly` | Squiggly | Lượn sóng |
+
+The mark panel labels Squiggly with the existing `reader.sidebar.notes.types.squiggly` (no `mark.squiggly`).
