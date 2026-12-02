@@ -93,7 +93,7 @@ them. Requirement and success-criterion ids are kept from the original 020 so ea
 |---|---|---|---|---|---|
 | 020-1 | [020-1-tools-entry](020-1-tools-entry/spec.md) | Tools panel, active-tool chip, Back per layer | Story 1, FR-001 – FR-005, FR-013 | — | — |
 | 020-2 | [020-2-more-text-marks](020-2-more-text-marks/spec.md) | Squiggly, Replace, Insert | Story 4, FR-011 | — (selection bar) | — |
-| 020-3 | [020-3-pdf-drawing](020-3-pdf-drawing/spec.md) | Pen, Eraser, Shape | Story 3 (drawing), FR-007 – FR-009 | 020-1 | — |
+| 020-3 | [020-3-pdf-drawing](020-3-pdf-drawing/spec.md) | Freehand, Eraser, Shapes | Story 3 (drawing), FR-007 – FR-009 | 020-1 | — |
 | 020-4 | [020-4-typewriter](020-4-typewriter/spec.md) | Typewriter | Story 3 (Typewriter), FR-007a | 020-1, 020-3 | Typing with phone keyboards |
 | 020-5 | [020-5-search-word-count](020-5-search-word-count/spec.md) | Search, Word count | Story 2, FR-006 – FR-006b | 020-1 | Full-text index on the phone |
 | 020-6 | [020-6-read-aloud](020-6-read-aloud/spec.md) | Read Aloud (EPUB) | Story 5, FR-019, FR-019a | 020-1 | Marking the spoken sentence |
