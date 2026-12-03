@@ -50,6 +50,15 @@ of them ships on the phone it follows this spec (FR-014).
   cannot be done now → the gentle reason (needs an internet connection) → what will happen / what to do; never the words
   "error" / "failed" for a missing connection; the reassurance "your books still open as usual" only in the import queue
   and the cloud account panel (FR-016).
+- Q: When a URL / cloud job is "Waiting for connection" ahead of a local-file job in the one-at-a-time import queue, does
+  the local-file job run while offline? → A: Yes — a waiting job holds no place: jobs behind it that need no network run at
+  once; when the connection returns, the waiting jobs run in their original order among themselves (FR-006).
+- Q: Offline, is the "Try again" of a translation / speech model download disabled until the connection is back, like
+  the online-only book's "Try again" (FR-010)? → A: Yes — disabled with a short note while offline, enabled by itself
+  within 5 s of the connection returning; the download starts only on the reader's tap (FR-008).
+- Q: How many automatic attempts does a URL / cloud import get after lost connections, and does a manual "Try again"
+  reset the count? → A: At most 3 download attempts in total (the first + 2 automatic retries); only an attempt that
+  actually started downloading counts (waiting does not); a manual "Try again" resets the count to 0 (FR-006).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -75,7 +84,8 @@ connection on: each is available again within 5 s, without restarting the app.
    fetched; no earlier list is shown from memory).
 2. **Given** the computer is offline, **When** the reader selects text and picks Translate for a language pair whose model
    is not on the device, **Then** the panel says the pair needs a one-time download that requires an internet connection,
-   with "Try again"; no download is started. A pair already downloaded translates as usual.
+   with "Try again" disabled until the connection is back (it enables by itself within 5 s); no download is started. A
+   pair already downloaded translates as usual.
 3. **Given** the computer is offline, **When** the reader opens the cloud account panel, **Then** linked accounts stay
    listed as linked (never signed out) with "You're offline — files can't be listed"; "Link an account" is disabled with
    the same reason.
@@ -110,7 +120,7 @@ beginning and finishes; the library contains the book once, and no leftover file
    any action from the reader.
 3. **Given** a download in progress, **When** the connection is lost (or no data arrives for 30 s), **Then** the partial
    download is removed, the job returns to "Waiting for connection" and is retried from the beginning when the connection
-   is back — at most 3 automatic attempts; after the third it stops waiting and says the book couldn't be added because
+   is back — at most 3 download attempts in total (the first + 2 automatic retries); after the third it stops waiting and says the book couldn't be added because
    the connection kept dropping (FR-016 wording, no "failed"), with "Try again" and "Remove".
 4. **Given** waiting jobs, **When** the reader quits the app, **Then** the quit confirmation of spec 016 counts them as
    pending and says they will continue the next time the app is opened; on relaunch they are back in the queue as
@@ -139,7 +149,8 @@ try again: it downloads and translates; disconnect again: translation of that pa
 **Acceptance Scenarios**:
 
 1. **Given** a model download in progress, **When** the connection is lost, **Then** the download stops, partial files are
-   removed, and the panel offers "Try again" (no automatic retry — the reader is waiting in front of it).
+   removed, and the panel offers "Try again" (no automatic retry — the reader is waiting in front of it), disabled while
+   offline and enabled by itself within 5 s of the connection returning.
 2. **Given** a model is fully on the device, **When** offline, **Then** its feature works with no network message
    (translation, transcription).
 3. **Given** the speech-model download (transcription), **When** it fails for lack of network, **Then** no transcription
@@ -179,6 +190,8 @@ screen explains the file is not available offline; reconnect: "Try again" opens 
 - A cloud token expires while offline: refreshing it fails for lack of network — the account stays linked and is refreshed
   at the next online use; only a refusal from the provider (revoked access) signs it out.
 - Metered / slow connection: not treated as offline; downloads show progress as today.
+- Offline, a local-file import is added behind a waiting URL job: the local file is imported at once; the URL job keeps
+  waiting (FR-006).
 - The reader cancels a waiting job: it is removed at once; nothing was downloaded.
 - The same URL / cloud file is queued twice while offline: the duplicate check of the import pipeline still applies when
   the jobs run (the second ends as "Already in your library").
@@ -206,12 +219,18 @@ screen explains the file is not available offline; reconnect: "Try again" opens 
 - **FR-005**: Failures MUST be told apart and worded for the reader: no connection / connection lost; the server refused
   or did not find it (with the reason); the file is not a supported book. Technical error text is never shown.
 - **FR-006**: URL and cloud imports requested or interrupted while offline MUST wait in the import queue as "Waiting for
-  connection", start automatically within 5 s of the connection returning (queue order, one at a time), and be retried at
-  most 3 times automatically after a lost connection; then they fail with "Try again" and "Remove".
+  connection", start automatically within 5 s of the connection returning (queue order, one at a time), and get at most 3
+  download attempts in total (the first + 2 automatic retries after a lost connection); only an attempt that actually
+  started downloading counts — time spent waiting does not. After the third they stop with "Try again" and "Remove"; a
+  manual "Try again" resets the count to 0. A waiting job MUST NOT
+  block the queue: a job behind it that needs no network (local file) runs at once; when the connection returns, the
+  waiting jobs run in their original order among themselves, still one job at a time overall.
 - **FR-007**: An interrupted download (book or model) MUST leave nothing behind: no partial file, no library row, no model
   folder; a retry starts from the beginning.
 - **FR-008**: Model downloads (N3, N4) MUST NOT start while offline, MUST stop and clean up on a lost connection, and MUST
-  offer "Try again" without retrying by themselves; a model on the device MUST work offline.
+  offer "Try again" without retrying by themselves; that "Try again" MUST be disabled (with a short note) while offline and
+  enable by itself within 5 s of the connection returning, like FR-010; the download starts only on the reader's tap. A
+  model on the device MUST work offline.
 - **FR-009**: A linked cloud account MUST NOT be signed out because a token refresh failed for lack of network.
 - **FR-010**: The `not_available_offline` opening error (spec 017) MUST enable its "Try again" only while online and
   update by itself when the connection returns; the book is opened only on the reader's tap.
@@ -221,7 +240,7 @@ screen explains the file is not available offline; reconnect: "Try again" opens 
 - **FR-013**: Waiting jobs MUST be counted by the quit confirmation (spec 016), which says they will continue at the next
   launch. On both hosts a URL / cloud job that is waiting — or downloading when the app quits — MUST be kept across
   launches as its request only (URL, or provider + account + file reference; never tokens, never partial data; a partial
-  download is removed by the startup sweep) with its automatic-attempt count, and restored in order as "Waiting for
+  download is removed by the startup sweep) with its download-attempt count, and restored in order as "Waiting for
   connection". A restored cloud job whose account is no longer linked fails with "Link your <provider> account again" and
   "Remove"; it is never retried automatically.
 - **FR-014**: When an N1 – N5 operation ships on the phone, it MUST follow FR-002 – FR-016 with the phone's own
@@ -245,7 +264,7 @@ screen explains the file is not available offline; reconnect: "Try again" opens 
 
 - **Connectivity state**: online / offline per host, with when it last changed and why it is offline (`os-signal` or
   `network-failure`, the latter re-checked about every 30 s); read by every N1 – N5 entry point.
-- **Import job (spec 016) — new state**: `waiting-for-connection`, with the number of automatic attempts made (0 – 3);
+- **Import job (spec 016) — new state**: `waiting-for-connection`, with the number of download attempts started (0 – 3, reset to 0 by a manual "Try again");
   persisted across launches as its request (URL, or provider + account + file reference) and attempt count, in queue order.
 - **Network failure kind**: `offline` (no connection / lost), `timeout`, `refused` (with the server's reason), `not-a-book`.
 
