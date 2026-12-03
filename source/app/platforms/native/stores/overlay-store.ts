@@ -8,7 +8,8 @@
  * This is the one write path for these rows on Mobile, so it also does Main's re-validation of a save (Desktop
  * does it in `overlay:saveHighlight`, before its store): the locator must parse as a `Location`, a PDF / Markdown
  * payload must be valid and agree with the locator, and only the kinds the phone makes are created — text markup
- * (spec 008 / 020-2) and PDF shapes (spec 020-3, with Main's shape rule).
+ * (spec 008 / 020-2), PDF shapes (spec 020-3, with Main's shape rule) and Typewriter notes (spec 020-4, with Main's
+ * typewriter rule; their text is stored untrimmed, as Desktop's store does). Attachments are never created here.
  *
  * PDF freehand Ink (spec 020-3): `type: 'ink'` rows of the same table, through Desktop's statements and codec
  * (`listInk` / `saveInk` / `deleteInk`); the bridge does Main's `overlay:saveInk` validation before the store.
@@ -28,6 +29,9 @@ import {
   isConsistentMdHighlight,
   isConsistentPdfHighlight,
   isShapeStyleKind,
+  isTypewriterColor,
+  isValidTypewriterBox,
+  isValidTypewriterText,
   overlayCodec,
   overlayStatements as q,
   packSessionLocation,
@@ -64,8 +68,11 @@ const runOne = (db: SqlDriver, statement: SqlStatement) => db.run(statement.sql,
  */
 export const MOBILE_TEXT_MARK_KINDS: readonly HighlightStyleKind[] = ['highlight', 'underline', 'strikethrough', 'squiggly', 'replace', 'insert']
 
-/** Every annotation kind `overlay.saveHighlight` creates on Mobile: the text marks plus the PDF shapes (spec 020-3). */
-export const MOBILE_WRITABLE_STYLE_KINDS: readonly HighlightStyleKind[] = [...MOBILE_TEXT_MARK_KINDS, 'rectangle', 'ellipse', 'line', 'arrow']
+/**
+ * Every annotation kind `overlay.saveHighlight` creates on Mobile: the text marks, the PDF shapes (spec 020-3) and the
+ * Typewriter note (spec 020-4).
+ */
+export const MOBILE_WRITABLE_STYLE_KINDS: readonly HighlightStyleKind[] = [...MOBILE_TEXT_MARK_KINDS, 'rectangle', 'ellipse', 'line', 'arrow', 'typewriter']
 
 export class OverlayValidationError extends Error {
   constructor(message: string) {
@@ -93,7 +100,7 @@ export function validateHighlightInput(input: SaveHighlightInput): void {
   if (input.pdfAnnotation !== undefined) {
     const pdf = parsePdfAnnotation(input.pdfAnnotation, input.note)
     if (!pdf || !isConsistentPdfHighlight(input.locator, pdf)) fail('the PDF markup is invalid or does not match its page')
-    if (pdf?.attachment || pdf?.typewriter) fail('attachments and typewriter notes are not created on Mobile')
+    if (pdf?.attachment) fail('attachments are not created on Mobile')
   }
   // Main's shape rule: a shape kind carries its geometry (a line / arrow with endpoints); nothing else may carry one.
   const shape = input.pdfAnnotation?.shape
@@ -101,6 +108,14 @@ export function validateHighlightInput(input: SaveHighlightInput): void {
     if (!shape) fail('a shape needs its geometry')
     if ((input.styleKind === 'line' || input.styleKind === 'arrow') !== (shape?.line !== undefined)) fail('only a line or an arrow has endpoints')
   } else if (shape) fail('only a shape carries a shape geometry')
+  // Main's typewriter rule: ONE box with a valid rich-text doc over the row's plain text; nothing else carries a doc.
+  if (input.styleKind === 'typewriter') {
+    const box = input.pdfAnnotation?.rects[0]
+    if (!input.pdfAnnotation?.typewriter) fail('a typewriter note needs its document')
+    if (!isValidTypewriterText(input.note ?? '')) fail('a typewriter note needs a non-blank text of at most 10 000 characters')
+    if (!box || !isValidTypewriterBox(box)) fail('a typewriter box must be inside its page and wide enough')
+    if (!isTypewriterColor(input.colorHex.trim())) fail('a typewriter colour is #RRGGBB')
+  } else if (input.pdfAnnotation?.typewriter) fail('only a typewriter note carries a typewriter document')
   if (input.mdAnnotation !== undefined) {
     const md = parseMdAnnotation(input.mdAnnotation)
     if (!md || !isConsistentMdHighlight(input.locator, md)) fail('the Markdown anchor is invalid or does not match its location')
@@ -212,7 +227,7 @@ export class MobileOverlayStore implements OverlayStore {
     const id = existingId || newId()
     const createdAt = input.createdAt?.trim() || (existingId ? await this.createdAtOf(existingId, bookId) : undefined) || now
     const colorHex = input.colorHex.trim()
-    const note = input.note?.trim() || undefined
+    const note = input.styleKind === 'typewriter' ? input.note : input.note?.trim() || undefined
     const noteJson = overlayCodec.buildHighlightNoteJson({
       locator: input.locator,
       styleKind: input.styleKind,

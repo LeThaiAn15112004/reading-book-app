@@ -16,6 +16,7 @@ import { useParams } from 'react-router-dom'
 import {
   CfiLocation,
   INSERT_MARK_COLOR,
+  applyStyle,
   PageRectLocation,
   autoMarkStep,
   insertShapeFor,
@@ -31,6 +32,7 @@ import {
   type InteractionTool,
   type ReaderHighlightBase,
   type TextMarkKind,
+  type TypewriterTextStyle,
   type ZoomEdge,
 } from '@core'
 import { useAppTitle, useGlobalReadingPrefs, useOpenReading } from '../../../../components/chrome'
@@ -41,6 +43,10 @@ import {
   type EpubTocItem,
 } from '../../../../components/reader/renderers/epub'
 import { PdfRenderer, type PdfRendererApi, type PdfShapeMark } from '../../../../components/reader/renderers/pdf'
+import { PdfTypewriterEditor } from '../../../../components/reader/renderers/pdf/PdfTypewriterEditor'
+import type { PdfTypewriterMark } from '../../../../components/reader/renderers/pdf/PdfTypewriterLayer'
+import { fitTypewriterBox } from '../../../../components/reader/renderers/pdf/typewriterBox'
+import { areTypewriterFontsReady, loadTypewriterFonts } from '../../../../components/reader/renderers/pdf/typewriterFonts'
 import { TxtRenderer, type TxtRendererApi, type TxtSelectionInfo } from '../../../../components/reader/renderers/txt'
 import { MdRenderer, type MdRendererApi } from '../../../../components/reader/renderers/md'
 import { leaveBookOpening } from '../../../../hooks/reader/readerOpeningStore'
@@ -57,6 +63,8 @@ import { usePdfShapePrefsStore } from '../../logic/pdfShapes/pdfShapePrefsStore'
 // Importing the router also starts its store subscriptions (the ONE PDF undo history, spec 020-3).
 import { pdfCanRedo, pdfCanUndo, pdfRedo, pdfUndo } from '../../logic/pdfInk/pdfUndoRouter'
 import { usePdfSelectionMenuStore } from '../../logic/pdfSelection/pdfSelectionMenuStore'
+import { usePdfTypewriterPrefsStore } from '../../logic/pdfTypewriter/pdfTypewriterPrefsStore'
+import { useTypewriterEditorStore } from '../../logic/pdfTypewriter/typewriterEditorStore'
 import { useReaderTxt } from '../../logic/hooks/useReaderTxt'
 import { useReaderZoomControls } from '../../logic/hooks/useReaderZoomControls'
 import { MD_HEADING_HREF, mdInitialPointFor, mdSourceFor, mdTocFromHeadings, txtInitialOffsetFor } from '../../logic/reader-core/derivations'
@@ -66,7 +74,9 @@ import { useReaderAnnotations } from '../../logic/reader-core/useReaderAnnotatio
 import { useReaderCore } from '../../logic/reader-core/useReaderCore'
 import { useTxtOpeningReport } from '../../logic/reader-core/useTxtOpeningReport'
 import { currentChapterName, formatPlaceDetail } from '../../logic/readerPlace'
+import { MobileTypewriterDraft } from '../components/MobileTypewriterDraft'
 import { usePhoneReaderChromeStore } from './phoneReaderChromeStore'
+import { TYPEWRITER_INPUT_MODE } from './typewriterInputMode'
 import {
   type ActiveMark,
   type MarkKind,
@@ -76,6 +86,7 @@ import {
   type SurfaceFormat,
   type SurfaceSelection,
   type SurfaceTools,
+  type SurfaceTypewriter,
   type SurfaceView,
 } from './readingSurface'
 import { SELECTION_STABLE_MS, useLiveSelection } from '../components/useLiveSelection'
@@ -144,6 +155,15 @@ function newMarkId(before: readonly { id: string }[], after: readonly { id: stri
   const known = new Set(before.map((h) => h.id))
   return after.find((h) => !known.has(h.id))?.id ?? null
 }
+
+/** Height / width of a displayed PDF page (0-based index; 0 when the page is not on screen). */
+function pdfPageHeightRatio(pageIndex: number): number {
+  const box = document.querySelector<HTMLElement>(`[data-page-number="${pageIndex + 1}"]`)?.getBoundingClientRect()
+  return box && box.width > 0 ? box.height / box.width : 0
+}
+
+/** A PDF row the Notes list opens as a selection on its page (spec 020-3 shapes, spec 020-4 Typewriter notes). */
+const selectsOnPage = (kind: ReaderHighlightBase['styleKind']) => isShapeStyleKind(kind) || kind === 'typewriter'
 
 /** Width / height of a displayed PDF page box (0 when the page is not on screen). */
 function pdfPageAspect(page: number): number {
@@ -308,10 +328,18 @@ export function useReadingSurface({
   const activeToolForPdf = usePhoneReaderChromeStore((s) => s.activeTool)
   /** The renderer's tool: a Draw tool takes the one-finger touch; otherwise the phone's normal reading (select). */
   const pdfInteractionTool: InteractionTool =
-    activeToolForPdf === 'pen' ? 'pen' : activeToolForPdf === 'eraser' ? 'eraser' : activeToolForPdf === 'shape' ? 'shape' : TOOL
+    activeToolForPdf === 'pen'
+      ? 'pen'
+      : activeToolForPdf === 'eraser'
+        ? 'eraser'
+        : activeToolForPdf === 'shape'
+          ? 'shape'
+          : activeToolForPdf === 'typewriter'
+            ? 'typewriter'
+            : TOOL
   const selectedStroke = useMemo(() => pdfInk.strokes.find((m) => m.id === pdfInk.selectedId) ?? null, [pdfInk.strokes, pdfInk.selectedId])
 
-  /** PDF: text markup is painted as annotations; shapes by their own layer; typewriter notes and attachments not yet. */
+  /** PDF: text markup is painted as annotations; shapes and Typewriter notes by their own layers; attachments not on the phone. */
   const pdfTextHighlights = useMemo(
     () => pdfHighlights.highlights.filter((h) => !isShapeStyleKind(h.styleKind) && h.styleKind !== 'typewriter' && h.styleKind !== 'attachment'),
     [pdfHighlights.highlights],
@@ -333,11 +361,129 @@ export function useReadingSurface({
   const shapeWidth = usePdfShapePrefsStore((s) => s.width)
   const shapeOpacity = usePdfShapePrefsStore((s) => s.opacity)
   const shapePen = useMemo(() => ({ kind: shapeKind, colorHex: shapeColorPref, width: shapeWidth, opacity: shapeOpacity }), [shapeKind, shapeColorPref, shapeWidth, shapeOpacity])
-  /** The Notes list of a PDF: text marks and shapes (freehand strokes are not listed, as on the computer). */
-  const pdfListedMarks = useMemo(
-    () => pdfHighlights.highlights.filter((h) => isShapeStyleKind(h.styleKind) || (h.styleKind !== 'typewriter' && h.styleKind !== 'attachment')),
+  /** The Notes list of a PDF: text marks, shapes and Typewriter notes (freehand strokes are not listed, as on the computer). */
+  const pdfListedMarks = useMemo(() => pdfHighlights.highlights.filter((h) => h.styleKind !== 'attachment'), [pdfHighlights.highlights])
+
+  // ── Typewriter (spec 020-4): the computer's notes, editing session, prefs and history — as its ReaderScreen wires them,
+  // without the right sidebar (the phone has its format row, "Aa" / Properties sheets and the tool's options).
+  const pdfTypewriters = useMemo(
+    () =>
+      pdfHighlights.highlights.flatMap((h): PdfTypewriterMark[] => {
+        const box = h.rects[0]
+        if (h.styleKind !== 'typewriter' || !h.typewriter || h.note === undefined || !box) return []
+        return [{ id: h.id, pageIndex: h.page - 1, box: { x: box.x, y: box.y, width: box.width, height: box.height }, doc: h.typewriter, text: h.note }]
+      }),
     [pdfHighlights.highlights],
   )
+  const typewriterSession = useTypewriterEditorStore((s) => s.session)
+  const typewriterStore = useTypewriterEditorStore
+  const selectedTypewriter = pdfTypewriters.find((m) => m.id === pdfHighlights.focusedHighlightId) ?? null
+  const pdfTypewritersRef = useRef(pdfTypewriters)
+  pdfTypewritersRef.current = pdfTypewriters
+  /** Save the note being typed (blank text is discarded); a text that cannot fit the page keeps the session open. */
+  const commitTypewriter = () => {
+    const s = typewriterStore.getState().session
+    if (!s) return
+    if (s.text.trim().length === 0) {
+      typewriterStore.getState().end()
+      // Clearing all the text of a saved note removes the note (one undo step restores it).
+      if (s.editingId) pdfHighlights.deleteHighlight(s.editingId)
+      return
+    }
+    // The layout needs the fonts: the first note of a run may be typed in the field before they finished loading.
+    if (!areTypewriterFontsReady()) {
+      void loadTypewriterFonts().then(() => commitTypewriterRef.current(), () => setToast(t('reader.pdf.toast.doesNotFit')))
+      return
+    }
+    const box = fitTypewriterBox(s.doc, s.text, s.box, s.heightRatio)
+    if (!box) {
+      setToast(t('reader.pdf.toast.doesNotFit'))
+      return
+    }
+    typewriterStore.getState().end()
+    if (s.editingId) {
+      const before = pdfTypewritersRef.current.find((m) => m.id === s.editingId)
+      const unchanged = before && before.text === s.text && JSON.stringify(before.doc) === JSON.stringify(s.doc) && JSON.stringify(before.box) === JSON.stringify(box)
+      if (!unchanged) pdfHighlights.updateTypewriter(s.editingId, { box, text: s.text, doc: s.doc })
+      return
+    }
+    pdfHighlights.createTypewriter({ pageIndex: s.pageIndex, box, text: s.text, doc: s.doc })
+  }
+  const commitTypewriterRef = useRef(commitTypewriter)
+  commitTypewriterRef.current = commitTypewriter
+  /** Move / resize release: the box grows to the text; one that cannot fit the page is refused (the note stays). */
+  const moveTypewriter = (id: string, box: { x: number; y: number; width: number; height: number }, heightRatio: number) => {
+    const mark = pdfTypewritersRef.current.find((m) => m.id === id)
+    if (!mark) return
+    const fit = fitTypewriterBox(mark.doc, mark.text, box, heightRatio)
+    if (!fit) {
+      setToast(t('reader.pdf.toast.doesNotFit'))
+      return
+    }
+    pdfHighlights.updateTypewriter(id, { box: fit, text: mark.text, doc: mark.doc })
+  }
+  /**
+   * Open a saved note for typing (an open edit of another note is committed first). Unlike the computer the note is
+   * deselected: on the phone its selection panel would sit over the format row.
+   */
+  const editTypewriter = (id: string, heightRatio: number) => {
+    const mark = pdfTypewritersRef.current.find((m) => m.id === id)
+    if (!mark || heightRatio <= 0) return
+    const open = typewriterStore.getState().session
+    if (open?.editingId === id) return
+    if (open) commitTypewriterRef.current()
+    if (usePdfHighlightsStore.getState().focusedHighlightId === id) pdfHighlights.focusHighlight(null)
+    typewriterStore.getState().beginEdit({ id, pageIndex: mark.pageIndex, box: mark.box, heightRatio, text: mark.text, doc: mark.doc })
+  }
+  const selectTypewriter = (id: string | null) => {
+    if (id) {
+      pdfInk.select(null)
+      pdfHighlights.focusHighlight(id)
+    } else if (selectedTypewriter) pdfHighlights.focusHighlight(null)
+  }
+  // Fonts load once, as soon as a PDF has notes or the tool is picked (research R9); the layer waits for them anyway.
+  const typewriterFontsWanted = format === 'pdf' && (activeToolForPdf === 'typewriter' || pdfTypewriters.length > 0)
+  useEffect(() => {
+    if (typewriterFontsWanted) void loadTypewriterFonts().catch(() => undefined)
+  }, [typewriterFontsWanted])
+  // Switching tool, another book or leaving the reader commits what was typed (as on the computer).
+  useEffect(() => {
+    if (typewriterStore.getState().session) commitTypewriterRef.current()
+  }, [activeToolForPdf, typewriterStore])
+  useEffect(() => () => commitTypewriterRef.current(), [bookId])
+  const typewriter: SurfaceTypewriter | undefined =
+    format === 'pdf'
+      ? {
+          session: typewriterSession,
+          commit: () => commitTypewriterRef.current(),
+          edit: (id) => {
+            const mark = pdfTypewritersRef.current.find((m) => m.id === id)
+            if (mark) editTypewriter(id, pdfPageHeightRatio(mark.pageIndex))
+          },
+          formatNote: (id, change) => {
+            const mark = pdfTypewritersRef.current.find((m) => m.id === id)
+            const heightRatio = mark ? pdfPageHeightRatio(mark.pageIndex) : 0
+            if (!mark || heightRatio <= 0) return
+            pdfHighlights.formatTypewriter(id, change, (doc, text, box) => fitTypewriterBox(doc, text, box, heightRatio))
+          },
+          formatSessionSize: (size) => {
+            const st = typewriterStore.getState()
+            const s = st.session
+            if (!s) return
+            const patch: Partial<TypewriterTextStyle> = { size }
+            const range = s.selection.start !== s.selection.end
+            // A range (or the empty box) is re-laid out now: refused, as on the computer, when it would leave the page.
+            if ((range || s.text.length === 0) && areTypewriterFontsReady()) {
+              const doc = applyStyle(s.doc, s.text, s.text.length === 0 ? null : s.selection, patch)
+              if (!fitTypewriterBox(doc, s.text, s.box, s.heightRatio)) {
+                setToast(t('reader.pdf.toast.doesNotFit'))
+                return
+              }
+            }
+            st.formatStyle(patch)
+          },
+        }
+      : undefined
   /** One selection at a time: selecting a stroke drops the shape and the other way round (as on the computer). */
   const selectStroke = useCallback(
     (id: string | null) => {
@@ -388,10 +534,11 @@ export function useReadingSurface({
           active: pdfHighlights.activeHighlight?.highlight ?? null,
           lastColorHex: pdfHighlights.lastUsedColorHex,
           setLastColor: (hex: string) => usePdfHighlightsStore.setState({ lastUsedColorHex: hex }),
-          // Spec 020-3: a shape from the Notes list is jumped to and selected — never the text mark sheet.
+          // Spec 020-3 / 020-4: a shape or a Typewriter note from the Notes list is jumped to and selected — never the
+          // text mark sheet.
           open: (id: string) => {
             const row = pdfHighlights.highlights.find((h) => h.id === id)
-            if (row && isShapeStyleKind(row.styleKind)) {
+            if (row && selectsOnPage(row.styleKind)) {
               pdfHighlights.jumpToHighlight(row)
               selectShape(id)
             } else pdfHighlights.openHighlight(id)
@@ -400,7 +547,7 @@ export function useReadingSurface({
             const row = pdfHighlights.highlights.find((h) => h.id === id)
             if (!row) return
             pdfHighlights.jumpToHighlight(row)
-            if (isShapeStyleKind(row.styleKind)) selectShape(id)
+            if (selectsOnPage(row.styleKind)) selectShape(id)
           },
           setColor: pdfHighlights.updateHighlightColor,
           setStyle: (id: string, kind: MarkKind) => pdfHighlights.updateHighlightStyleKind(id, kind),
@@ -765,10 +912,12 @@ export function useReadingSurface({
             ? { kind: 'stroke', stroke: selectedStroke }
             : selectedShape
               ? { kind: 'shape', shape: selectedShape }
-              : null,
+              : selectedTypewriter && !typewriterSession
+                ? { kind: 'typewriter', note: selectedTypewriter }
+                : null,
           clearSelection: () => {
             pdfInk.select(null)
-            if (selectedShape) pdfHighlights.focusHighlight(null)
+            if (selectedShape || selectedTypewriter) pdfHighlights.focusHighlight(null)
           },
           updateStroke: (patch) => {
             if (selectedStroke) pdfInk.updateStroke(selectedStroke.id, patch)
@@ -780,6 +929,7 @@ export function useReadingSurface({
           deleteSelected: () => {
             if (selectedStroke) pdfInk.deleteSelected()
             else if (selectedShape) pdfHighlights.deleteHighlight(selectedShape.id)
+            else if (selectedTypewriter) pdfHighlights.deleteHighlight(selectedTypewriter.id)
           },
           undo: pdfUndo,
           redo: pdfRedo,
@@ -839,6 +989,7 @@ export function useReadingSurface({
           setMarkColor: markStore.setLastColor,
           tools: ALL_TOOLS_READY,
           drawing,
+          typewriter,
           appearance: { text: format !== 'pdf', view: format === 'epub' || format === 'pdf', zoom: format === 'pdf' },
           zoom:
             format === 'pdf'
@@ -1010,6 +1161,55 @@ export function useReadingSurface({
           pdfHighlights.createShape(pageIndex, kind, geometry, { colorHex: shapePen.colorHex, opacity: shapePen.opacity })
         }}
         onShapeResize={pdfHighlights.updateShapeGeometry}
+        // Spec 020-4: the computer's Typewriter, without its floating toolbar (the phone's selection panel has Edit /
+        // Properties / Delete) and with a tap on the selected note opening it for typing while the tool is on too.
+        typewriters={pdfTypewriters}
+        typewriterEditing={typewriterSession != null}
+        selectedTypewriterId={selectedTypewriter?.id ?? null}
+        editingTypewriterId={typewriterSession?.editingId ?? null}
+        onTypewriterSelect={selectTypewriter}
+        onTypewriterBox={moveTypewriter}
+        onTypewriterEdit={editTypewriter}
+        onTypewriterDelete={pdfHighlights.deleteHighlight}
+        onTypewriterProperties={(id) => selectTypewriter(id)}
+        onTypewriterOutside={() => commitTypewriterRef.current()}
+        onTypewriterBegin={({ pageIndex, box, heightRatio }) => {
+          const prefs = usePdfTypewriterPrefsStore.getState()
+          const line = (prefs.style.size * 1.2) / heightRatio
+          const height = Math.max(box.height, line)
+          typewriterStore.getState().begin({
+            pageIndex,
+            box: { ...box, height, y: Math.max(0, Math.min(box.y, 1 - height)) },
+            heightRatio,
+            style: prefs.style,
+            align: prefs.align,
+          })
+        }}
+        renderTypewriterEditor={(pageIndex, heightRatio) => {
+          const s = typewriterSession
+          if (!s || s.pageIndex !== pageIndex) return null
+          // The field fallback (research R2): the page paints the session; the text is typed in the field.
+          if (TYPEWRITER_INPUT_MODE === 'field') return <MobileTypewriterDraft key={s.id} session={s} heightRatio={heightRatio} />
+          const st = typewriterStore.getState()
+          return (
+            <PdfTypewriterEditor
+              key={s.id}
+              box={s.box}
+              heightRatio={heightRatio}
+              value={s}
+              truncated={s.truncated}
+              onChange={st.change}
+              onSelect={st.select}
+              onUndo={st.undo}
+              onRedo={st.redo}
+              onToggleFlag={st.toggleFlag}
+              onCommit={() => commitTypewriterRef.current()}
+              onRebuild={st.rebuild}
+            />
+          )
+        }}
+        typewriterToolbar={false}
+        typewriterEditOnTap
         coarseHandles
         moveSelectedInkInSelect
         apiRef={pdfApiRef}

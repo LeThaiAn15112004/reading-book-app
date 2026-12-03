@@ -79,8 +79,8 @@ export const PHONE_TOOL_GROUPS: readonly PhoneToolGroup[] = ['navigate', 'mark',
 const ALL: readonly PhoneSurfaceFormat[] = ['epub', 'pdf', 'txt', 'md']
 const PDF: readonly PhoneSurfaceFormat[] = ['pdf']
 
-/** Non-mark tools that have an options sheet (spec 020-3); the Typewriter adds itself with 020-4. */
-const TOOLS_WITH_OPTIONS: readonly PhoneToolId[] = ['pen', 'shape', 'eraser']
+/** Non-mark tools that have an options sheet (spec 020-3; the Typewriter's = the defaults of new notes, spec 020-4). */
+const TOOLS_WITH_OPTIONS: readonly PhoneToolId[] = ['pen', 'shape', 'eraser', 'typewriter']
 
 function tool(
   id: PhoneToolId,
@@ -96,7 +96,8 @@ function tool(
 
 /**
  * The parent spec's tool inventory, rows with a ✓ in its "020" column; order inside a group = the computer's toolbar
- * order. Shipped today: the six Mark text tools (spec 019 + 020-2), Freehand, Shapes and the Eraser (020-3).
+ * order. Shipped today: the six Mark text tools (spec 019 + 020-2), Freehand, Shapes and the Eraser (020-3) and the
+ * Typewriter (020-4).
  */
 export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('edit', 'navigate', ['txt'], 'action'),
@@ -112,7 +113,7 @@ export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('pen', 'draw', PDF, 'draw', true),
   tool('shape', 'draw', PDF, 'draw', true),
   tool('eraser', 'draw', PDF, 'draw', true),
-  tool('typewriter', 'draw', PDF, 'draw'),
+  tool('typewriter', 'draw', PDF, 'draw', true),
   tool('wordCount', 'tools', ALL, 'action'),
 ]
 

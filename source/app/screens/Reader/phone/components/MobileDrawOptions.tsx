@@ -9,12 +9,15 @@ import {
   type MessageKey,
   type PdfShapeKind,
   type PhoneToolId,
+  type TypewriterTextStyle,
 } from '@core'
 import { useT } from '../../../../i18n'
 import { inkWidthToPoints, usePdfInkPrefsStore } from '../../logic/pdfInk/pdfInkPrefsStore'
 import { usePdfShapePrefsStore } from '../../logic/pdfShapes/pdfShapePrefsStore'
+import { usePdfTypewriterPrefsStore } from '../../logic/pdfTypewriter/pdfTypewriterPrefsStore'
 import { usePhoneReaderChromeStore } from '../logic/phoneReaderChromeStore'
 import { MobileHexColorPicker } from './MobileHexColorPicker'
+import { MobileTypewriterStyleControls } from './MobileTypewriterStyleControls'
 
 /** The computer's names of the four freehand styles. */
 const INK_STYLE_LABEL: Record<InkPenStyle, MessageKey> = {
@@ -276,7 +279,22 @@ function EraserOptions() {
 }
 
 /** The options sheet of a Draw tool (spec 020-3); null for a tool without options here. */
+/**
+ * Spec 020-4 (US4, FR-007d): the Typewriter tool's options are the defaults of NEW notes — the computer's
+ * `pdfTypewriterPrefsStore` (remembered across books and restarts, reset by Reset App Settings). Notes already on the
+ * page keep their own look.
+ */
+function TypewriterDefaultsOptions() {
+  const style = usePdfTypewriterPrefsStore((s) => s.style)
+  const align = usePdfTypewriterPrefsStore((s) => s.align)
+  const setStyle = usePdfTypewriterPrefsStore((s) => s.setStyle)
+  const setAlign = usePdfTypewriterPrefsStore((s) => s.setAlign)
+  return <MobileTypewriterStyleControls target="defaults" values={{ style, mixed: NO_MIXED, align }} onStyle={setStyle} onAlign={setAlign} />
+}
+const NO_MIXED: ReadonlySet<keyof TypewriterTextStyle> = new Set()
+
 export function DrawToolOptions({ tool }: { tool: PhoneToolId }): ReactNode {
+  if (tool === 'typewriter') return <TypewriterDefaultsOptions />
   const body = tool === 'pen' ? <FreehandOptions /> : tool === 'eraser' ? <EraserOptions /> : tool === 'shape' ? <ShapeOptions /> : null
   return body ? <div className="flex flex-col gap-4 p-4">{body}</div> : null
 }

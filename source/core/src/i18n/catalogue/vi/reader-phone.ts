@@ -118,6 +118,17 @@ export const vi = {
     fixFailed: 'Chưa khắc phục được. Hãy thử lại.',
     cancel: 'Hủy',
   },
+  typewriter: {
+    more: 'Định dạng khác',
+    alignNext: 'Căn lề: {align}',
+    done: 'Xong',
+    fieldLabel: 'Chữ của ghi chú',
+    colour: 'Màu chữ',
+    size: 'Cỡ chữ',
+    formatRow: 'Định dạng chữ',
+    sizePt: '{size} pt',
+    alignment: 'Căn lề',
+  },
   screen: {
     page: 'Trang {page}',
     copied: 'Đã sao chép.',

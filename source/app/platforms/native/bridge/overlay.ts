@@ -142,14 +142,15 @@ export function createOverlayGroup(ctx: BridgeContext): Overlay {
           if (!mdAnnotation) return null
         }
         try {
-          // The store re-validates (page agreement, Markdown anchor, no shapes / typewriter / attachments).
+          // The store re-validates (page agreement, Markdown anchor, Main's shape / typewriter rules, no attachments).
           const saved = await overlay.saveHighlight({
             id: idOf(body.id),
             bookId,
             locator,
             styleKind: body.styleKind,
             colorHex: body.colorHex.trim(),
-            note: idOf(body.note),
+            // A Typewriter note's text is kept as typed (its rich-text offsets point into it), as Main does.
+            note: body.styleKind === 'typewriter' ? (typeof body.note === 'string' ? body.note : undefined) : idOf(body.note),
             tags: Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : undefined,
             selectionText: parseSelectionTextRef(body.selectionTextRef),
             pdfAnnotation,

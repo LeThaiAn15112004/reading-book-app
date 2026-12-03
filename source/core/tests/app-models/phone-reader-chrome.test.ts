@@ -219,6 +219,14 @@ describe('active tool (spec 020-1 FR-003 – FR-005)', () => {
     expect(reduceChrome(run(s, { type: 'tool-pick', tool: 'pen' }), { type: 'tool-clear' }).layers).toEqual(['drawingSelection'])
   })
 
+  it('an open Typewriter session (layer typewriterEdit) closes on a tap, survives tool-pick / tool-clear and stops swipes (spec 020-4)', () => {
+    const s = run(shown(), { type: 'layer-open', layer: 'typewriterEdit' })
+    expect(swipesAllowed(s)).toBe(false)
+    expect(reduceChrome(s, { type: 'tap-middle' }).layers).toEqual([])
+    expect(reduceChrome(s, { type: 'tool-pick', tool: 'typewriter' }).layers).toEqual(['typewriterEdit'])
+    expect(reduceChrome(run(s, { type: 'tool-pick', tool: 'typewriter' }), { type: 'tool-clear' }).layers).toEqual(['typewriterEdit'])
+  })
+
   it('one finger turns pages except while a Draw tool is active; two fingers only then (FR-003b)', () => {
     const plain = shown()
     expect(oneFingerTurnsAllowed(plain)).toBe(true)

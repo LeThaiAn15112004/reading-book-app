@@ -115,6 +115,17 @@ export const en = {
     fixFailed: 'Could not fix it. Try again.',
     cancel: 'Cancel',
   },
+  typewriter: {
+    more: 'More formatting',
+    alignNext: 'Alignment: {align}',
+    done: 'Done',
+    fieldLabel: 'Note text',
+    colour: 'Text colour',
+    size: 'Size',
+    formatRow: 'Text formatting',
+    sizePt: '{size} pt',
+    alignment: 'Alignment',
+  },
   screen: {
     page: 'Page {page}',
     copied: 'Copied.',

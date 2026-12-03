@@ -12,11 +12,15 @@ import {
   type ReaderBookmark,
   type ReaderHighlightBase,
   type ToolAvailability,
+  type TypewriterAlign,
+  type TypewriterTextStyle,
   type ZoomEdge,
 } from '@core'
 import type { EpubTocItem } from '../../../../components/reader/renderers/epub'
 import type { PdfShapeMark } from '../../../../components/reader/renderers/pdf'
+import type { PdfTypewriterMark } from '../../../../components/reader/renderers/pdf/PdfTypewriterLayer'
 import type { PdfInkMark } from '../../logic/pdfInk/pdfInkStore'
+import type { TypewriterSession } from '../../logic/pdfTypewriter/typewriterEditorStore'
 
 export type SurfaceFormat = 'epub' | 'pdf' | 'md' | 'txt'
 export type SurfaceView = 'page' | 'scroll'
@@ -71,8 +75,31 @@ export interface SurfaceTools {
   availability: Partial<Record<PhoneToolId, ToolAvailability>>
 }
 
-/** Spec 020-3: what is selected on a PDF page — a freehand stroke or a shape (never both). */
-export type DrawingSelection = { kind: 'stroke'; stroke: PdfInkMark } | { kind: 'shape'; shape: PdfShapeMark }
+/** Spec 020-3: what is selected on a PDF page — a freehand stroke, a shape or (spec 020-4) a Typewriter note; one at a time. */
+export type DrawingSelection =
+  | { kind: 'stroke'; stroke: PdfInkMark }
+  | { kind: 'shape'; shape: PdfShapeMark }
+  | { kind: 'typewriter'; note: PdfTypewriterMark }
+
+/** A change to a whole Typewriter note (its Properties), as the computer's `formatTypewriter`. */
+export type TypewriterNoteChange = { style?: Partial<TypewriterTextStyle>; align?: TypewriterAlign }
+
+/**
+ * Spec 020-4 (PDF only): the computer's Typewriter — the open editing session (`typewriterEditorStore`) and the notes'
+ * actions. Each saved change is one step of the ONE PDF history.
+ */
+export interface SurfaceTypewriter {
+  /** The note being typed (new or an existing one), or null. */
+  session: TypewriterSession | null
+  /** Save the session (a blank new note is discarded; a text that cannot fit the page keeps it open, with a message). */
+  commit: () => void
+  /** Open a saved note for typing (an open session is committed first). */
+  edit: (id: string) => void
+  /** Format a whole note that is not being edited (refused with the computer's message when it would not fit). */
+  formatNote: (id: string, change: TypewriterNoteChange) => void
+  /** Size of the session's range / caret / empty box; refused with the computer's message when the text would leave the page. */
+  formatSessionSize: (size: number) => void
+}
 
 /** The look of a stroke the selection panel may change (one undo step per change, as the computer's panel). */
 export type StrokePatch = Partial<Pick<PdfInkMark, 'penStyle' | 'colorHex' | 'width' | 'opacity'>>
@@ -151,6 +178,8 @@ export interface ReadingSurface {
   tools: SurfaceTools
   /** Spec 020-3: PDF only. */
   drawing?: SurfaceDrawing
+  /** Spec 020-4: PDF only. */
+  typewriter?: SurfaceTypewriter
 
   appearance: SurfaceAppearance
   zoom?: SurfaceZoom

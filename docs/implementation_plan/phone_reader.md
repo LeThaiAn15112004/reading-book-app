@@ -102,6 +102,24 @@ into the PDF).
 | Options | `MobileDrawOptions` (via `toolOptions.tsx`): Freehand = style + that style's colour / thickness / opacity; Shapes = kind + colour / thickness / opacity; Eraser = Stroke / Partial (`eraserMode` in the chrome state, reset per book like the computer's per-session state) |
 | Notes list | text marks + shapes (kind name + page); a shape row jumps to it and selects it; strokes are not listed |
 
+## Typewriter (spec 020-4)
+
+`specs/020-phone-reader-tools/020-4-typewriter/` — the computer's Typewriter on PDF (create by tap / drag, type,
+per-range formatting, select / move / resize / edit / delete, defaults), never written into the PDF from the phone.
+
+| What | Where |
+|---|---|
+| Reused as is (the computer's) | core `src/typewriter/*` (model, `editText`, layout); `PdfRenderer` Typewriter props + `PdfTypewriterLayer` / `Selection` / `Editor`; stores `typewriterEditorStore` (the session + its own typing undo), `pdfTypewriterPrefsStore` (defaults, already in Reset App Settings), `pdfHighlightsStore.createTypewriter / updateTypewriter / formatTypewriter`, `typewriterFormatValues`, `fitTypewriterBox`; fonts via `typewriterFonts.ts` (loaded once a PDF has notes or the tool is picked) |
+| Wiring | `useReadingSurface` (PDF branch) ports `ReaderScreen`'s Typewriter wiring without the right sidebar: `pdfTypewriters`, commit (blank new note discarded, a text that cannot fit keeps the session with `reader.pdf.toast.doesNotFit`), move / resize, edit (the note is deselected first: its panel would cover the format row), `surface.typewriter` (`session`, `commit`, `edit`, `formatNote`, `formatSessionSize` — a size that would make a range / empty box leave the page is refused with the computer's message); the tool / book change / unmount commit |
+| Input mode | `logic/typewriterInputMode.ts` `TYPEWRITER_INPUT_MODE`, picked by the keyboard trial (`/spike/typewriter`, dev build only, `source/app/spikes/typewriter-keyboard/`). `field` (default until the trial passes in place): `MobileTypewriterTextField` — a real `<textarea>` above the keyboard; each `input` → `fieldInputEdit` (core `diffTextEdit` → `editText` with the pending style) → ONE `typewriterEditorStore.change`; its selection drives the session's; the page paints the session with `MobileTypewriterDraft` (same layout as a saved note). `inPlace`: `PdfTypewriterEditor` on the page, as on the computer |
+| Format row | `MobileTypewriterFormatRow`, fixed above the keyboard (`useKeyboardOverlap`, shared with the 020-2 input bar): B · I · U · S (`toggleFlag`) · Colour · Size · Alignment (cycles with core `nextTypewriterAlign`) · "Aa" · Done; every press cancels `pointerdown` so the editor / field keeps focus and selection. Colour / Size / "Aa" open `MobileTypewriterSessionSheet`; closing it calls `rebuild()` (focus back on the note) |
+| Style controls | `MobileTypewriterStyleControls` (font family, size list, colour + HEX, B / I / U / S, alignment; italic disabled with `reader.sidebar.typewriter.noItalic`), targets `session` ("Aa"), `note` (Properties in `MobileDrawingSelectionSheet`: one history step per change), `defaults` (the tool's options, `MobileDrawOptions`) |
+| Chrome | layer `typewriterEdit` (core `phone-reader-chrome.ts`) while a session is open: a tap on the page / Back / Done commit; the tap that committed (the renderer commits on the press) is not also a page tap. Caret reveal: core `scrollToRevealCaret` on `visualViewport` changes and caret moves → `surface.zoom.panBy` (never a turn) |
+| Undo / Redo | while a session is open the chip's pair (also shown alone when no tool is active, `MobileUndoRedoChip`) is the session's typing history; otherwise the ONE PDF history; the buttons never take focus |
+| Renderer (optional, phone only) | `typewriterToolbar={false}` (no compact toolbar), `coarseHandles` passed to `PdfTypewriterSelection` (44 × 44 px targets), `typewriterEditOnTap` (a tap on the selected note edits it with the tool on too); `isSelectionAt` covers `[data-tw-selected]` / `[data-tw-handle]`, `cancelGesture` drops a creation drag |
+| Storage | `MobileOverlayStore`: `typewriter` in `MOBILE_WRITABLE_STYLE_KINDS` with Main's rule (doc required and only on this kind, `isValidTypewriterText`, `isValidTypewriterBox`, `isTypewriterColor`); its text is stored untrimmed (bridge + store), as Desktop's store does |
+| Notes list | Typewriter rows (kind name + page + text); a row jumps to the note and selects it |
+
 ## Mobile bridge
 
 `platforms/native/bridge/txt.ts` `txt.commit` — marks only (contract `contracts/mobile-txt-commit.md`), rows written
@@ -112,3 +130,8 @@ by `MobileOverlayStore.commitTxtAnnotations` in one host transaction. Tests: `pl
 The quickstart's device rows — R2 gate D1–D4 (swipe vs. long-press selection on the real WebView), finger-following
 on EPUB frames, zoomed-PDF edge swipes, TalkBack — have not been run. If D1–D3 fail only while the page follows the
 finger, take the fallback of research R2 (slide on release) and record it in `plan.md`.
+
+Spec 020-4: the keyboard trial (quickstart.md T1 / T2, Gboard + Samsung Keyboard) and the device rows 1 – 16 have not
+been run; the input mode stays `field` until T1 passes. Fonts' memory on a low-memory phone is still to be measured
+(research R9). In Page view a note at the very bottom of a page fitted to the screen can only be revealed when the
+WebView resizes for the keyboard (the zoom viewport then scrolls); check it on the device pass (row 3).

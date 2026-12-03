@@ -24,7 +24,7 @@ export function MobileActiveToolChip({
   barsVisible: boolean
   onOptions: () => void
   onOff: () => void
-  /** Spec 020-3: present while a Draw tool is active (PDF). */
+  /** Spec 020-3: present while a Draw tool is active (PDF); spec 020-4: the session's own history while a note is typed. */
   drawing?: Pick<SurfaceDrawing, 'undo' | 'redo' | 'canUndo' | 'canRedo'>
 }) {
   const t = useT()
@@ -72,26 +72,58 @@ export function MobileActiveToolChip({
       {drawing ? (
         <>
           <span aria-hidden className="mx-0.5 h-6 w-px bg-lib-border" />
-          <button
-            type="button"
-            onClick={drawing.undo}
-            disabled={!drawing.canUndo}
-            aria-label={t('common.actions.undo')}
-            className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full active:bg-lib-hint disabled:opacity-35"
-          >
-            <MobileReaderIcon name="undo" size={20} />
-          </button>
-          <button
-            type="button"
-            onClick={drawing.redo}
-            disabled={!drawing.canRedo}
-            aria-label={t('common.actions.redo')}
-            className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full active:bg-lib-hint disabled:opacity-35"
-          >
-            <MobileReaderIcon name="redo" size={20} />
-          </button>
+          <UndoRedoButtons history={drawing} />
         </>
       ) : null}
+    </div>
+  )
+}
+
+type History = Pick<SurfaceDrawing, 'undo' | 'redo' | 'canUndo' | 'canRedo'>
+
+/** Undo / Redo of the chip. A press never takes focus (a Typewriter note being typed keeps the keyboard, spec 020-4). */
+function UndoRedoButtons({ history }: { history: History }) {
+  const t = useT()
+  const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault()
+  return (
+    <>
+      <button
+        type="button"
+        onPointerDown={keepFocus}
+        onMouseDown={keepFocus}
+        onClick={history.undo}
+        disabled={!history.canUndo}
+        aria-label={t('common.actions.undo')}
+        className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full active:bg-lib-hint disabled:opacity-35"
+      >
+        <MobileReaderIcon name="undo" size={20} />
+      </button>
+      <button
+        type="button"
+        onPointerDown={keepFocus}
+        onMouseDown={keepFocus}
+        onClick={history.redo}
+        disabled={!history.canRedo}
+        aria-label={t('common.actions.redo')}
+        className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full active:bg-lib-hint disabled:opacity-35"
+      >
+        <MobileReaderIcon name="redo" size={20} />
+      </button>
+    </>
+  )
+}
+
+/**
+ * Spec 020-4: Undo / Redo alone at the chip's place — a Typewriter note opened for typing from normal reading (no tool
+ * active) still offers the session's history.
+ */
+export function MobileUndoRedoChip({ barsVisible, history }: { barsVisible: boolean; history: History }) {
+  return (
+    <div
+      className="fixed left-1/2 z-[320] flex -translate-x-1/2 items-center rounded-full border border-lib-border bg-lib-surface-strong p-0.5 text-lib-text-strong shadow-xl"
+      style={{ top: barsVisible ? 'calc(var(--phone-reader-top-inset) + 8px)' : 'calc(var(--app-safe-top, env(safe-area-inset-top)) + 8px)' }}
+    >
+      <UndoRedoButtons history={history} />
     </div>
   )
 }

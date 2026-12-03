@@ -3,6 +3,7 @@
  * writes, the chunked `openBookContent` route and its 20 MB refusal. Runs the real bridge against the real host
  * services (`fake-host.ts`).
  */
+import { defaultTypewriterStyle, emptyTypewriterDoc } from '@core'
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
 import { DEV_BOOK_MAX_BYTES } from '../host/protocol'
 import type { DesktopApi } from '../bridge'
@@ -237,6 +238,21 @@ describe('library, overlay and txt over the bridge', () => {
     expect(await host.api.overlay.listHighlights(bookId)).toHaveLength(1)
     expect(await host.api.overlay.deleteHighlight({ bookId, id: saved!.id })).toEqual({ ok: true })
     expect(count(host, 'notes')).toBe(0)
+  })
+
+  it('saves a typewriter note with its document (round-trip) and refuses one without it (spec 020-4)', async () => {
+    host = await createFakeHost()
+    const bookId = await importText('Doc.pdf', '%PDF-1.4')
+    const locatorRef = JSON.stringify({ kind: 'page-rect', page: 1, chapterIndex: 0 })
+    const doc = emptyTypewriterDoc(defaultTypewriterStyle())
+    const rect = { x: 0.1, y: 0.1, width: 0.3, height: 0.05, pageIndex: 0 }
+    const pdfAnnotationRef = JSON.stringify({ pageIndex: 0, rects: [rect], typewriter: doc })
+    const saved = await host.api.overlay.saveHighlight({ bookId, locatorRef, styleKind: 'typewriter', colorHex: '#000000', note: 'Ghi chú ', pdfAnnotationRef })
+    expect(saved).toMatchObject({ bookId, styleKind: 'typewriter', note: 'Ghi chú ' })
+    expect(JSON.parse(saved!.pdfAnnotationRef!)).toMatchObject({ pageIndex: 0, typewriter: doc })
+    const without = JSON.stringify({ pageIndex: 0, rects: [rect] })
+    expect(await host.api.overlay.saveHighlight({ bookId, locatorRef, styleKind: 'typewriter', colorHex: '#000000', note: 'Ghi chú', pdfAnnotationRef: without })).toBeNull()
+    expect(await host.api.overlay.listHighlights(bookId)).toHaveLength(1)
   })
 
   it('saves, lists and deletes PDF ink strokes with the validation of Main (spec 020-3)', async () => {

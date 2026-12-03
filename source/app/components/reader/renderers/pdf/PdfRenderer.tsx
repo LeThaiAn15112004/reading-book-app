@@ -370,6 +370,13 @@ export interface PdfRendererProps {
    * moved in Hand mode only; the phone has no Hand tool — its normal reading is the one-finger pan — so it asks for this.
    */
   moveSelectedInkInSelect?: boolean
+  /** Spec 020-4 (the phone): false hides the selected Typewriter note's compact toolbar (the phone has its own panel). */
+  typewriterToolbar?: boolean
+  /**
+   * Spec 020-4 (the phone): a tap (no drag) on the selected Typewriter note opens it for typing with the Typewriter tool
+   * active too (the computer does it in Select mode only, a double-click otherwise).
+   */
+  typewriterEditOnTap?: boolean
 }
 
 /** One primary-button press on the pages, from pointerdown to pointerup. */
@@ -528,6 +535,8 @@ export function PdfRenderer({
   onInkPartialErase,
   coarseHandles = false,
   moveSelectedInkInSelect = false,
+  typewriterToolbar = true,
+  typewriterEditOnTap = false,
 }: PdfRendererProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [sizes, setSizes] = useState<PageSize[]>([])
@@ -2281,15 +2290,18 @@ export function PdfRenderer({
     endErase(false)
     endInkMove(false)
     endInkResize(false)
+    // Spec 020-4: a Typewriter box being dragged out is dropped too (nothing is created).
+    if (typewriterDragRef.current) endTypewriter(false)
   }
   // Spec 020-3: the selection box (drawn by `PdfInkSelectionOverlay`) or a handle is under the point.
   selectionAtRef.current = (x, y) => {
     const root = rootRef.current
     if (!root) return false
-    const handle = document.elementFromPoint(x, y)?.closest('[data-pdf-ink-handle]')
+    const handle = document.elementFromPoint(x, y)?.closest('[data-pdf-ink-handle], [data-tw-handle]')
     if (handle && root.contains(handle)) return true
     const slop = coarseHandles ? 22 : 6
-    for (const box of root.querySelectorAll<HTMLElement>('[data-pdf-ink-selection]')) {
+    // Spec 020-4: a selected Typewriter note (its outline box) counts as a selection too.
+    for (const box of root.querySelectorAll<HTMLElement>('[data-pdf-ink-selection], [data-tw-selected]')) {
       const r = box.getBoundingClientRect()
       if (x >= r.left - slop && x <= r.right + slop && y >= r.top - slop && y <= r.bottom + slop) return true
     }
@@ -2862,7 +2874,9 @@ export function PdfRenderer({
                   selectedId={selectedTypewriterId}
                   hoverId={typewriterHoverId}
                   hiddenId={editingTypewriterId}
-                  editOnClick={selectToolRef.current}
+                  editOnClick={selectToolRef.current || (typewriterEditOnTap && typewriterTool)}
+                  toolbar={typewriterToolbar}
+                  coarseHandles={coarseHandles}
                   onBox={(id, box) => onTypewriterBox?.(id, box, size.h / size.w)}
                   onEdit={(id) => onTypewriterEdit?.(id, size.h / size.w)}
                   onDelete={(id) => onTypewriterDelete?.(id)}

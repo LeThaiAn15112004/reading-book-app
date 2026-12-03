@@ -1,32 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { normalizeMarkText, type TextMarkKind } from '@core'
 import { useBackClose } from '../../../../hooks/app/useBackClose'
 import { useT } from '../../../../i18n'
-
-/** How far the on-screen keyboard covers the bottom of the layout viewport (0 without `visualViewport`). */
-function keyboardOverlap(): number {
-  const viewport = window.visualViewport
-  if (!viewport) return 0
-  return Math.max(0, Math.round(window.innerHeight - (viewport.height + viewport.offsetTop)))
-}
-
-/** Follows the keyboard: whether the WebView resizes or the keyboard overlays it, the bar sits just above it. */
-function useKeyboardOverlap(): number {
-  const [overlap, setOverlap] = useState(keyboardOverlap)
-  useEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return
-    const update = () => setOverlap(keyboardOverlap())
-    viewport.addEventListener('resize', update)
-    viewport.addEventListener('scroll', update)
-    update()
-    return () => {
-      viewport.removeEventListener('resize', update)
-      viewport.removeEventListener('scroll', update)
-    }
-  }, [])
-  return overlap
-}
+import { useKeyboardOverlap } from '../logic/useKeyboardOverlap'
 
 /**
  * The Replace / Insert input bar (spec 020-2 FR-011b, research R5; chrome layer `markText`): one field at the bottom of

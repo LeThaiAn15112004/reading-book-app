@@ -384,3 +384,10 @@ export {
   type SwipeCandidateInput,
   type ZoomEdge,
 } from './reader-gesture.js'
+export {
+  diffTextEdit,
+  nextTypewriterAlign,
+  scrollToRevealCaret,
+  type FieldTextEdit,
+  type VerticalSpan,
+} from './typewriter-phone.js'

@@ -20,6 +20,8 @@ const KIND_LABEL: Partial<Record<ReaderHighlightBase['styleKind'], MessageKey>> 
   ellipse: 'reader.chrome.shape.kinds.ellipse',
   line: 'reader.chrome.shape.kinds.line',
   arrow: 'reader.chrome.shape.kinds.arrow',
+  // Spec 020-4: Typewriter notes are listed with their page and their text.
+  typewriter: 'reader.sidebar.notes.types.typewriter',
 }
 
 const trailingButton =
@@ -126,7 +128,7 @@ export function MobileMarksSheet({
               <span className="text-[12px] font-semibold text-lib-faint uppercase">
                 {KIND_LABEL[highlight.styleKind] ? t(KIND_LABEL[highlight.styleKind]!) : highlight.styleKind}
               </span>
-              {isShapeStyleKind(highlight.styleKind) && isPdfReaderHighlight(highlight) ? (
+              {(isShapeStyleKind(highlight.styleKind) || highlight.styleKind === 'typewriter') && isPdfReaderHighlight(highlight) ? (
                 <span className="text-[12px] text-lib-muted">{t('reader.phone.screen.page', { page: highlight.page })}</span>
               ) : null}
             </span>

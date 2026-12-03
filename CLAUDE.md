@@ -487,6 +487,12 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   `classifyTwoFingerMove`; the second finger cancels the stroke via `PdfRendererApi.cancelGesture`), a 24 px edge band
   for the system Back gesture, `coarseHandles` + `isSelectionAt` for dragging a selection; map in
   `docs/implementation_plan/phone_reader.md` "Drawing (spec 020-3)".
+  **Typewriter (spec 020-4, `specs/020-phone-reader-tools/020-4-typewriter/`)**: the computer's Typewriter on PDF (its
+  model, renderer, `typewriterEditorStore`, `pdfTypewriterPrefsStore`, `pdfHighlightsStore` actions — never copied), with
+  per-range formatting from ONE format row above the keyboard (B · I · U · S · colour · size · alignment · "Aa"), layer
+  `typewriterEdit` (tap / Back / Done commit), the input mode picked by the keyboard trial (`typewriterInputMode.ts`:
+  `field` = an IME-proof textarea until in-place typing passes on Gboard / Samsung) and never written into the PDF
+  (the Mobile store accepts the kind with Main's rule); map in `phone_reader.md` "Typewriter (spec 020-4)".
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core

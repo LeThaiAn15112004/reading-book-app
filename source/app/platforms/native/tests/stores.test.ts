@@ -2,7 +2,7 @@
  * Mobile-only rules of the stores and the migration runner (spec 008, T042, T044, T045): what the shared contract
  * does not cover because Desktop has no such rule.
  */
-import { Book, DocumentFormat } from '@core'
+import { Book, DocumentFormat, defaultTypewriterStyle, emptyTypewriterDoc } from '@core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MOBILE_MIGRATIONS, migrate, splitSqlStatements } from '../db/migrate'
 import { MobileBookRuleError, MobileLibraryStore, bookCoverPath, bookFilePath } from '../stores/library-store'
@@ -156,8 +156,8 @@ describe('MobileOverlayStore validation (Main re-validation, SDK functions)', ()
   it('refuses a locator that is not a Location', async () => {
     await expect(save({ locator: { kind: 'nonsense' } })).rejects.toBeInstanceOf(OverlayValidationError)
   })
-  it('refuses kinds Mobile does not create (typewriter, attachments, text-box notes)', async () => {
-    for (const styleKind of ['typewriter', 'attachment', 'textbox']) await expect(save({ styleKind })).rejects.toThrow(/does not create/)
+  it('refuses kinds Mobile does not create (attachments, text-box notes)', async () => {
+    for (const styleKind of ['attachment', 'textbox']) await expect(save({ styleKind })).rejects.toThrow(/does not create/)
   })
   it('refuses PDF markup whose page does not match the locator', async () => {
     await expect(save({ pdfAnnotation: { pageIndex: 3, rects: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.02, pageIndex: 3 }] } })).rejects.toThrow(/PDF markup/)
@@ -192,6 +192,42 @@ describe('MobileOverlayStore validation (Main re-validation, SDK functions)', ()
     await expect(save({ styleKind: 'rectangle', colorHex: '#E53935FF', pdfAnnotation: box })).rejects.toBeInstanceOf(OverlayValidationError)
     await expect(save({ styleKind: 'rectangle', colorHex: '#E53935FF' })).rejects.toBeInstanceOf(OverlayValidationError)
     await expect(save({ styleKind: 'highlight', pdfAnnotation: { ...box, shape: { strokeWidth: 0.003 } } })).rejects.toBeInstanceOf(OverlayValidationError)
+  })
+})
+
+describe('MobileOverlayStore typewriter notes (spec 020-4, Main rule)', () => {
+  const save = async (over: Record<string, unknown>) => {
+    const library = new MobileLibraryStore(driver)
+    if (!(await library.findById(ID))) await library.save(book({ format: DocumentFormat.Pdf }))
+    return new MobileOverlayStore(driver).saveHighlight({ bookId: ID, locator: { kind: 'page-rect', page: 1, chapterIndex: 0 }, ...over } as never)
+  }
+  const doc = emptyTypewriterDoc(defaultTypewriterStyle())
+  const rect = { x: 0.1, y: 0.1, width: 0.3, height: 0.05, pageIndex: 0 }
+  const note = (over: Record<string, unknown> = {}) => ({
+    styleKind: 'typewriter',
+    colorHex: '#1E88E5',
+    note: 'Ghi chú',
+    pdfAnnotation: { pageIndex: 0, rects: [rect], typewriter: doc },
+    ...over,
+  })
+
+  it('saves a typewriter note, keeps its text untrimmed and lists it with its document', async () => {
+    const saved = await save(note({ note: ' Ghi chú ' }))
+    expect(saved).toMatchObject({ styleKind: 'typewriter', note: ' Ghi chú ' })
+    const listed = await new MobileOverlayStore(driver).listHighlights(ID)
+    expect(listed).toHaveLength(1)
+    expect(listed[0]!.pdfAnnotation?.typewriter).toEqual(doc)
+    expect(listed[0]!.note).toBe(' Ghi chú ')
+  })
+  it('refuses a typewriter note without its document, with a blank or too long text, or a too narrow box', async () => {
+    await expect(save(note({ pdfAnnotation: { pageIndex: 0, rects: [rect] } }))).rejects.toBeInstanceOf(OverlayValidationError)
+    await expect(save(note({ note: '   ' }))).rejects.toBeInstanceOf(OverlayValidationError)
+    await expect(save(note({ note: 'a'.repeat(10_001) }))).rejects.toBeInstanceOf(OverlayValidationError)
+    await expect(save(note({ pdfAnnotation: { pageIndex: 0, rects: [{ ...rect, width: 0.02 }], typewriter: doc } }))).rejects.toBeInstanceOf(OverlayValidationError)
+    await expect(save(note({ colorHex: '#1E88E5FF' }))).rejects.toBeInstanceOf(OverlayValidationError)
+  })
+  it('refuses a typewriter document on any other kind', async () => {
+    await expect(save(note({ styleKind: 'highlight', colorHex: '#FFEB3B' }))).rejects.toBeInstanceOf(OverlayValidationError)
   })
 })
 

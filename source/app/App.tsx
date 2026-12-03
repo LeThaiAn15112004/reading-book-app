@@ -1,5 +1,5 @@
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { useEffect, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, type ReactNode } from 'react'
 import { ImportQueueCard } from './components/import/ImportQueueCard'
 import { MiniPlayerBar } from './components/audio/MiniPlayerBar'
 import { startMiniPlayerSync } from './screens/AudioBook/logic/miniPlayerSync'
@@ -29,6 +29,11 @@ import { SettingsScreen } from './screens/Settings/SettingsScreen'
 import { SplashScreen } from './screens/Splash/SplashScreen'
 import { ShortcutsBridge } from './shortcuts'
 import { SpikeEpubScreen } from './spikes/epub-engine/SpikeEpubScreen'
+
+/** Spec 020-4: the Typewriter keyboard trial page — development builds only (a release build drops the import). */
+const SpikeTypewriterScreen = import.meta.env.DEV
+  ? lazy(() => import('./spikes/typewriter-keyboard/SpikeTypewriterScreen').then((m) => ({ default: m.SpikeTypewriterScreen })))
+  : null
 
 function AppChromeFrame({ children }: { children: ReactNode }) {
   const { immersive } = useImmersiveReading()
@@ -113,6 +118,16 @@ function App() {
                       <Route path="/settings/:section?" element={<SettingsScreen />} />
                       {/* T3.1 spike harness — not linked from Library → Reader */}
                       <Route path="/spike/epub" element={<SpikeEpubScreen />} />
+                      {SpikeTypewriterScreen ? (
+                        <Route
+                          path="/spike/typewriter"
+                          element={
+                            <Suspense fallback={null}>
+                              <SpikeTypewriterScreen />
+                            </Suspense>
+                          }
+                        />
+                      ) : null}
                       <Route
                         path="*"
                         element={<Navigate to="/library" replace />}

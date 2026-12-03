@@ -17,16 +17,27 @@
  *     Draw tool is active one finger draws and a two-finger swipe turns the page.
  *   - Spec 020-2: Replace / Insert (selection bar or active tool) ask for their text first in the input bar (layer
  *     `markText`); Done makes the mark from the selection taken when it was asked for, Cancel / Back / a tap make none.
+ *   - Spec 020-4: a Typewriter note being typed is the layer `typewriterEdit` — a tap on the page, Back or Done commit it;
+ *     the format row sits above the keyboard (with the text field when the input mode is `field`), the caret is kept
+ *     above it, and the chip's Undo / Redo act on the note's typing while it is open.
  *
- * Not here yet (later 020 sub-features): TXT editing, ink, shapes, typewriter, search, read aloud, translation,
- * word count. Never on the phone: attachments, snapshot (the phone's screenshot), export, relink, keyboard shortcuts.
+ * Not here yet (later 020 sub-features): TXT editing, search, read aloud, translation, word count. Never on the phone: attachments, snapshot (the phone's screenshot), export, relink, keyboard shortcuts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fixDialogStillNeeded, isDrawTool, isShapeStyleKind, phoneTool, startsInSystemEdge, type PhoneToolId } from '@core'
+import {
+  fixDialogStillNeeded,
+  isDrawTool,
+  isShapeStyleKind,
+  phoneTool,
+  scrollToRevealCaret,
+  startsInSystemEdge,
+  type PhoneToolId,
+} from '@core'
 import { ReaderOpeningScreen } from '../../../components/reader/ReaderOpeningScreen'
+import { useBackClose } from '../../../hooks/app/useBackClose'
 import { useT } from '../../../i18n'
 import { copyTextToClipboard } from '../../../utils/clipboard'
-import { ActiveToolAnnouncer, MobileActiveToolChip } from './components/MobileActiveToolChip'
+import { ActiveToolAnnouncer, MobileActiveToolChip, MobileUndoRedoChip } from './components/MobileActiveToolChip'
 import { MobileAppearanceSheet } from './components/MobileAppearanceSheet'
 import { MobileDrawingSelectionSheet } from './components/MobileDrawingSelectionSheet'
 import { MobileMarkSheet } from './components/MobileMarkSheet'
@@ -38,15 +49,49 @@ import { MobileSheet } from './components/MobileSheet'
 import { MobileTocSheet } from './components/MobileTocSheet'
 import { MobileToolFixDialog } from './components/MobileToolFixDialog'
 import { MobileToolsSheet } from './components/MobileToolsSheet'
+import { MobileTypewriterFormatRow } from './components/MobileTypewriterFormatRow'
+import { MobileTypewriterSessionSheet, type TypewriterSessionSheet } from './components/MobileTypewriterSheets'
+import { MobileTypewriterTextField } from './components/MobileTypewriterTextField'
+import { useTypewriterEditorStore } from '../logic/pdfTypewriter/typewriterEditorStore'
+import { typewriterFormatValues } from '../logic/pdfTypewriter/typewriterFormatValues'
 import { TOOL_LABEL } from './components/phoneToolMeta'
 import { ToolOptions } from './components/toolOptions'
 import { phoneChrome, usePhoneReaderChromeStore } from './logic/phoneReaderChromeStore'
+import { TYPEWRITER_INPUT_MODE } from './logic/typewriterInputMode'
 import { usePhonePageGestures } from './logic/usePhonePageGestures'
 import { useReadingSurface, type SurfacePageEvents } from './logic/useReadingSurface'
 import type { PendingTextMark, ReadingSurface, SurfaceView } from './logic/readingSurface'
 
 /** A scroll this soon after the slider let go is the jump, not reading on. */
 const SLIDER_SCROLL_GRACE_MS = 800
+/** Spec 020-4: the tap that committed a Typewriter note (the renderer commits on the press) is not also a page tap. */
+const TYPEWRITER_COMMIT_TAP_MS = 500
+/** Spec 020-4 (research R3): space kept around the caret line above the format row. */
+const CARET_MARGIN_PX = 16
+
+/** When the last Typewriter session ended (ms, `performance.now()`), set synchronously by the editor store. */
+let typewriterEndedAt = -Infinity
+useTypewriterEditorStore.subscribe((state, prev) => {
+  if (prev.session && !state.session) typewriterEndedAt = performance.now()
+})
+const justCommittedTypewriter = () => performance.now() - typewriterEndedAt < TYPEWRITER_COMMIT_TAP_MS
+
+/**
+ * The caret line of the open Typewriter session in client px (research R3): in place, the DOM selection inside the
+ * editor; with the field, the last line of the note painted on the page. Null when it is not on screen.
+ */
+function typewriterCaretRect(): { top: number; bottom: number } | null {
+  const editor = document.querySelector<HTMLElement>('[data-tw-editor]')
+  if (editor) {
+    const selection = window.getSelection()
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+    const rect = range && editor.contains(range.endContainer) ? range.getClientRects()[0] : undefined
+    if (rect && rect.height > 0) return { top: rect.top, bottom: rect.bottom }
+  }
+  const box = (editor ?? document.querySelector<HTMLElement>('[data-tw-draft]'))?.getBoundingClientRect()
+  if (!box || box.height <= 0) return null
+  return { top: Math.max(box.top, box.bottom - 48), bottom: box.bottom }
+}
 
 /** Spec 020-2: a Replace / Insert mark waiting for its text, where it was asked from, and for which book. */
 interface PendingText {
@@ -116,6 +161,7 @@ export default function MobileReaderScreen() {
     () => ({
       onBlankTap: () => {
         if (closeMarkTextOnTap()) return
+        if (justCommittedTypewriter()) return
         // Spec 020-3: with a Draw tool the renderer reports every press that starts a stroke as a blank click — that
         // is drawing, never a tap on the page (bars).
         if (isDrawTool(phoneChrome.get().activeTool) && phoneChrome.get().layers.length === 0) return
@@ -190,6 +236,7 @@ export default function MobileReaderScreen() {
     isSelectionAt: (x, y) => Boolean(surfaceNowRef.current?.drawing?.isSelectionAt(x, y)),
     onTap: (kind) => {
       if (closeMarkTextOnTap()) return
+      if (justCommittedTypewriter()) return
       // Spec 020-3: with a Draw tool a tap is a dot (or an Eraser / Shape press), not a page tap; the chip's ✕ goes back
       // to normal reading, where a tap shows the bars again. A layer over the page still closes on a tap.
       if (isDrawTool(phoneChrome.get().activeTool) && phoneChrome.get().layers.length === 0) return
@@ -284,6 +331,81 @@ export default function MobileReaderScreen() {
     drawingSelectionOpenRef.current = drawingSelectionOpen
     if (wasOpen && !drawingSelectionOpen && surfaceNowRef.current?.drawing?.selection) surfaceNowRef.current.drawing.clearSelection()
   }, [drawingSelectionOpen])
+  // ── Spec 020-4: the Typewriter session is the layer `typewriterEdit` (opened AFTER the selection layers above, so
+  // closing a note's selection panel as its editing starts never takes this layer with it).
+  const typewriterSession = surface?.typewriter?.session ?? null
+  const sessionOpen = typewriterSession !== null
+  const typewriterLayerOpen = layers.includes('typewriterEdit')
+  const typewriterLayerRef = useRef(false)
+  const [typewriterSheet, setTypewriterSheet] = useState<TypewriterSessionSheet | null>(null)
+  const commitTypewriter = useCallback(() => {
+    surfaceNowRef.current?.typewriter?.commit()
+    // Refused (the text cannot fit the page, with its message): the note stays open, and so does its layer.
+    if (useTypewriterEditorStore.getState().session) phoneChrome.get().openLayer('typewriterEdit')
+  }, [])
+  useEffect(() => {
+    if (sessionOpen) openLayer('typewriterEdit')
+    else {
+      closeLayer('typewriterEdit')
+      setTypewriterSheet(null)
+    }
+  }, [sessionOpen, openLayer, closeLayer])
+  // The layer closed while the note is open (a tap on the page, another layer's close): that is a commit.
+  useEffect(() => {
+    const wasOpen = typewriterLayerRef.current
+    typewriterLayerRef.current = typewriterLayerOpen
+    if (wasOpen && !typewriterLayerOpen && useTypewriterEditorStore.getState().session) commitTypewriter()
+  }, [typewriterLayerOpen, commitTypewriter])
+  useBackClose(sessionOpen, commitTypewriter)
+  const typewriterUndoable = useTypewriterEditorStore((s) => s.undoStack.length > 0)
+  const typewriterRedoable = useTypewriterEditorStore((s) => s.redoStack.length > 0)
+  /** While a note is typed, Undo / Redo are its typing history (as Ctrl+Z on the computer); the PDF history otherwise. */
+  const sessionHistory = useMemo(
+    () => ({
+      undo: () => useTypewriterEditorStore.getState().undo(),
+      redo: () => useTypewriterEditorStore.getState().redo(),
+      canUndo: typewriterUndoable,
+      canRedo: typewriterRedoable,
+    }),
+    [typewriterUndoable, typewriterRedoable],
+  )
+
+  // Caret reveal (research R3, SC-404): whenever the keyboard opens / changes or the caret moves, the page scrolls so the
+  // caret line sits above the format row. Page view only pans (never a turn).
+  const formatRowRef = useRef<HTMLDivElement | null>(null)
+  const caretKey = typewriterSession ? `${typewriterSession.id}|${typewriterSession.selection.end}|${typewriterSession.text.length}` : null
+  useEffect(() => {
+    if (!caretKey) return
+    let frame = 0
+    const reveal = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const caret = typewriterCaretRect()
+        const viewport = window.visualViewport
+        const top = (viewport?.offsetTop ?? 0) + 8
+        const rowTop = formatRowRef.current?.getBoundingClientRect().top
+        const bottom = rowTop ?? (viewport ? viewport.offsetTop + viewport.height : window.innerHeight)
+        if (!caret || bottom <= top) return
+        const dy = scrollToRevealCaret(caret, { top, bottom }, CARET_MARGIN_PX)
+        if (dy !== 0) surfaceNowRef.current?.zoom?.panBy(0, -dy)
+      })
+    }
+    reveal()
+    // The keyboard settles a moment after the session opens.
+    const settle = window.setTimeout(reveal, 300)
+    const viewport = window.visualViewport
+    viewport?.addEventListener('resize', reveal)
+    viewport?.addEventListener('scroll', reveal)
+    window.addEventListener('resize', reveal)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(settle)
+      viewport?.removeEventListener('resize', reveal)
+      viewport?.removeEventListener('scroll', reveal)
+      window.removeEventListener('resize', reveal)
+    }
+  }, [caretKey])
+
   const activeMark = surface?.activeMark ?? null
   const markOpen = activeMark !== null
   useEffect(() => {
@@ -340,8 +462,8 @@ export default function MobileReaderScreen() {
   }
 
   const has = (layer: (typeof layers)[number]) => layers.includes(layer)
-  /** The chip stays over the page, but not over a sheet or dialog (contracts/tools-ui.md). */
-  const covered = layers.some((layer) => layer !== 'selection')
+  /** The chip stays over the page, but not over a sheet or dialog (contracts/tools-ui.md); a note being typed is not one. */
+  const covered = layers.some((layer) => layer !== 'selection' && layer !== 'typewriterEdit')
   const openTools = () => {
     // One layer at a time: a selection is dropped before the Tools panel opens (spec 020-1 edge case).
     if (surface.selection) surface.clearSelection()
@@ -378,7 +500,7 @@ export default function MobileReaderScreen() {
 
       <MobileReaderTopBar visible={barsVisible} title={reader.title} onBack={reader.leave} bookmarks={surface.bookmarks} />
       <MobileReaderBottomBar
-        visible={barsVisible && !hasSelection && !markTextOpen}
+        visible={barsVisible && !hasSelection && !markTextOpen && !sessionOpen}
         surface={surface}
         onOpen={(layer) => (layer === 'tools' ? openTools() : openLayer(layer))}
       />
@@ -389,9 +511,10 @@ export default function MobileReaderScreen() {
           barsVisible={barsVisible}
           onOptions={() => openLayer('toolOptions')}
           onOff={clearTool}
-          drawing={isDrawTool(activeTool) ? surface.drawing : undefined}
+          drawing={sessionOpen ? sessionHistory : isDrawTool(activeTool) ? surface.drawing : undefined}
         />
       ) : null}
+      {!activeTool && sessionOpen && !covered ? <MobileUndoRedoChip barsVisible={barsVisible} history={sessionHistory} /> : null}
       <ActiveToolAnnouncer tool={activeTool} />
 
       {surface.selection && !markTextOpen ? (
@@ -457,7 +580,32 @@ export default function MobileReaderScreen() {
       ) : null}
 
       {drawingSelectionOpen && surface.drawing?.selection ? (
-        <MobileDrawingSelectionSheet drawing={surface.drawing} selection={surface.drawing.selection} />
+        <MobileDrawingSelectionSheet drawing={surface.drawing} selection={surface.drawing.selection} typewriter={surface.typewriter} />
+      ) : null}
+
+      {typewriterSession && surface.typewriter && !typewriterSheet ? (
+        <MobileTypewriterFormatRow
+          ref={formatRowRef}
+          values={typewriterFormatValues(typewriterSession.doc, typewriterSession.text, typewriterSession.selection, typewriterSession.pending)}
+          onFlag={(key) => useTypewriterEditorStore.getState().toggleFlag(key)}
+          onAlign={(align) => useTypewriterEditorStore.getState().formatAlign(align)}
+          onColour={() => setTypewriterSheet('colour')}
+          onSize={() => setTypewriterSheet('size')}
+          onMore={() => setTypewriterSheet('more')}
+          onDone={commitTypewriter}
+          field={TYPEWRITER_INPUT_MODE === 'field' ? <MobileTypewriterTextField /> : undefined}
+        />
+      ) : null}
+      {typewriterSession && surface.typewriter && typewriterSheet ? (
+        <MobileTypewriterSessionSheet
+          sheet={typewriterSheet}
+          typewriter={surface.typewriter}
+          onClose={() => {
+            setTypewriterSheet(null)
+            // Back to the note: the editor (or the field) takes focus again with the session's selection.
+            useTypewriterEditorStore.getState().rebuild()
+          }}
+        />
       ) : null}
 
       {has('toc') ? (
@@ -477,9 +625,10 @@ export default function MobileReaderScreen() {
           onJumpMark={surface.jumpToMark}
           onOpenMark={(id) => {
             surface.openMark(id)
-            // Spec 020-3: a shape opens as a selection on the page (its panel), so the list gets out of the way.
+            // Spec 020-3 / 020-4: a shape or a Typewriter note opens as a selection on the page (its panel), so the list
+            // gets out of the way.
             const row = surface.marks.find((m) => m.id === id)
-            if (row && isShapeStyleKind(row.styleKind)) closeLayer('marks')
+            if (row && (isShapeStyleKind(row.styleKind) || row.styleKind === 'typewriter')) closeLayer('marks')
           }}
           onClose={() => closeLayer('marks')}
         />

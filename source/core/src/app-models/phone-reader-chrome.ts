@@ -25,6 +25,8 @@ export type ChromeLayer =
   | 'markText'
   /** Spec 020-3: the selected stroke / shape panel. */
   | 'drawingSelection'
+  /** Spec 020-4: an open Typewriter editing session (a tap on the page / Back commits it). */
+  | 'typewriterEdit'
 
 export interface ChromeToast {
   id: number

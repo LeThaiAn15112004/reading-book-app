@@ -37,6 +37,17 @@ export type MobileReaderIconName =
   | 'shape'
   | 'undo'
   | 'redo'
+  | 'typewriter'
+  | 'bold'
+  | 'italic'
+  | 'underlineText'
+  | 'strikeText'
+  | 'alignLeft'
+  | 'alignCenter'
+  | 'alignRight'
+  | 'alignJustify'
+  | 'textSize'
+  | 'formatMore'
 
 const PATHS: Record<MobileReaderIconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -160,6 +171,34 @@ const PATHS: Record<MobileReaderIconName, ReactNode> = {
     <>
       <path d="m15 14 5-5-5-5" />
       <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+    </>
+  ),
+  /** Spec 020-4: the Typewriter tool (a text box with a caret). */
+  typewriter: (
+    <>
+      <path d="M4 5h16v14H4z" />
+      <path d="M8 9h6M11 9v7M16.5 12v4" />
+    </>
+  ),
+  /** Spec 020-4: the format row above the keyboard. */
+  bold: <path d="M7 4.5h6a3.5 3.5 0 0 1 0 7H7zM7 11.5h7a4 4 0 0 1 0 8H7z" strokeWidth="2.4" />,
+  italic: <path d="M10 4.5h8M6 19.5h8M14.5 4.5l-5 15" />,
+  underlineText: <path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14" />,
+  strikeText: <path d="M16.5 6.5A4.5 3.5 0 0 0 12 4c-2.5 0-4.5 1.4-4.5 3.4 0 4.1 9.5 3 9.5 8 0 2-2 3.6-5 3.6a5 4 0 0 1-5-2.6M4 12h16" />,
+  alignLeft: <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />,
+  alignCenter: <path d="M4 6h16M7 10h10M4 14h16M7 18h10" />,
+  alignRight: <path d="M4 6h16M10 10h10M4 14h16M10 18h10" />,
+  alignJustify: <path d="M4 6h16M4 10h16M4 14h16M4 18h16" />,
+  textSize: (
+    <>
+      <path d="M3 19 8 6l5 13M4.8 14.5h6.4" />
+      <path d="M15 19l3-8 3 8M15.9 16.5h4.2" />
+    </>
+  ),
+  formatMore: (
+    <>
+      <path d="M3.5 18 8 6l4.5 12M5.2 14h5.6" />
+      <path d="M14.5 13.5a2.5 2.5 0 1 0 5 0v4.5M19.5 13.5a2.5 2.5 0 0 0-5 0" />
     </>
   ),
   /** Spec 020-2: Insert text (a caret over the line). */

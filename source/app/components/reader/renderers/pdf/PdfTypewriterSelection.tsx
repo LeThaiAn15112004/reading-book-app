@@ -11,6 +11,8 @@ import { layoutNote, noteHeightFraction, type TypewriterNormBox } from './typewr
 import { useT } from '../../../../i18n'
 
 const DRAG_THRESHOLD_PX = 4
+/** Spec 020-4 (the phone): a finger-sized handle target, the painted square kept inside it. */
+const COARSE_HANDLE_PX = 44
 
 const CURSOR: Record<TypewriterHandle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' }
 const POS: Record<TypewriterHandle, [string, string]> = {
@@ -36,6 +38,8 @@ export function PdfTypewriterSelection({
   onDelete,
   onProperties,
   editOnClick,
+  toolbar = true,
+  coarseHandles = false,
 }: {
   mark: PdfTypewriterMark
   heightRatio: number
@@ -47,6 +51,10 @@ export function PdfTypewriterSelection({
   onProperties: () => void
   /** Select mode: a second click on the selected note (no drag) starts editing. */
   editOnClick: boolean
+  /** Spec 020-4 (the phone): false = no compact toolbar (the phone shows its own panel). Desktop leaves it on. */
+  toolbar?: boolean
+  /** Spec 020-4 (the phone): handle hit targets of 44 × 44 px. Desktop leaves it off. */
+  coarseHandles?: boolean
 }) {
   const t = useT()
   const dragRef = useRef<Drag | null>(null)
@@ -120,17 +128,32 @@ export function PdfTypewriterSelection({
           onEdit()
         }}
       />
-      {TYPEWRITER_HANDLES.map((handle) => (
-        <span
-          key={handle}
-          data-tw-handle={handle}
-          style={{ position: 'absolute', left: POS[handle][0], top: POS[handle][1], width: 9, height: 9, marginLeft: -4.5, marginTop: -4.5, background: '#fff', border: '1.5px solid #1E88E5', borderRadius: 2, pointerEvents: 'auto', cursor: CURSOR[handle], touchAction: 'none' }}
-          onPointerDown={begin(handle)}
-          onPointerMove={move}
-          onPointerUp={end(true)}
-          onPointerCancel={end(false)}
-        />
-      ))}
+      {TYPEWRITER_HANDLES.map((handle) =>
+        coarseHandles ? (
+          <span
+            key={handle}
+            data-tw-handle={handle}
+            style={{ position: 'absolute', left: POS[handle][0], top: POS[handle][1], width: COARSE_HANDLE_PX, height: COARSE_HANDLE_PX, marginLeft: -COARSE_HANDLE_PX / 2, marginTop: -COARSE_HANDLE_PX / 2, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'auto', touchAction: 'none' }}
+            onPointerDown={begin(handle)}
+            onPointerMove={move}
+            onPointerUp={end(true)}
+            onPointerCancel={end(false)}
+          >
+            <span aria-hidden style={{ width: 13, height: 13, background: '#fff', border: '1.5px solid #1E88E5', borderRadius: 3, pointerEvents: 'none' }} />
+          </span>
+        ) : (
+          <span
+            key={handle}
+            data-tw-handle={handle}
+            style={{ position: 'absolute', left: POS[handle][0], top: POS[handle][1], width: 9, height: 9, marginLeft: -4.5, marginTop: -4.5, background: '#fff', border: '1.5px solid #1E88E5', borderRadius: 2, pointerEvents: 'auto', cursor: CURSOR[handle], touchAction: 'none' }}
+            onPointerDown={begin(handle)}
+            onPointerMove={move}
+            onPointerUp={end(true)}
+            onPointerCancel={end(false)}
+          />
+        ),
+      )}
+      {toolbar ? (
       <div
         role="toolbar"
         aria-label={t('reader.pdf.typewriter.toolbar')}
@@ -148,6 +171,7 @@ export function PdfTypewriterSelection({
           {t('common.actions.delete')}
         </button>
       </div>
+      ) : null}
     </div>
   )
 }

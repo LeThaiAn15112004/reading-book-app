@@ -7,7 +7,13 @@ apply.
 
 **Created**: 2026-12-01 · **Rewritten**: 2026-12-03
 
-**Status**: Draft
+**Status**: Implemented (2026-12-03) — automated checks green (`npm run check`); the keyboard trial and the device pass
+(quickstart.md T1 / T2 and rows 1 – 16) are still open.
+
+**Trial result**: not run yet (no device in this session) — the IME-proof text-field fallback is used
+(`TYPEWRITER_INPUT_MODE = 'field'` in `source/app/screens/Reader/phone/logic/typewriterInputMode.ts`). Run quickstart.md
+T1 (in place) and T2 (field) on `/spike/typewriter` in a development build with Gboard and Samsung Keyboard, record the
+date, keyboards and failures here, and switch to `'inPlace'` only if T1 gives 20 / 20.
 
 **Depends on**: 020-1 (Tools panel, options sheet, chip), 020-3 (Draw-tool touch rules, selection guard, Undo / Redo by
 the chip).

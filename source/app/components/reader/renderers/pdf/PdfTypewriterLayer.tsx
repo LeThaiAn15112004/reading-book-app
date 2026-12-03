@@ -118,6 +118,8 @@ export function PdfPageTypewriters({
   onEdit,
   onDelete,
   onProperties,
+  toolbar = true,
+  coarseHandles = false,
   children,
 }: {
   marks: readonly PdfTypewriterMark[]
@@ -132,6 +134,9 @@ export function PdfPageTypewriters({
   onEdit?: (id: string) => void
   onDelete?: (id: string) => void
   onProperties?: (id: string) => void
+  /** Spec 020-4 (the phone): see `PdfTypewriterSelection`. */
+  toolbar?: boolean
+  coarseHandles?: boolean
   children?: ReactNode
 }) {
   const { ready } = useTypewriterFonts()
@@ -161,6 +166,8 @@ export function PdfPageTypewriters({
           onDelete={() => onDelete?.(selected.id)}
           onProperties={() => onProperties?.(selected.id)}
           editOnClick={editOnClick}
+          toolbar={toolbar}
+          coarseHandles={coarseHandles}
         />
       ) : null}
       {children}
