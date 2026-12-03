@@ -41,6 +41,8 @@ type NetworkFailure = { kind: NetworkFailureKind; httpStatus?: number; started: 
 type NetworkVerdict = 'offline' | 'refused' | 'cancelled'
 ```
 
+- `class NetworkFailureError extends Error { failure: NetworkFailure }` lives here too: a plain class in core, used by
+  Main, the cloud connector and the shared UI (never defined under `platforms/electron/`).
 - `started` is true once response headers arrived. An attempt counts only if it started (clarification 3).
 - `classifyFetchError(error)` (pure, string and code based) gives the kind of a raw `fetch` error. Main and the renderer
   (cloud catalog) use the same rule.

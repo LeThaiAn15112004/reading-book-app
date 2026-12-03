@@ -114,8 +114,10 @@ before this phase is done.
   `reduceConnectivity(state, event, now) → { state, effects }`, using the constants of T001. Make T004 pass.
 - [ ] T007 [P] Implement `CORE/app-models/network-failure.ts`: the types `NetworkFailureKind` (`'no-response' |
   'connection-lost' | 'unreachable' | 'refused' | 'cancelled'`), `NetworkFailure = { kind; httpStatus?: number;
-  started: boolean }` and `NetworkVerdict`, plus `classifyFetchError(error, abortReason?)` and `verdictOf(failure,
-  reachable)`. Make T005 pass.
+  started: boolean }` and `NetworkVerdict`, the plain class `NetworkFailureError extends Error { readonly failure:
+  NetworkFailure }` (with `isNetworkFailureError(e)`), plus `classifyFetchError(error, abortReason?)` and
+  `verdictOf(failure, reachable)`. The error class lives HERE, in core, so the shared UI and the cloud connector can
+  catch it without importing `platforms/electron/` (dependency rules R7 / R11). Make T005 pass.
 - [ ] T008 Export T006 / T007 from `CORE/app-models/index.ts` (and `CORE/index.ts` if app-models is re-exported there);
   `npm run sdk:typecheck`.
 
@@ -128,8 +130,8 @@ before this phase is done.
     `NO_RESPONSE_LIMIT_MS`);
   - it returns a `Response` whose body is a re-wrapped stream that aborts with reason `no-data` when no chunk arrives
     for `noDataMs` (default `NO_DATA_LIMIT_MS`), re-armed per chunk;
-  - every failure is thrown as `class NetworkFailureError extends Error { failure: NetworkFailure }`, classified by
-    `classifyFetchError`, with `started` = headers received;
+  - every failure is thrown as core's `NetworkFailureError` (import from `@core`; do NOT define an error class in this
+    file), classified by `classifyFetchError`, with `started` = headers received;
   - HTTP status ≥ 400 is NOT thrown here (callers decide);
   - a caller abort (`opts.signal` or `init.signal`) → kind `cancelled`.
 
@@ -211,7 +213,7 @@ shown state; nothing is visible yet.
 **Goal**: every N1–N4 entry point says it needs a connection before anything starts. A dead connection fails within
 15 s with the offline explanation and flips the whole app offline. Everything comes back by itself within 5 s.
 
-**Independent Test**: Wi-Fi off → Import menu, URL dialog, Cloud Sources menu and panel, Translate on a never-used
+**Independent Test**: Wi-Fi off → the Import button's dropdown (From URL marked, cloud entries disabled), URL dialog, Cloud Sources menu and panel, Translate on a never-used
 pair, Transcribe / Settings → Storage speech models each show the offline explanation without starting anything; Wi-Fi
 on → all available again within 5 s without restart (quickstart M1, M5, M6, M9).
 
@@ -263,10 +265,30 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
   `downloadStarted?: boolean` to `ImportResult` and `'offline' | 'server_unreachable' | 'connection_dropped' |
   'cloud_account_unlinked'` to `ImportErrorCode` in `MAIN/ipc/api-types.ts`. Mirror the two new codes in
   `CORE/app-models/import-client.ts` if it lists codes. Record the files.
-- [ ] T024 [P] [US1] `APP/components/import/ImportMenu.tsx` (both the wide buttons and `ImportDropdown`): read
-  `useIsOnline()`; offline, the "From URL" entry keeps working but shows the `network.label.needsConnection` mark
-  (visible text + icon, not colour only) with the detail in `aria-describedby`. `APP/components/import/ImportUrlDialog.tsx`:
-  offline, show `network.url.dialogOffline` above the Add button; Add still queues the job (Story 1 sc. 1, FR-003).
+- [ ] T024 [US1] Turn the Import control into ONE "Import" button with a dropdown (FR-003, research R9 "Import
+  dropdown"):
+  - in `APP/components/import/ImportMenu.tsx`, remove the separate wide-viewport buttons and use the dropdown (today's
+    `ImportDropdown`, generalised) on every width, for both sizes `md` (top bar) and `lg` (empty state);
+  - the button label is a new `import.menu.importButton` ("Import" / vi per glossary);
+  - entries, in order: Add file, From URL, Audiobook ZIP (only when `features.audiobookZipImportEnabled`; keep its
+    spinner / progress label), then a separator, then Google Drive / Dropbox / OneDrive. Product names are not
+    translated (`// i18n-ignore: product name`). A provider this build does not offer is disabled with
+    `cloudProviderUnavailableLabel` from `APP/hooks/app/cloudProviderAvailabilityStore.ts`;
+  - add a prop `onFromCloud: (provider: 'google_drive' | 'dropbox' | 'onedrive') => void`. In
+    `APP/screens/Library/components/layout/LibraryTopBar.tsx` and `LibraryEmptyState.tsx`, wire it to the Library's
+    `onStubNav('cloud-google-drive' | 'cloud-dropbox' | 'cloud-onedrive')` (the same path `AppMenubar` uses), passed
+    down from `useLibraryScreen`;
+  - keyboard and ARIA: `aria-haspopup="menu"` + `aria-expanded` on the button; `role="menu"` / `menuitem`; Up / Down
+    move; Enter / Space choose; Esc and an outside click close; focus returns to the button; `focus-ring` utility;
+  - offline (`useIsOnline()`): From URL stays enabled with the `network.label.needsConnection` mark (visible text +
+    icon, not colour only, detail in `aria-describedby`). Each cloud entry stays visible, `aria-disabled="true"`, not
+    activatable, with `network.cloud.entryLabel` / `entryDetail` (param = provider display name). Add file / ZIP are
+    unchanged;
+  - the Mobile host branch (single "Add file" button) is unchanged.
+
+  Also, in `APP/components/import/ImportUrlDialog.tsx`, offline, show `network.url.dialogOffline` above the Add button;
+  Add still queues the job (Story 1 sc. 1). Add `import.menu.importButton` (+ an aria label) to
+  `I18N/import.ts` (en + vi).
 - [ ] T025 [P] [US1] In `APP/components/chrome/AppMenubar.tsx`, the Cloud Sources provider entries
   (`cloud-google-drive` / `cloud-dropbox` / `cloud-onedrive`) offline stay in the menu with `aria-disabled="true"`,
   cannot be activated, and show `network.cloud.entryLabel` with `entryDetail` (param = the provider's display name).
@@ -276,12 +298,13 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
     (`cloudApi.getAccessToken`) and calls `pullCatalog`. When offline it does nothing and returns.
   - In `MAIN/host-adapters/external-libraries/composite-connector.ts` `pullCatalog`, a failure classified (core
     `classifyFetchError`) as `no-response` / `connection-lost` / `unreachable` does NOT call
-    `repository.updateSyncMetadata(…, errorMsg)` and is rethrown as a `NetworkFailureError`. Only an HTTP 401 / 403
+    `repository.updateSyncMetadata(…, errorMsg)` and is rethrown as core's `NetworkFailureError` (from `@core`). Only an HTTP 401 / 403
     after a refresh records the error (provider refusal).
   - In the three `*-sync-service.ts` / `*-file-service.ts` catalogue `fetch` calls under
     `MAIN/host-adapters/services/{onedrive,dropbox,google-drive}/`, add `signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS)`
     (combined with any existing signal).
-  - `useCloudSources.sync` catches the `NetworkFailureError`, calls `connectivityApi.reportFailure(kind)`, keeps the
+  - `useCloudSources.sync` recognises it with `isNetworkFailureError` from `@core` (never an import from
+    `platforms/electron/`), calls `connectivityApi.reportFailure(kind)`, keeps the
     list on screen and shows no error toast.
 
   Record the Main files.
@@ -371,7 +394,8 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - (e) `suspendForQuit()` cancels the pick jobs, puts the running URL job back to `waiting` without an attempt, then
     saves the snapshot, then reports `running: 0`;
   - (f) restore from a saved snapshot keeps the order;
-  - (g) a restored cloud job whose provider is not linked → `failed cloud_account_unlinked`;
+  - (g) a restored cloud job whose provider is not linked (fake check registered through `registerLinkedProviderCheck`)
+    → `failed cloud_account_unlinked`; with no check registered → it stays waiting;
   - (h) the notice store emits one notice per shown change only when network jobs exist.
 
   Exit 1 on failure.
@@ -415,10 +439,12 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - `outcomeOf` maps `errorCode 'offline'` → `{ kind: 'connection-lost', started: result.downloadStarted === true }`;
   - expose `suspendForQuit(): Promise<void>` (contract import-queue-offline "Quit"), and change the
     `importApi.onCancelAll` handler to call it;
-  - in `startImportQueue()`, load the snapshot on Desktop too (`api.importQueue` now exists there). Before pumping a
-    restored cloud job, check its provider is linked (`getAllExternalLibrariesStatus` / the linked-libraries status);
-    if not, finish it `failed` `{ code: 'cloud_account_unlinked', message: { key:
-    'network.queue.relinkProvider', params: { provider } } }`;
+  - in `startImportQueue()`, load the snapshot on Desktop too (`api.importQueue` now exists there);
+  - add `registerLinkedProviderCheck(fn: (provider: 'google_drive' | 'dropbox' | 'onedrive') => Promise<boolean>)`,
+    the same pattern as `registerZipJobRunner`. This file MUST NOT import anything from
+    `platforms/electron/host-adapters` (R11). Before running a restored cloud job, call the registered check. `false` →
+    finish it `failed` `{ code: 'cloud_account_unlinked', message: { key: 'network.queue.relinkProvider', params: {
+    provider } } }`. No check registered yet → leave the job waiting and pump again when one is registered;
   - `afterChange` reports `network` in `importApi.reportActivity(running, waiting, network)`.
 - [ ] T040 [US2] Add the Desktop queue persistence (research R6):
   - add `ImportQueueChannels` (`load: 'importQueue:load'`, `save: 'importQueue:save'`) to `MAIN/ipc/channels.ts`;
@@ -471,6 +497,11 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - the elapsed-seconds counter of spec 016 does not run for a waiting job;
   - status changes are announced by the card's existing polite live region, with no focus move (FR-011).
 - [ ] T045 [US2] Move cloud downloads into the queue:
+  - in `APP/hooks/app/useLinkedLibraries.ts` (already the R11 exception that reads the cloud connector), export
+    `registerCloudLinkCheck()`, which calls `registerLinkedProviderCheck(async (p) =>
+    (await getSharedConnector().getProviderInfo(p)).status === 'linked')`. Call it once from `APP/App.tsx` before
+    `startImportQueue()` on the Desktop host only (`isFeatureAvailable('urlImport')`). Run `npm run check:boundaries`:
+    no new exception may be needed;
   - in `APP/screens/Library/logic/useCloudSources.ts`, `download(provider, entry)` calls
     `useImportQueueStore.getState().addCloud(provider, entry)` instead of `cloudApi.downloadAndImport`. Remove
     `downloadingId` / per-entry progress / the result toasts (the queue card shows them). The duplicate case is shown
@@ -607,7 +638,7 @@ the tap.
   Desktop `import-queue.json`, model refusal / cleanup, the optional `connectivity` group (absent on the phone), and the
   spikes `spike:network:main|queue`. Add the two spikes to the Commands list.
 - [ ] T063 Run the whole gate `npm run check` and fix until green.
-- [ ] T064 Ask the user to run the manual checks M1–M14 of `specs/021-offline-network-handling/quickstart.md` (real
+- [ ] T064 Ask the user to run the manual checks M0–M14 of `specs/021-offline-network-handling/quickstart.md` (real
   Wi-Fi off, a hosts-file black hole, a OneDrive online-only file, NVDA, Tiếng Việt) and record their results in
   `quickstart.md`. The agent does not toggle the machine's network itself.
 
@@ -657,7 +688,7 @@ T009 guarded-fetch.ts       ∥ T010 reachability-check.ts   ∥ T016 bridge/con
 
 ```text
 T019 offline-wording.test.ts ∥ T020 spike URL scenarios ∥ T021 network.ts texts
-then T024 ImportMenu/ImportUrlDialog ∥ T025 AppMenubar   (after T022/T023)
+then T024 ImportMenu dropdown + ImportUrlDialog ∥ T025 AppMenubar   (after T021)
 ```
 
 ### User Story 2

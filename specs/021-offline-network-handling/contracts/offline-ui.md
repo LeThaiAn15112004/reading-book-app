@@ -11,7 +11,8 @@ with no reload. Marks use text or an icon besides colour (FR-011).
 
 | Surface (file) | Online | Offline |
 |---|---|---|
-| Import menu "From URL" (`components/import/ImportMenu.tsx`, `ImportUrlDialog.tsx`) | as today | stays enabled, marked "Needs an internet connection". The dialog says the book will be added when back online; Add queues the job |
+| Import button + dropdown (`components/import/ImportMenu.tsx`, used by `screens/Library/components/layout/LibraryTopBar.tsx` and `LibraryEmptyState.tsx`) | ONE "Import" button on every width; dropdown: Add file, From URL, Audiobook ZIP (flag), Google Drive, Dropbox, OneDrive; a cloud entry opens that provider's Cloud Sources panel | Add file / ZIP unchanged; From URL stays enabled, marked "Needs an internet connection"; each cloud entry visible, disabled, "Needs an internet connection to see your files on <provider>" |
+| URL dialog (`components/import/ImportUrlDialog.tsx`) | as today | says the book will be added when back online; Add queues the job |
 | Cloud Sources menu provider entries (`components/chrome/AppMenubar.tsx`) | as today | visible, disabled, "Needs an internet connection to see your files on <provider>" |
 | Cloud panel (`screens/Library/components/cloud/CloudSourcesHub.tsx`, `logic/useCloudSources.ts`) | as today; choosing a file queues it (no per-row toast) | linked accounts stay linked + "You're offline — files can't be listed"; Link / Sync now disabled with the reason; a list already on screen stays with "You're offline — this list may be out of date", and its rows can still be queued; reassurance line |
 | Import queue card / pill / placeholders (`ImportQueueCard.tsx`, `ImportQueueList.tsx`, `importQueueText.ts`, `ImportPlaceholder*.tsx`) | as spec 016 | network jobs show "Waiting for connection" + Cancel; card shows the reassurance line; `connection_dropped` → "couldn't be added because the connection kept dropping" + Try again + Remove |

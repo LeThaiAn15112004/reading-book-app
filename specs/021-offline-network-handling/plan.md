@@ -104,7 +104,7 @@ specs/021-offline-network-handling/
 source/core/src/
 ├── app-models/
 │   ├── connectivity.ts           # NEW: reducer (raw / shown / reason / checks), 2 s steadiness, 30 s re-check
-│   ├── network-failure.ts        # NEW: NetworkFailure kinds, classifyFetchError, verdict mapping
+│   ├── network-failure.ts        # NEW: NetworkFailure kinds, NetworkFailureError class, classifyFetchError, verdicts
 │   ├── connectivity-notice.ts    # NEW: FR-015 notice text from counts
 │   ├── import-queue.ts           # attempts, cloud source fields, connection-lost outcome, nextToRun({online}),
 │   │                             #   jobView, needsNetwork, activityOf.network, snapshot attempts, restore rules
@@ -143,9 +143,10 @@ source/app/
 ├── hooks/app/connectivityStore.ts, connectivityNoticeStore.ts   # NEW
 ├── hooks/library/importQueueStore.ts   # online-aware pump, cloud jobs, connection-lost, suspendForQuit, Desktop restore
 ├── components/chrome/ConnectivityNotice.tsx (NEW), AppMenubar.tsx
-├── components/import/ImportMenu.tsx, ImportUrlDialog.tsx, ImportQueueCard.tsx, ImportQueueList.tsx,
+├── components/import/ImportMenu.tsx (one Import button + dropdown incl. cloud providers), ImportUrlDialog.tsx, ImportQueueCard.tsx, ImportQueueList.tsx,
 │   importQueueText.ts, ImportPlaceholder*.tsx
 ├── components/reader/ReaderOpeningScreen.tsx
+├── screens/Library/components/layout/LibraryTopBar.tsx, LibraryEmptyState.tsx   # wire onFromCloud → onStubNav
 ├── screens/Library/components/cloud/CloudSourcesHub.tsx, screens/Library/logic/useCloudSources.ts,
 │   hooks/app/useLinkedLibraries.ts, platforms/electron/host-adapters/external-libraries/composite-connector.ts
 ├── screens/Reader/components/translation/TranslationPopover.tsx (+ its store)
@@ -167,7 +168,8 @@ gets nothing new.
    - core `config/network.ts`, `connectivity.ts`, `network-failure.ts` + tests;
    - guarded fetch, reachability check, monitor, `connectivity:*` IPC, bridge, renderer store;
    - `network` catalogue area (en + vi) and the wording test.
-2. **US1, know before trying (P1)**: the offline marks on the Import menu, URL dialog, Cloud menu and panel,
+2. **US1, know before trying (P1)**: the Import button's dropdown (Add file / URL / ZIP / cloud providers) and the
+   offline marks on it, the URL dialog, Cloud menu and panel,
    translation popover and speech-model entries; cloud panel `sync` without `link()` and no error status offline;
    the 15 s dead-connection path that flips the app offline.
 3. **US2, imports wait (P1)**:

@@ -40,7 +40,8 @@ written (FR-007).
   Desktop Main keeps only network jobs (data-model "Queue snapshot").
 - At start, `startImportQueue()` loads the snapshot (Desktop too), restores the jobs in order (a running network job →
   `waiting`), and pumps once connectivity is known.
-- A restored cloud job is checked against the linked providers before it runs. Not linked → `failed
+- A restored cloud job is checked against the linked providers before it runs, through the check registered with
+  `registerLinkedProviderCheck` (the store never imports `host-adapters`, R11). Not linked → `failed
   cloud_account_unlinked`.
 
 ## Quit (spec 016 quit guard, FR-013)

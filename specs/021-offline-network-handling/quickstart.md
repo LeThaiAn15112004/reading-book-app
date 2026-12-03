@@ -20,7 +20,8 @@ OS still online ("dead connection").
 
 | # | Steps | Expected |
 |---|---|---|
-| M1 | Offline: open Import menu, Cloud Sources, Translate on a never-used pair, Transcribe / Settings → Storage | every entry shows the offline explanation within 1 s; nothing spins (SC-001); Cloud entries disabled; From URL usable |
+| M0 | Online: click the Import button (top bar and empty state, wide and narrow window) | one dropdown: Add file, From URL, Audiobook ZIP (when on), Google Drive / Dropbox / OneDrive; a cloud entry opens that provider's Cloud Sources panel; keyboard-only works (arrows, Enter, Esc returns focus) |
+| M1 | Offline: open the Import dropdown, Cloud Sources, Translate on a never-used pair, Transcribe / Settings → Storage | every entry shows the offline explanation within 1 s; nothing spins (SC-001); cloud entries disabled; From URL usable |
 | M2 | Offline: add a URL, then "Add file" a local EPUB | URL job "Waiting for connection"; the EPUB is added at once (clarification 1) |
 | M3 | Connect | the URL job starts within 5 s; book appears once (SC-003); one "Back online — adding 1 book" notice |
 | M4 | Start a 90 MB URL import, cut the connection half-way | partial temp removed, job back to waiting; reconnect → restarts from 0 and finishes; library has one copy (SC-002) |

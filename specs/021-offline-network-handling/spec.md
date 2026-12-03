@@ -34,8 +34,9 @@ of them ships on the phone it follows this spec (FR-014).
 ### Session 2026-12-03
 
 - Q: When the connection is lost or comes back, does the app tell the reader on its own, and when? → A: A short
-  self-dismissing notice, ONLY when a network operation is running or waiting (URL / cloud import, model download); it
-  names what is affected and what happens next; nothing is shown while no such operation exists (FR-015).
+  self-dismissing notice, ONLY when a URL / cloud import is running or waiting (a model download reports in its own
+  panel, never in the notice); it names what is affected and what happens next; nothing is shown while no such import
+  exists (FR-015).
 - Q: Offline, what does choosing a cloud entry (Google Drive / Dropbox / OneDrive) in the Import menu do? → A: It is
   disabled with "Needs an internet connection to see your files on <provider>"; "From URL" stays usable and queues; a file
   picked from a list that was loaded before the connection dropped still joins the queue as waiting (FR-003, FR-006).
@@ -59,6 +60,12 @@ of them ships on the phone it follows this spec (FR-014).
 - Q: How many automatic attempts does a URL / cloud import get after lost connections, and does a manual "Try again"
   reset the count? → A: At most 3 download attempts in total (the first + 2 automatic retries); only an attempt that
   actually started downloading counts (waiting does not); a manual "Try again" resets the count to 0 (FR-006).
+- Q: Where do the cloud import entries live? → A: The Import control becomes one "Import" button with a dropdown on every
+  width, listing Add file, From URL, Audiobook ZIP (when its flag is on) and Google Drive / Dropbox / OneDrive; a cloud
+  entry opens that provider's Cloud Sources panel (FR-003).
+- Q: Does one failed request switch the app offline even when the internet works? → A: No — the failure is first
+  confirmed by a short check to hosts the app already uses; only when that also fails is the app offline; otherwise only
+  that server is "not responding", a refusal that is never retried by itself (FR-002, FR-005).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -77,11 +84,11 @@ connection on: each is available again within 5 s, without restarting the app.
 
 **Acceptance Scenarios**:
 
-1. **Given** the computer is offline, **When** the reader opens the Import menu, **Then** "From URL" and each cloud entry
-   stay visible but are marked "Needs an internet connection" (text, not colour only) — they are never silently hidden.
-   "From URL" stays usable: the address is entered as usual and the job waits for the connection (Story 2). Each cloud
-   entry is disabled with "Needs an internet connection to see your files on <provider>" (its file list cannot be
-   fetched; no earlier list is shown from memory).
+1. **Given** the computer is offline, **When** the reader opens the Import menu (the Import button's dropdown, FR-003),
+   **Then** "From URL" and each cloud entry stay visible but are marked "Needs an internet connection" (text, not colour
+   only) — they are never silently hidden. "From URL" stays usable: the address is entered as usual and the job waits for
+   the connection (Story 2). Each cloud entry is disabled with "Needs an internet connection to see your files on
+   <provider>" (its file list cannot be fetched; no list from an earlier session is shown).
 2. **Given** the computer is offline, **When** the reader selects text and picks Translate for a language pair whose model
    is not on the device, **Then** the panel says the pair needs a one-time download that requires an internet connection,
    with "Try again" disabled until the connection is back (it enables by itself within 5 s); no download is started. A
@@ -90,9 +97,11 @@ connection on: each is available again within 5 s, without restarting the app.
    listed as linked (never signed out) with "You're offline — files can't be listed"; "Link an account" is disabled with
    the same reason.
 4. **Given** the app believed it was online but the connection is actually dead (captive portal, broken DNS), **When** a
-   network action starts, **Then** it fails within 15 s of no response with the same offline explanation, never a
-   technical error text; from then on the whole app shows itself offline (labels, new jobs wait) without another 15 s
-   wait, and returns to online by itself within about 30 s of the connection actually working again.
+   network action starts, **Then** it fails within 15 s of no response, never with a technical error text, and a short
+   confirmation check (FR-002) decides what it was: if nothing is reachable, it gets the same offline explanation and from
+   then on the whole app shows itself offline (labels, new jobs wait) without another 15 s wait, returning to online by
+   itself within about 30 s of the connection actually working again; if the internet is reachable and only that server
+   is not, it says that server isn't responding (FR-005) and the app stays online.
 5. **Given** the connection comes back, **When** the reader is on any of these places, **Then** the offline marks go away
    by themselves within 5 s (no reload, no restart).
 
@@ -129,7 +138,7 @@ beginning and finishes; the library contains the book once, and no leftover file
    that reason at once — it is never treated as "offline" and never retried automatically.
 6. **Given** an import is running or waiting, **When** the connection is lost and later returns, **Then** one short notice
    appears at each change ("Connection lost — 1 book will be added when you're back online", then "Back online — adding 1
-   book") and dismisses itself; with no import or model download running or waiting, neither change shows anything (FR-015).
+   book") and dismisses itself; with no URL / cloud import running or waiting, neither change shows anything (FR-015).
 
 ---
 
@@ -205,19 +214,25 @@ screen explains the file is not available offline; reconnect: "Try again" opens 
   message.
 - **FR-002**: The app MUST keep ONE connectivity state per host (online / offline), from the operating system's signal,
   updated on change; it is a hint for labels and waiting, never the only proof. An actual network failure (no response
-  within 15 s, connection lost, nothing reachable) MUST switch that state to offline for the whole app, even while the OS
+  within 15 s, connection lost, host unreachable) MUST be confirmed by one short check (a lightweight request, ≤ 5 s,
+  carrying no user, book or account data, sent only to hosts the app already contacts for its own features); when that
+  check also reaches nothing, the failure MUST switch the state to offline for the whole app, even while the OS
   says online — every entry point then shows its offline label and new URL / cloud jobs wait at once, with no further 15 s
   wait. While offline-by-failure and the OS says online, the app MUST re-check about every 30 s and on every OS network
   change, with a lightweight request that carries no user, book or account data, and MUST return to online as soon as one
   succeeds (waiting jobs then start, FR-006). An OS "offline" signal stops the re-checks until the OS reports a change.
-- **FR-003**: While offline, each N1 – N4 entry point MUST stay visible and be labelled with the reason ("Needs an internet
+- **FR-003**: The Library's Import control MUST be ONE "Import" button whose dropdown lists every way to add a book:
+  "Add file", "From URL", "Audiobook ZIP" (only while its feature flag is on) and one entry per cloud provider (Google
+  Drive, Dropbox, OneDrive; a provider this build does not offer shows the existing "unavailable" label); choosing a cloud
+  entry opens that provider's Cloud Sources panel. While offline, each N1 – N4 entry point MUST stay visible and be labelled with the reason ("Needs an internet
   connection") and, where the action cannot be deferred, be disabled; nothing may be hidden for being offline. "From URL"
   is deferrable (it queues); a cloud entry is not (its file list needs the network) and is disabled; the app MUST NOT keep
   or show a cloud file list from an earlier session.
 - **FR-004**: A network operation MUST fail with the offline explanation after 15 s without any response, and a download
   MUST count as interrupted after 30 s without receiving data.
-- **FR-005**: Failures MUST be told apart and worded for the reader: no connection / connection lost; the server refused
-  or did not find it (with the reason); the file is not a supported book. Technical error text is never shown.
+- **FR-005**: Failures MUST be told apart and worded for the reader: no connection / connection lost; the server refused,
+  did not find it or is not responding while the internet is reachable (with the reason — a refusal, never "offline",
+  never retried by itself); the file is not a supported book. Technical error text is never shown.
 - **FR-006**: URL and cloud imports requested or interrupted while offline MUST wait in the import queue as "Waiting for
   connection", start automatically within 5 s of the connection returning (queue order, one at a time), and get at most 3
   download attempts in total (the first + 2 automatic retries after a lost connection); only an attempt that actually
@@ -246,11 +261,11 @@ screen explains the file is not available offline; reconnect: "Try again" opens 
 - **FR-014**: When an N1 – N5 operation ships on the phone, it MUST follow FR-002 – FR-016 with the phone's own
   connectivity signal.
 - **FR-015**: When the connectivity state changes (after the 2 s steadiness rule) while at least one network operation is
-  running or waiting (URL / cloud import job, model download), the app MUST show ONE short self-dismissing notice, announced
+  running or waiting — ONLY URL / cloud import jobs count — the app MUST show ONE short self-dismissing notice, announced
   politely (FR-011), that names what is affected and what happens next, e.g. "Connection lost — 2 books will be added when
   you're back online" / "Back online — adding 2 books". With no such operation, NO notice is shown (a reader who is only
-  reading is never interrupted). One notice per change, never repeated while the state holds; a model download that
-  stops shows its reason in its own panel (Story 3) and is not announced twice.
+  reading is never interrupted). One notice per change, never repeated while the state holds. A model download (N3, N4)
+  is never counted in the notice: it shows its own state and reason in its panel (Story 3).
 - **FR-016**: Every message about a missing or lost connection (labels, notices, panels, queue states, the quit
   confirmation) MUST follow ONE pattern of three short parts, in this order: (1) what cannot be done now, naming the thing
   ("The English–Vietnamese translation can't be downloaded yet"); (2) the reason, said gently — it needs an internet
@@ -296,4 +311,4 @@ screen explains the file is not available offline; reconnect: "Try again" opens 
 - Read aloud uses the operating system's voices; a voice the system streams from the network is the system's matter, and
   a failed utterance is already reported by the read-aloud error path.
 - No global "You're offline" banner or permanent indicator: reading does not need the network, so the state is shown only
-  where an action needs it, plus the event notice of FR-015 when a running or waiting network operation is affected.
+  where an action needs it, plus the event notice of FR-015 when a running or waiting URL / cloud import is affected.

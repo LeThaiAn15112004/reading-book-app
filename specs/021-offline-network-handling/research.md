@@ -87,6 +87,9 @@ global `fetch`:
 - HTTP status ≥ 400 → `refused` with the status; caller cancel → `cancelled`.
 
 Every failure is a `NetworkFailure { kind, httpStatus?, started }`, where `started` = response headers were received.
+It is thrown as `NetworkFailureError`, a plain class defined in core `app-models/network-failure.ts` (not in
+`platforms/electron/`), so the shared UI (`useCloudSources`) and the cloud connector can recognise it without importing
+Desktop host code (dependency rules R7 / R11).
 It goes through R2 before the caller sees its final kind. The four spec kinds of FR-005 map as `offline` (`no-response`
 / `connection-lost` / `unreachable` confirmed by R2), `timeout` (reported to the reader as offline, since that is what
 it means for them), `refused`, and `not-a-book` (the import pipeline's own checks).
@@ -130,7 +133,10 @@ path, the only provider whose download address is not derived from `externalId`;
 `cloud:downloadProgress` events update the running job. The panel's per-row spinner and toasts go away in favour of
 the queue card, exactly like URL imports in spec 016. A job restored after relaunch whose provider is no longer linked
 ends `failed` with `cloud_account_unlinked` ("Link your <provider> account again", Remove; never retried by itself;
-FR-013).
+FR-013). The queue store does NOT import the cloud connector (`host-adapters`, R11) to know which providers are linked:
+it exposes `registerLinkedProviderCheck(fn: (provider) => Promise<boolean>)`, the same pattern as
+`registerZipJobRunner`. The cloud code that already reads link status (`useLinkedLibraries`, the R11 exception) registers
+it at app start. With no check registered, a restored cloud job waits (treated as linked) until one is.
 
 **Rationale**: Story 2 needs cloud jobs to wait and to survive a relaunch, which only the queue does. Keeping the
 panel's own download path next to it would be a second import UI with different rules.
@@ -204,8 +210,15 @@ folder; userData leftovers are removed at once because only this app writes ther
 - Renderer catalog requests get a 15 s abort (`AbortSignal.timeout`) and are classified with the same core rule
   (`classifyFetchError`) as Main's.
 
-The spec's "Import menu cloud entries" are these Cloud Sources entries: the Import menu itself has Add file / From URL
-/ ZIP and no cloud entry.
+- **Import dropdown** (FR-003, analysis decision 2026-12-03): `components/import/ImportMenu.tsx` becomes ONE "Import"
+  button with a dropdown on every width; today the wide layout shows separate buttons and only the narrow one has a
+  dropdown. The dropdown lists Add file, From URL, Audiobook ZIP (when `features.audiobookZipImportEnabled`) and
+  Google Drive / Dropbox / OneDrive. A cloud entry calls a new `onFromCloud(provider)` prop, which `LibraryTopBar` /
+  `LibraryEmptyState` wire to the Library's `onStubNav('cloud-<provider>')` (the same path the Cloud Sources menu
+  uses). A provider this build does not offer shows `cloudProviderUnavailableLabel`. The dropdown is a `menu` with
+  `menuitem`s: arrow keys, Esc closes, focus returns to the button. The Mobile host keeps its single "Add file" button
+  (no URL or cloud there). The Cloud Sources menu (`AppMenubar`) keeps its own provider entries with the same offline
+  marks.
 
 ## R10 — Steadiness, the notice and announcements (FR-011, FR-015)
 
@@ -214,7 +227,7 @@ The spec's "Import menu cloud entries" are these Cloud Sources entries: the Impo
 - Core reducer: a raw change becomes the **shown** state only after it has held for 2 s (edge case "flaps"). Main
   broadcasts only shown changes, so waiting jobs start at most once per return and the marks never flicker.
 - `hooks/app/connectivityNoticeStore.ts` turns each shown change into at most one notice, and only when the queue has
-  network jobs running or waiting or a model download is running. The text comes from core
+  URL / cloud jobs running or waiting (model downloads are never counted, FR-015). The text comes from core
   `app-models/connectivity-notice.ts` (counts → catalogue key + params). `components/chrome/ConnectivityNotice.tsx` is
   mounted once in `App.tsx`: a `role="status"` / `aria-live="polite"` region that never takes focus, closes itself
   after 6 s and has a close button (44 × 44 on the phone, FR-011). A model download that stopped shows its reason in
