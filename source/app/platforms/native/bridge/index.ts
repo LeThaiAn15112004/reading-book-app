@@ -11,6 +11,7 @@ import { migrate } from '../db/migrate'
 import { MobileLibraryStore } from '../stores/library-store'
 import { MobileOverlayStore } from '../stores/overlay-store'
 import { createAppGroup } from './app'
+import { setAudioHostClient } from './audio-host'
 import { createBookContentSource } from './book-content'
 import type { BridgeContext } from './context'
 import { createHostClient, createWriteQueue, readBootValues, type HostClient, type HostTransport } from './host-client'
@@ -33,6 +34,7 @@ export interface MobileApiOptions {
 
 export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; ctx: BridgeContext } {
   const { client, boot } = options
+  setAudioHostClient(client)
   const db = createHostSqlDriver(client)
   const ctx: BridgeContext = {
     client,

@@ -19,6 +19,9 @@ const MOBILE_UNAVAILABLE: ReadonlySet<AppFeature> = new Set<AppFeature>([
   'fileSystemActions',
   'desktopChrome',
   'miniPlayer',
+  // Spec 022: what stays Desktop-only once audiobooks exist on the phone (FR-022).
+  'audiobookZipImport',
+  'audiobookTranscription',
 ])
 
 export function isMobileHost(): boolean {

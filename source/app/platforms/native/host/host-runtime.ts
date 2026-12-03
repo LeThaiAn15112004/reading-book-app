@@ -1,11 +1,14 @@
 /**
- * The host's service table (spec 008, M4): `sql`, `files`, `app`, behind one RPC dispatcher whose only accepted
- * origin is the UI page's (`resolveUiSource()`, T091). `files.readChunk` / `files.readCover` exist only in Expo Go.
+ * The host's service table (spec 008, M4): `sql`, `files`, `app`, `audio` (spec 022), behind one RPC dispatcher whose
+ * only accepted origin is the UI page's (`resolveUiSource()`, T091). `files.readChunk` / `files.readCover` exist only in
+ * Expo Go.
  */
 import Constants from 'expo-constants'
 import { Linking, Platform } from 'react-native'
 
 import { createAppService, type SystemBarColors } from './app-service'
+import { createNativeAudioPlayerPort } from './audio-player-port'
+import { createAudioService, type AudioPlayerPort } from './audio-service'
 import { createExpoHostFs } from './expo-host-fs'
 import { openExpoSqliteEngine } from './expo-sqlite-engine'
 import { createFileService } from './file-service'
@@ -72,6 +75,10 @@ export function createHostRuntime(
   }
   const importQueue = createImportQueueService(hostFs)
   const openingGate = createReaderOpeningGate()
+  // Spec 022: the native audiobook player. Its events go to the WebView as the `audio` host event; removing a book
+  // ends the session that holds it first (contract host-audio-service.md, "Host-internal").
+  const audioPort: AudioPlayerPort = createNativeAudioPlayerPort()
+  const audio = createAudioService({ port: audioPort, emit: (payload) => send('audio', payload) })
 
   const services: ServiceTable = {
     sql: createSqlService(lazySql),
@@ -83,7 +90,9 @@ export function createHostRuntime(
       emitProgress: (payload) => send('importProgress', payload),
       yieldToEvents: nextTick,
       whenNotOpening: () => openingGate.whenNotOpening(),
+      beforeRemoveBook: (bookId) => audioPort.closeIfBook(bookId, 'removed'),
     }),
+    audio: audio.methods,
     app: {
       ...createAppService({
         info: { version: boot.appVersion, platform, osVersion: boot.osVersion },

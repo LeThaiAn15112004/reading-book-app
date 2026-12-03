@@ -7,6 +7,8 @@
 import { createReaderOpeningGate, type ReaderOpeningGate } from '../host/reader-opening-gate'
 import { DatabaseSync } from 'node:sqlite'
 import { createAppService } from '../host/app-service'
+import { createAudioService } from '../host/audio-service'
+import { FakeAudioPlayer } from './fake-audio-player'
 import { createFileService, type ByteReader, type HostFs, type PickedDocument } from '../host/file-service'
 import { RPC_VERSION, type BootValues, type HostEvent, type ImportProgressPayload } from '../host/protocol'
 import { createRpcDispatcher } from '../host/rpc'
@@ -183,6 +185,8 @@ export interface FakeHostOptions {
   /** Expo Go mode: no local server, `files.readChunk` / `files.readCover`. Default true. */
   devChunks?: boolean
   fs?: MemoryFs
+  /** Spec 022: the native audio player stand-in. */
+  audio?: FakeAudioPlayer
 }
 
 export interface FakeHost {
@@ -199,6 +203,8 @@ export interface FakeHost {
   settle(): Promise<void>
   /** Spec 017 (US3): the host's reader-opening gate (`app.setReaderOpening`). */
   gate: ReaderOpeningGate
+  /** Spec 022: the native audio player stand-in behind the host `audio` service. */
+  audio: FakeAudioPlayer
 }
 
 let uuidCounter = 0
@@ -215,11 +221,13 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
   sql.db.exec('PRAGMA foreign_keys = ON')
   const requests: string[] = []
   const gate = createReaderOpeningGate()
+  const audioPlayer = options.audio ?? new FakeAudioPlayer()
   let receive: (json: string) => void = () => {}
   const deliver = (message: unknown) => {
     const json = JSON.stringify(message)
     setTimeout(() => receive(json), 0)
   }
+  const audio = createAudioService({ port: audioPlayer, emit: (payload) => deliver({ v: RPC_VERSION, event: 'audio', payload }) })
   const dispatcher = createRpcDispatcher({
     allowedOrigin: UI_ORIGIN,
     services: {
@@ -230,7 +238,9 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
         emitProgress: (payload: ImportProgressPayload) => deliver({ v: RPC_VERSION, event: 'importProgress', payload }),
         yieldToEvents: () => new Promise((resolve) => setTimeout(resolve, 0)),
         whenNotOpening: () => gate.whenNotOpening(),
+        beforeRemoveBook: (bookId) => audioPlayer.closeIfBook(bookId, 'removed'),
       }),
+      audio: audio.methods,
       app: createAppService({
         info: { version: '1.0.0', platform: 'android', osVersion: '15' },
         openUrl: async () => {},
@@ -264,6 +274,7 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
     emit: (event, payload) => deliver({ v: RPC_VERSION, event, payload }),
     settle: () => new Promise((resolve) => setTimeout(resolve, 5)),
     gate,
+    audio: audioPlayer,
   }
 }
 

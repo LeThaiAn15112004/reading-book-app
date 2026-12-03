@@ -1,4 +1,6 @@
 export {
+  durationMetadataPatch,
+  metadataDurationSeconds,
   normalizeGenreNames,
   parseGenres,
   parseMetadata,

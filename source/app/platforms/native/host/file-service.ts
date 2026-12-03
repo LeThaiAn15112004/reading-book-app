@@ -87,6 +87,11 @@ export interface FileServiceOptions {
   /** Spec 017 (US3, FR-018): waits while a book opens in the WebView (≤ 10 s); undefined = nothing to wait for. */
   whenNotOpening?: () => Promise<void> | undefined
   newPickId?: () => string
+  /**
+   * Spec 022 (contract host-audio-service.md, "Host-internal"): runs before a book's files are removed — ends the native
+   * listening session if it holds that book and drops its checkpoint entry.
+   */
+  beforeRemoveBook?: (bookId: string) => Promise<void>
   /** Spec 016 (FR-013b): keeps the pick map across launches (`import-picks.json`, host only). */
   pickStore?: { load(): Map<string, PickedDocument>; save(map: Map<string, PickedDocument>): void }
 }
@@ -444,8 +449,11 @@ export function createFileService(options: FileServiceOptions) {
   }
 
   /** Only `books/{uuid}/` and `covers/{uuid}.png`: the id is a validated UUID, so nothing else can be named. */
-  function removeBook(raw: unknown): { removed: true } {
+  async function removeBook(raw: unknown): Promise<{ removed: true }> {
     const bookId = requireUuid(argsObject(raw).bookId, 'bookId')
+    // Spec 022: a playing book stops (checkpoint written, controls removed) before its file goes. A failure here must not
+    // keep the book's files: removal goes on.
+    await options.beforeRemoveBook?.(bookId).catch(() => undefined)
     fs.remove(bookDir(bookId))
     fs.remove(coverFile(bookId))
     return { removed: true }

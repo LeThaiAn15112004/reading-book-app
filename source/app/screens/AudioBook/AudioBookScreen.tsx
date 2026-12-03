@@ -279,7 +279,8 @@ export function AudioBookScreen({ bookId }: { bookId: string }) {
       alive = false
     }
   }, [])
-  const transcriptionEnabled = features.audiobookTranscriptionEnabled && platformSupported
+  const transcriptionEnabled =
+    features.audiobookTranscriptionEnabled && isFeatureAvailable('audiobookTranscription') && platformSupported
   const railTabs = transcriptionEnabled ? AUDIO_SIDEBAR_TABS_ALL : AUDIO_SIDEBAR_TABS_NO_TRANSCRIPT
   const activeTab: SidebarTab = tab
   const setOpen = useCallback((next: boolean) => {

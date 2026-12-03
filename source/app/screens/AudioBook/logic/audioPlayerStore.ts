@@ -36,11 +36,14 @@ import { audioApi, libraryApi, overlayApi } from '../../../bridge'
 import { registerSessionFlushHandler } from '../../Reader/logic/session/sessionFlushRegistry'
 import { useListeningPrefsStore } from './listeningPrefsStore'
 import { getUiLanguage, type UiText } from '../../../i18n'
+import { audioSource, createAudioElement, type AudioElementLike } from '../../../platforms/audioElement'
 
 /**
- * The audiobook player. One module-level `<audio>` element at a time (so two books can never play
- * together); the store only mirrors its state for React. The element streams from the Main-owned
- * `rb-audio://local/{bookId}` protocol (HTTP Range) — the file never crosses IPC or enters JS memory.
+ * The audiobook player. One module-level media element at a time (so two books can never play
+ * together); the store only mirrors its state for React. The element comes from the platform adapter
+ * `platforms/audioElement` (spec 022): on Desktop a real `<audio>` streaming from the Main-owned
+ * `rb-audio://local/{bookId}` protocol (HTTP Range) — the file never crosses IPC or enters JS memory; on the phone a
+ * `NativeAudioElement` that drives the native player (background playback, system controls).
  *
  * ONE canonical position: `positionSeconds` = `HTMLMediaElement.currentTime`. The Book / Chapter scope
  * only changes how the timeline is derived from it (SDK `timelineView`); switching scope never moves
@@ -206,10 +209,12 @@ const INITIAL = {
   lastAddedNote: null as { id: string; trackId: string } | null,
 }
 
-/** `rb-audio://local/{bookId}` (a single-file audiobook) or `…/{bookId}/{trackId}` (one track of a multi-track one). */
+/**
+ * The element's source for a book (or one track of a multi-track one): `rb-audio://local/{bookId}[/{trackId}]` on Desktop,
+ * the native player's token on the phone (`platforms/audioElement`).
+ */
 export function audioStreamUrl(bookId: string, trackId?: string): string {
-  const base = `rb-audio://local/${encodeURIComponent(bookId)}`
-  return trackId === undefined ? base : `${base}/${encodeURIComponent(trackId)}`
+  return audioSource(bookId, trackId)
 }
 
 /**
@@ -247,7 +252,7 @@ function newId(): string {
 }
 
 // ---- module-level, non-reactive ----
-let audio: HTMLAudioElement | null = null
+let audio: AudioElementLike | null = null
 let detachListeners: (() => void) | null = null
 let unregisterFlush: (() => void) | null = null
 let saveTimer: ReturnType<typeof setInterval> | null = null
@@ -413,7 +418,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
    * The current track cannot be played. Only that track is marked: the screen-level `status` stays `ready` (so the player
    * and the track list stay on screen), nothing is saved for it, and any other track can be chosen right away.
    */
-  const trackFailed = (el: HTMLAudioElement) => {
+  const trackFailed = (el: AudioElementLike) => {
     if (el !== audio) return
     el.pause()
     const { tracks, trackIndex, trackErrors } = get()
@@ -465,7 +470,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
     // Only a Note jump with a settled origin keeps a fallback; every other way of opening a track drops any older one.
     pendingJump = options.origin ? { token, originIndex: options.origin.index, originSeconds: options.origin.seconds } : null
     lastSaved = null // the new track's first timer-save must not be judged against the old track's position
-    const el = new Audio()
+    const el = createAudioElement()
     el.preload = 'metadata'
     audio = el
     const rate = clampPlaybackRate(get().playbackRate)
@@ -676,7 +681,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
           scope: isProgressScope(progress?.scope) ? progress.scope : 'book',
         })
 
-        const el = new Audio()
+        const el = createAudioElement()
         el.preload = 'metadata'
         audio = el
         const rate = clampPlaybackRate(progress?.playbackRate ?? 1)
@@ -701,8 +706,11 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
             syncDuration()
             if (!restored) {
               restored = true
-              const start = resolveRestorePosition(progress?.positionSeconds, el.duration)
-              if (start > 0) el.currentTime = start
+              // Spec 022 (research R11): on the phone, an element that adopted a session the native player was already
+              // running keeps its live position — the saved one can only be older. Desktop's element never attaches.
+              const attached = el.attachedToRunningSession === true
+              const start = attached ? el.currentTime : resolveRestorePosition(progress?.positionSeconds, el.duration)
+              if (start > 0 && !attached) el.currentTime = start
               set({ positionSeconds: start })
             }
             set({ status: 'ready', buffering: false })

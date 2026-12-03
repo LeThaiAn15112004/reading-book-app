@@ -1,12 +1,23 @@
 export { parseByteRange, type ByteRange } from './byte-range.js'
 export {
   AUDIO_FORMAT_KEYS,
+  PHONE_AUDIO_PLAYBACK_STATUS,
   audioFormatFromExtension,
   audioMimeForFormat,
   audioPlaybackStatus,
   isAudioFormat,
+  phoneAudioPlaybackStatus,
+  phoneImportableAudioFormats,
   type AudioPlaybackStatus,
+  type PhoneAudioPlaybackStatus,
 } from './audio-formats.js'
+export {
+  acceptAudioFile,
+  audioAcceptanceLabel,
+  type AudioAcceptance,
+  type AudioRefusalReason,
+} from './audio-probe.js'
+export { mapParsedChapters, type MappedChapter, type ParsedChapterLike } from './audio-chapters-map.js'
 export {
   MAX_PLAYBACK_RATE,
   MIN_PLAYBACK_RATE,

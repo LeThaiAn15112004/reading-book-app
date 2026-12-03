@@ -73,7 +73,10 @@ describe('audiobook transcription release gate', () => {
     expect(runtime).toMatch(/isEnabled:\s*\(\)\s*=>\s*features\.audiobookTranscriptionEnabled\s*&&\s*isTranscriptionPlatformSupported\(\)/)
 
     const screen = readFileSync(fileURLToPath(new URL('../../../app/screens/AudioBook/AudioBookScreen.tsx', import.meta.url)), 'utf8')
-    expect(screen).toMatch(/features\.audiobookTranscriptionEnabled\s*&&\s*platformSupported/)
+    // Spec 022: the phone hides it too (`isFeatureAvailable('audiobookTranscription')` is false on the Mobile host).
+    expect(screen).toMatch(
+      /features\.audiobookTranscriptionEnabled\s*&&\s*isFeatureAvailable\('audiobookTranscription'\)\s*&&\s*platformSupported/,
+    )
     expect(screen).toMatch(/info\.transcriptionSupported/)
   })
 })

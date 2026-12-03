@@ -17,6 +17,22 @@ export interface BookMetadataJson extends SignatureMetadataFields {
   fileSizeBytes?: number | null
   pageCount?: number | null
   description?: string | null
+  /**
+   * Spec 022 (research R13): an audiobook's length in seconds, measured on the phone by the native probe at import.
+   * Only "> 0 and finite"; absent otherwise. Written and read by the phone only — Desktop never writes it and ignores it.
+   */
+  durationSeconds?: number | null
+}
+
+/** `metadata.durationSeconds` when it is a usable length (> 0 and finite), else undefined. */
+export function metadataDurationSeconds(metadata: BookMetadataJson): number | undefined {
+  const d = metadata.durationSeconds
+  return typeof d === 'number' && Number.isFinite(d) && d > 0 ? d : undefined
+}
+
+/** The `metadata_json` merge-patch that stores a probed duration, or `null` when the value is not a usable length. */
+export function durationMetadataPatch(seconds: unknown): { durationSeconds: number } | null {
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? { durationSeconds: seconds } : null
 }
 
 export interface ReadingStateJson {

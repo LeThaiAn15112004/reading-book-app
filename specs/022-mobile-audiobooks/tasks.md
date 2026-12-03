@@ -45,7 +45,7 @@ sleep sheet, media-session push and permission hint plug into it), so the first 
 
 **Purpose**: the two missing design contracts, the empty native module and the WebView-side parser dependency.
 
-- [ ] T001 [P] Write `specs/022-mobile-audiobooks/contracts/native-audio-element.md`: the exact `HTMLMediaElement` subset
+- [X] T001 [P] Write `specs/022-mobile-audiobooks/contracts/native-audio-element.md`: the exact `HTMLMediaElement` subset
   `source/app/screens/AudioBook/logic/audioPlayerStore.ts` uses today (list every property / method / event the store
   reads, found by reading the store: `src`, `currentTime`, `duration`, `paused`, `ended`, `playbackRate`,
   `preservesPitch`, `volume`, `muted`, `readyState`, `error`, `play()`, `pause()`, `load()`, `removeAttribute('src')`,
@@ -54,7 +54,7 @@ sleep sheet, media-session push and permission hint plug into it), so the first 
   really uses), the event ORDER the store relies on, the session-id drop rule, the foreground resync rule, and the
   optional phone extensions `setSleep(option)`, `setSessionInfo(info)` and `onSleepFired` / `onSessionEnded` hooks that
   the store and `phoneMediaSession.ts` feature-detect (Desktop's element has none).
-- [ ] T002 [P] Write `specs/022-mobile-audiobooks/contracts/phone-audiobook-ui.md`: phone player layout (cover, title /
+- [X] T002 [P] Write `specs/022-mobile-audiobooks/contracts/phone-audiobook-ui.md`: phone player layout (cover, title /
   author, chapter name, timeline with Note marks, skip back / play-pause / skip forward, row: speed, sleep, chapters,
   Notes, listening options), the bottom sheets and their `useBackClose` layers (Back closes the innermost first), the
   "Now playing" bar (FR-017: where it shows, where it never shows, height reserved, separation from `AdSlot`), the
@@ -94,31 +94,31 @@ player that can open / play / pause / seek a book by id. Every story needs these
 
 ### Core rules (moved from Desktop, behaviour-identical)
 
-- [ ] T007 [P] Write `CORE_TESTS/audio/audio-probe.test.ts` first: for every format of `AUDIO_FORMATS`, the accepted
+- [X] T007 [P] Write `CORE_TESTS/audio/audio-probe.test.ts` first: for every format of `AUDIO_FORMATS`, the accepted
   `{ container, codec }` pairs Desktop's `source/app/platforms/electron/adapters/audio.adapter.ts` accepts today, plus
   refusals (AIFF with its own reason code, extension / container mismatch, unknown codec). Copy the cases from what the
   adapter accepts now so the move is proven identical.
-- [ ] T008 [P] Write `CORE_TESTS/audio/audio-chapters-map.test.ts` first: ID3 `CHAP` / `CTOC` in seconds, MP4 `chpl` in
+- [X] T008 [P] Write `CORE_TESTS/audio/audio-chapters-map.test.ts` first: ID3 `CHAP` / `CTOC` in seconds, MP4 `chpl` in
   `timeScale` units with the end left open (for `normalizeChapters`), empty / missing tags → `[]`; inputs are plain
   objects shaped like `music-metadata`'s output (no import of the package in core).
-- [ ] T009 [P] Create `CORE/audio/audio-probe.ts`: move the container + codec acceptance table and its decision function
+- [X] T009 [P] Create `CORE/audio/audio-probe.ts`: move the container + codec acceptance table and its decision function
   out of `audio.adapter.ts` (pure; input `{ extension, container, codec }`, output accepted format or a refusal code);
   export from `CORE/audio/index.ts`. Makes T007 pass.
-- [ ] T010 [P] Create `CORE/audio/audio-chapters-map.ts`: move the parser-chapters → raw `AudioChapterDto[]` mapping out of
+- [X] T010 [P] Create `CORE/audio/audio-chapters-map.ts`: move the parser-chapters → raw `AudioChapterDto[]` mapping out of
   `source/app/platforms/electron/audio/audio-chapters.ts` (pure, plain-object input); export from `CORE/audio/index.ts`.
   Makes T008 pass.
-- [ ] T011 Point Desktop at the moved rules: `source/app/platforms/electron/adapters/audio.adapter.ts` and
+- [X] T011 Point Desktop at the moved rules: `source/app/platforms/electron/adapters/audio.adapter.ts` and
   `source/app/platforms/electron/audio/audio-chapters.ts` import from `@core` and keep only the `music-metadata` calls;
   record both Main files in `source/scripts/desktop-main-changes.json` ("moved to core, behaviour-identical, spec 022");
   run `npm run spike:audio:main`, `npm run spike:audio:store`, `npm run check:desktop-baseline` — all green, unchanged
   output. (depends on T009, T010)
-- [ ] T012 [P] Add the phone status table to `CORE/audio/audio-formats.ts`: `PHONE_AUDIO_PLAYBACK_STATUS:
+- [X] T012 [P] Add the phone status table to `CORE/audio/audio-formats.ts`: `PHONE_AUDIO_PLAYBACK_STATUS:
   Record<audioFormat, 'verified' | 'pending'>` with EVERY format `pending` (data-model "Phone playback status"; AIFF is
   not in it — refused by the probe table), `phoneAudioPlaybackStatus(format)` and `phoneImportableAudioFormats({
   allowPending })` (= formats whose phone status is `verified`; `allowPending: true` also returns `pending` ones — used
   only by development builds, see T026). Tests in `CORE_TESTS/audio/audio-formats.test.ts` (extend): all start pending,
   release list empty, dev list = every phone format, AIFF never.
-- [ ] T013 [P] Add the optional `durationSeconds` key to `CORE/persistence/books-json.ts` (`BookMetadataJson`, parse +
+- [X] T013 [P] Add the optional `durationSeconds` key to `CORE/persistence/books-json.ts` (`BookMetadataJson`, parse +
   serialize): kept only when "> 0 and finite, else absent" (data-model); Desktop never writes it and ignores it. Tests in
   `CORE_TESTS/persistence/books-json.test.ts` (create or extend): valid kept, `0` / negative / `NaN` / `Infinity` /
   string dropped, round trip, a Desktop row without it unchanged.
@@ -131,11 +131,11 @@ player that can open / play / pause / seek a book by id. Every story needs these
 
 ### Feature gates
 
-- [ ] T015 Split the gates in `source/app/platforms/host-types.ts`: add `'audiobookZipImport'` and
+- [X] T015 Split the gates in `source/app/platforms/host-types.ts`: add `'audiobookZipImport'` and
   `'audiobookTranscription'` to `AppFeature`; in `source/app/platforms/host.electron.ts` both are available (Desktop
   unchanged); in `source/app/platforms/host.native.ts` add both to `MOBILE_UNAVAILABLE` (keep `'audiobooks'` unavailable
   for now — T044 flips it once the phone player exists; `'miniPlayer'` stays unavailable).
-- [ ] T016 [P] Gate the Desktop-only audio entries on the new features (no Desktop change, both are available there):
+- [X] T016 [P] Gate the Desktop-only audio entries on the new features (no Desktop change, both are available there):
   the "Audiobook ZIP" entry of `source/app/components/import/ImportMenu.tsx` and `.zip` in the "Add file" extensions on
   `isFeatureAvailable('audiobookZipImport')`; the Transcribe entry and Transcript tab in
   `source/app/screens/AudioBook/AudioBookScreen.tsx` / `components/AudioSidebar.tsx` on
@@ -144,21 +144,21 @@ player that can open / play / pause / seek a book by id. Every story needs these
 
 ### The `audioElement` seam (research R9)
 
-- [ ] T017 Create the adapter pair: `source/app/platforms/audioElement-types.ts` (`AudioElementLike` = the subset of
+- [X] T017 Create the adapter pair: `source/app/platforms/audioElement-types.ts` (`AudioElementLike` = the subset of
   `contracts/native-audio-element.md` + optional `setSleep?`, `setSessionInfo?`), `source/app/platforms/audioElement.electron.ts`
   (`createAudioElement()` = `new Audio()`, `audioSource(bookId, trackId?)` = the exact `rb-audio://local/…` URL builder now
   at `audioPlayerStore.ts:209`) and `source/app/platforms/audioElement.native.ts` (same exports; `createAudioElement()`
   returns `new NativeAudioElement()` from T023, `audioSource(bookId)` returns `readmate-audio:{bookId}` — an opaque token
   the element parses, never a URL that loads bytes; a `trackId` throws, the phone has no multi-track books). Register the
   concern in `npm run check:platform-adapters`' list if it has one. (depends on T001)
-- [ ] T018 Switch `source/app/screens/AudioBook/logic/audioPlayerStore.ts` to the seam: `new Audio()` (line ~468) →
+- [X] T018 Switch `source/app/screens/AudioBook/logic/audioPlayerStore.ts` to the seam: `new Audio()` (line ~468) →
   `createAudioElement()`, the local URL builder → `audioSource()` from `@app/platforms/audioElement`; type the element as
   `AudioElementLike`. Nothing else changes in this task. Run `npm run spike:audio:store`, `npm run spike:audio:main`,
   `npm run typecheck`, `npm run check:build-split` (no `audioElement.native` in the Desktop bundle). (depends on T017)
 
 ### Native player core (open / play / pause / seek, no system integration yet)
 
-- [ ] T019 [P] Write `NATIVE/tests/host-audio-service.test.ts` first, on a fake `AudioPlayerPort`: argument validation
+- [X] T019 [P] Write `NATIVE/tests/host-audio-service.test.ts` first, on a fake `AudioPlayerPort`: argument validation
   (`bookId` must be a UUID → `INVALID_ARGUMENT`; numbers finite; `rate` within core `PLAYBACK_RATES` bounds; `volume` 0–1),
   `audio.open` / `play` / `pause` / `seek` / `setRate` / `setVolume` / `close` / `state` / `probe` (result `{ ok: true,
   durationSeconds }` only) forwarded, stale
@@ -175,20 +175,20 @@ player that can open / play / pause / seek a book by id. Every story needs these
   reports or decides the format (research R2, R8); state machine of data-model "Listening session" (`none →
   opening → ready(paused) ⇄ playing → ended`, `error`). Emit `state` on every change, `time` ~4 / s while playing,
   `ended`, `error { code }`, `sessionEnded { reason }`. (depends on T003, T004)
-- [ ] T021 Implement `NATIVE/host/audio-service.ts`: the `audio.*` dispatcher of T019 over an `AudioPlayerPort`
+- [X] T021 Implement `NATIVE/host/audio-service.ts`: the `audio.*` dispatcher of T019 over an `AudioPlayerPort`
   interface, with the real port wrapping `MODULE/index.ts`; register it in `NATIVE/host/rpc.ts` and
   `NATIVE/host/host-runtime.ts`; add `'audio'` to `HostEventName` and the `audio` payload types in
   `NATIVE/host/protocol.ts`. Makes T019 pass. (depends on T019, T020)
-- [ ] T022 [P] Write `NATIVE/tests/native-audio-element.test.ts` first, against `NATIVE/tests/fake-host.ts` (extend it
+- [X] T022 [P] Write `NATIVE/tests/native-audio-element.test.ts` first, against `NATIVE/tests/fake-host.ts` (extend it
   with an `audio` service + event emitter): setting `src` opens a session; native `state` / `time` / `ended` / `error`
   become the DOM events in the order of `contracts/native-audio-element.md`; `play()` returns a promise that settles on
   the next `playing` / `error`; `currentTime =` → `seeking` then `seeked`; events of an older `sessionId` are dropped;
   a host `lifecycle` foreground event triggers an `audio.state` resync; `src` of the book already playing natively
   attaches without a restart (research R11); `removeAttribute('src')` + `load()` closes.
-- [ ] T023 Implement `NativeAudioElement` in `NATIVE/bridge/native-audio-element.ts` (an `EventTarget` implementing
+- [X] T023 Implement `NativeAudioElement` in `NATIVE/bridge/native-audio-element.ts` (an `EventTarget` implementing
   `AudioElementLike` over the host client of `NATIVE/bridge/host-client.ts`), imported by
   `source/app/platforms/audioElement.native.ts`. Makes T022 pass. (depends on T017, T021, T022)
-- [ ] T024 Prove the seam end-to-end with a fake host: `NATIVE/tests/audio-player-store-native.test.ts` loads the REAL
+- [X] T024 Prove the seam end-to-end with a fake host: `NATIVE/tests/audio-player-store-native.test.ts` loads the REAL
   `audioPlayerStore` with `audioElement.native` and the fake host: load → `ready` at the restored position, play, seek,
   rate, end of book, `endAudioSession()` closes the native session; a book longer than 24 h (e.g. 26 h 03 min) keeps
   correct times, timeline fraction and saved position (spec edge case). (depends on T018, T023)

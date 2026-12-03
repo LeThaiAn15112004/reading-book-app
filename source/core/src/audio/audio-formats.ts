@@ -69,3 +69,37 @@ export function audioPlaybackStatus(format: string | null | undefined): AudioPla
 export const AUDIO_FORMAT_KEYS: readonly string[] = Object.keys(AUDIO_FORMATS).filter(
   (k) => AUDIO_FORMATS[k]?.status !== 'unsupported',
 )
+
+/**
+ * Spec 022 (research R8, FR-003): the PHONE's own playback status per format, separate from Desktop's Chromium status above.
+ * The phone plays through its native player (Media3 / ExoPlayer), so a format counts as `verified` there only once a real
+ * encoder-made file of it has played, paused, resumed and seeked through that player on BOTH reference phones
+ * (specs/022-mobile-audiobooks/quickstart.md D2). Every format starts `pending`. AIFF is not here: it is refused by the
+ * acceptance table (`audio-probe.ts`).
+ */
+export type PhoneAudioPlaybackStatus = 'verified' | 'pending'
+
+export const PHONE_AUDIO_PLAYBACK_STATUS: Readonly<Record<string, PhoneAudioPlaybackStatus>> = {
+  mp3: 'pending',
+  m4a: 'pending',
+  m4b: 'pending',
+  aac: 'pending',
+  wav: 'pending',
+  flac: 'pending',
+  ogg: 'pending',
+  opus: 'pending',
+}
+
+export function phoneAudioPlaybackStatus(format: string | null | undefined): PhoneAudioPlaybackStatus | undefined {
+  return typeof format === 'string' && has(PHONE_AUDIO_PLAYBACK_STATUS, format) ? PHONE_AUDIO_PLAYBACK_STATUS[format] : undefined
+}
+
+/**
+ * The audio formats the phone offers for import. A release build: only `verified` ones (FR-003). A development build
+ * (`allowPending: true`): every phone format, so that the device verification itself can import real files.
+ */
+export function phoneImportableAudioFormats(options: { allowPending: boolean }): string[] {
+  return Object.keys(PHONE_AUDIO_PLAYBACK_STATUS).filter(
+    (k) => PHONE_AUDIO_PLAYBACK_STATUS[k] === 'verified' || (options.allowPending && PHONE_AUDIO_PLAYBACK_STATUS[k] === 'pending'),
+  )
+}

@@ -4,8 +4,12 @@ export type AppFeature =
   | 'cloudSources'
   /** Import → From URL. */
   | 'urlImport'
-  /** Import → Audiobook ZIP, and audiobooks in general. */
+  /** Audiobooks in general: importing single-file audiobooks, the player, listening progress, Notes. */
   | 'audiobooks'
+  /** Spec 022: Import → Audiobook ZIP (multi-track audiobooks). Desktop only. */
+  | 'audiobookZipImport'
+  /** Spec 022: audiobook transcription (Transcribe entry, Transcript tab). Desktop only. */
+  | 'audiobookTranscription'
   /** Import / export of annotation files. */
   | 'annotationTransfer'
   /** Settings → Storage (sizes, cache, models). */

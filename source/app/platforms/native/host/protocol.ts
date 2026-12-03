@@ -23,7 +23,7 @@ export type RpcResponse =
   | { v: 1; id: string; ok: true; result: unknown }
   | { v: 1; id: string; ok: false; error: RpcError }
 
-export type HostEventName = 'lifecycle' | 'back' | 'importProgress'
+export type HostEventName = 'lifecycle' | 'back' | 'importProgress' | 'audio'
 
 export interface HostEvent {
   v: 1
@@ -44,6 +44,75 @@ export interface ImportProgressPayload {
   /** Spec 016: `null` while the native digest runs (it reports no intermediate progress). */
   totalBytes: number | null
 }
+
+// ---- spec 022: the `audio` service and event (specs/022-mobile-audiobooks/contracts/host-audio-service.md) ----
+
+export type AudioPlaybackState = 'opening' | 'ready' | 'playing' | 'paused' | 'ended' | 'error'
+
+export type AudioSleep = { kind: 'off' } | { kind: 'at'; atEpochMs: number } | { kind: 'position'; seconds: number }
+
+export type AudioSessionEndReason = 'closed' | 'replaced' | 'dismissed' | 'removed'
+
+export interface AudioSessionInfo {
+  skipBackSeconds?: number
+  skipForwardSeconds?: number
+  metadata?: { title: string; author?: string; hasCover: boolean }
+  chapters?: { startSeconds: number; title: string }[]
+  labels?: { play: string; pause: string; skipBack: string; skipForward: string }
+}
+
+export interface AudioOpenArgs {
+  bookId: string
+  startSeconds: number
+  playbackRate: number
+  volume: number
+  muted: boolean
+}
+
+export interface AudioOpenResult {
+  sessionId: string
+  /** True when the native player already held this book: nothing restarted. */
+  attached: boolean
+  state: AudioPlaybackState
+  positionSeconds: number
+  durationSeconds: number | null
+}
+
+export interface AudioSessionSnapshot {
+  sessionId: string
+  bookId: string
+  state: AudioPlaybackState
+  positionSeconds: number
+  durationSeconds: number | null
+  playbackRate: number
+  volume: number
+  muted: boolean
+  buffering: boolean
+  sleep: AudioSleep
+}
+
+export interface AudioStateResult {
+  session: AudioSessionSnapshot | null
+  /** Whether the system shows the app's notifications (the media controls), for the research R7 hint. */
+  notificationsEnabled: boolean
+}
+
+export interface AudioCheckpointEntry {
+  bookId: string
+  positionSeconds: number
+  durationSeconds: number | null
+  playbackRate: number
+  updatedAt: string
+}
+
+/** `audio` host event payload. Every one names the session it belongs to. */
+export type AudioEventPayload =
+  | { sessionId: string; type: 'state'; state: AudioPlaybackState; positionSeconds: number; durationSeconds: number | null; playbackRate: number; buffering: boolean }
+  | { sessionId: string; type: 'time'; positionSeconds: number }
+  | { sessionId: string; type: 'ended'; positionSeconds: number }
+  | { sessionId: string; type: 'error'; code: string }
+  | { sessionId: string; type: 'sleepFired'; positionSeconds: number }
+  | { sessionId: string; type: 'sessionEnded'; reason: AudioSessionEndReason }
 
 /**
  * Values the WebView needs before the UI starts. `baseUrl` and `token` are null in Expo Go, where there is no local
@@ -76,6 +145,12 @@ export type HostErrorCode =
   | 'RESULT_TOO_LARGE'
   | 'NOT_ALLOWED'
   | 'INTERNAL'
+  /** Spec 022: the audio file cannot be played by the native player. */
+  | 'NOT_PLAYABLE'
+  /** Spec 022: the `sessionId` is not the running listening session (stale). */
+  | 'NO_SESSION'
+  /** Spec 022: the platform has no native audio player (iOS stub, Expo Go, a build without the module). */
+  | 'NOT_AVAILABLE_ON_PLATFORM'
 
 /** Thrown by a service method; the dispatcher turns it into `{ ok: false, error }`. */
 export class HostServiceError extends Error {

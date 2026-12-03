@@ -57,6 +57,25 @@ describe('removeBook', () => {
     expect(host.fs.paths()).toEqual([])
   })
 
+  it('spec 022: removing the book being listened to ends its native session and drops its checkpoint first', async () => {
+    host = await createFakeHost()
+    const bookId = await bookWithEverything()
+    host.audio.addFile(bookId, 600)
+    const opened = await host.ctx.client.call<{ sessionId: string }>('audio', 'open', { bookId, startSeconds: 0, playbackRate: 1, volume: 1, muted: false })
+    await host.ctx.client.call('audio', 'pause', { sessionId: opened.sessionId })
+    host.audio.writeCheckpoint()
+    const ended: unknown[] = []
+    const off = host.ctx.client.onEvent('audio', (p) => ended.push(p))
+    expect(await host.api.library.removeBook(bookId)).toEqual({ ok: true })
+    await host.settle()
+    off()
+    expect(host.audio.session).toBeNull()
+    expect(host.audio.checkpoints.has(bookId)).toBe(false)
+    expect(ended).toContainEqual({ sessionId: opened.sessionId, type: 'sessionEnded', reason: 'removed' })
+    expect(host.audio.calls.indexOf(`closeIfBook ${bookId}`)).toBeGreaterThan(-1)
+    expect(host.fs.paths()).toEqual([])
+  })
+
   it('answers ok: false for an unknown id and touches nothing', async () => {
     host = await createFakeHost()
     const bookId = await bookWithEverything()
@@ -69,32 +88,32 @@ describe('removeBook', () => {
 
 describe('only app-private paths', () => {
   const service = (fs: MemoryFs) => createFileService({ fs, devChunks: true })
-  const refusal = (run: () => unknown) => {
+  const refusal = async (run: () => unknown) => {
     try {
-      run()
+      await run()
     } catch (error) {
       return error instanceof HostServiceError ? error.code : String(error)
     }
     return 'accepted'
   }
 
-  it('refuses any book id that is not a UUID, so nothing outside books/{uuid} and covers/{uuid}.png is named', () => {
+  it('refuses any book id that is not a UUID, so nothing outside books/{uuid} and covers/{uuid}.png is named', async () => {
     const fs = new MemoryFs()
     fs.writeFile('readmate.db', new Uint8Array([1]))
     fs.writeFile('books/keep/file', new Uint8Array([2]))
     const files = service(fs)
     for (const bookId of ['../readmate.db', '..', 'keep', '', '/data/user/0', 'books/x', `${testUuid()}/../..`, 42]) {
-      expect(refusal(() => files.removeBook!({ bookId })), String(bookId)).toBe('INVALID_ARGUMENT')
+      expect(await refusal(() => files.removeBook!({ bookId })), String(bookId)).toBe('INVALID_ARGUMENT')
     }
     expect(fs.paths()).toEqual(['books/keep/file', 'readmate.db'])
   })
 
-  it('removes exactly books/{id}/ and covers/{id}.png, nothing beside them', () => {
+  it('removes exactly books/{id}/ and covers/{id}.png, nothing beside them', async () => {
     const fs = new MemoryFs()
     const id = testUuid()
     const other = testUuid()
     for (const p of [`books/${id}/file`, `covers/${id}.png`, `books/${other}/file`, `covers/${other}.png`, 'readmate.db']) fs.writeFile(p, new Uint8Array([1]))
-    service(fs).removeBook!({ bookId: id })
+    await service(fs).removeBook!({ bookId: id })
     expect(fs.paths()).toEqual([`books/${other}/file`, `covers/${other}.png`, 'readmate.db'])
   })
 

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   AUDIO_FORMAT_KEYS,
+  PHONE_AUDIO_PLAYBACK_STATUS,
   audioFormatFromExtension,
   audioMimeForFormat,
   audioPlaybackStatus,
   isAudioFormat,
+  phoneAudioPlaybackStatus,
+  phoneImportableAudioFormats,
 } from '../../src/audio/audio-formats'
 import { DocumentFormat, isDocumentFormat } from '../../src/domain/book/document-format'
 
@@ -66,5 +69,28 @@ describe('MIME and playback status', () => {
     for (const k of AUDIO_FORMAT_KEYS) expect(isDocumentFormat(k)).toBe(true)
     expect(isDocumentFormat('aiff')).toBe(false)
     expect(DocumentFormat.Opus).toBe('opus')
+  })
+})
+
+describe('phone playback status (spec 022, research R8)', () => {
+  it('covers exactly the importable formats; AIFF is not on the phone list', () => {
+    expect(Object.keys(PHONE_AUDIO_PLAYBACK_STATUS).sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
+    expect(phoneAudioPlaybackStatus('aiff')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus('epub')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus('constructor')).toBeUndefined()
+  })
+
+  it('every format starts pending (until the device verification flips it)', () => {
+    for (const f of AUDIO_FORMAT_KEYS) expect(phoneAudioPlaybackStatus(f)).toBe('pending')
+  })
+
+  it('a release build offers only verified formats: none yet', () => {
+    expect(phoneImportableAudioFormats({ allowPending: false })).toEqual([])
+  })
+
+  it('a development build offers every phone format, never AIFF', () => {
+    const dev = phoneImportableAudioFormats({ allowPending: true })
+    expect([...dev].sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
+    expect(dev).not.toContain('aiff')
   })
 })
