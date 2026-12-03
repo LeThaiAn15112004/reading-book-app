@@ -122,7 +122,7 @@ player that can open / play / pause / seek a book by id. Every story needs these
   serialize): kept only when "> 0 and finite, else absent" (data-model); Desktop never writes it and ignores it. Tests in
   `CORE_TESTS/persistence/books-json.test.ts` (create or extend): valid kept, `0` / negative / `NaN` / `Infinity` /
   string dropped, round trip, a Desktop row without it unchanged.
-- [ ] T014 [P] Add audio contract fixtures to `CORE_TESTS/contracts/fixtures.ts` (there are none today): listening
+- [X] T014 [P] Add audio contract fixtures to `CORE_TESTS/contracts/fixtures.ts` (there are none today): listening
   progress (save → get, merge-patch keeps omitted keys, `percent` mirrored, a `trackId` refused on a single-file book, a
   non-audio book refused) and single-file Notes (save → read, order, at most 500 = `MAX_AUDIO_BOOKMARKS`, a `trackId`
   refused, a failed read is an error and never an empty list), with expected results taken from Desktop's current

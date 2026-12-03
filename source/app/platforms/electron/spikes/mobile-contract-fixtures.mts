@@ -31,10 +31,12 @@ if (!process.versions.electron) {
 
 const sdk = await import('@core')
 const { getDatabase, closeAndRemove } = await import('./annotations/db-stub-bs.mjs')
-const { SqliteOverlayStore } = await import('../electron/persistence/sqlite-overlay-store.ts')
-const { SqliteLibraryStore } = await import('../electron/persistence/sqlite-library-store.ts')
-const { runOverlayContract } = await import('../../../core/tests/contracts/contract-runner.ts')
-const { loadContractFixtures } = await import('../../../core/tests/contracts/fixtures.ts')
+const { SqliteOverlayStore } = await import('../persistence/sqlite-overlay-store.ts')
+const { SqliteLibraryStore } = await import('../persistence/sqlite-library-store.ts')
+const { runOverlayContract } = await import('../../../../core/tests/contracts/contract-runner.ts')
+const { loadContractFixtures } = await import('../../../../core/tests/contracts/fixtures.ts')
+const { runAudioContract } = await import('../../../../core/tests/contracts/audio-contract.ts')
+const { SqliteAudioStore } = await import('../persistence/sqlite-audio-store.ts')
 
 type Row = Record<string, unknown>
 const db = getDatabase()
@@ -72,6 +74,39 @@ const host = {
 
 const fixtures = loadContractFixtures()
 const results = await runOverlayContract(host, sdk, fixtures)
+
+// Spec 022 (T014): listening progress + single-file Notes, through the same validation as the IPC handlers
+// (`overlay:saveAudioProgress` → sanitizeAudioProgressInput; `audio:saveBookmarks` → the raw array to the store).
+const overlays = host.overlay
+const audioStore = new SqliteAudioStore(db)
+const audioHost = {
+  async addBook(format: string, readingStateJson: string) {
+    const id = await host.addBook(format)
+    db.prepare('UPDATE books SET reading_state_json = ? WHERE id = ?').run(readingStateJson, id)
+    return id
+  },
+  async readingState(id: string) {
+    return (db.prepare('SELECT reading_state_json FROM books WHERE id = ?').get(id) as { reading_state_json: string } | undefined)?.reading_state_json
+  },
+  async saveAudioProgress(input: unknown) {
+    const { bookId } = (input ?? {}) as { bookId?: unknown }
+    if (typeof bookId !== 'string' || !bookId.trim()) return { ok: false }
+    const progress = sdk.sanitizeAudioProgressInput(input)
+    if (!progress) return { ok: false }
+    return { ok: await overlays.saveAudioProgress(bookId.trim(), progress) }
+  },
+  async getAudioProgress(bookId: string) {
+    return (await overlays.getAudioProgress(bookId)) ?? null
+  },
+  async saveAudioNotes(input: { bookId: string; bookmarks: unknown }) {
+    if (!Array.isArray(input.bookmarks)) return { ok: false }
+    return { ok: audioStore.saveBookmarks(input.bookId, input.bookmarks) }
+  },
+  async getAudioNotes(bookId: string) {
+    return audioStore.getBookmarks(bookId)
+  },
+}
+results.push(...(await runAudioContract(audioHost)))
 closeAndRemove()
 
 for (const r of results) console.log(`  ${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? `\n      ${r.detail}` : ''}`)
