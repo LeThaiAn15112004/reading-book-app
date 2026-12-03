@@ -45,6 +45,11 @@ random-access `ITokenizer` on top of `ranged-book.ts` is written instead (same c
 Library comes from the native probe (R8), which also proves the file plays; `music-metadata` runs with
 `duration: false` like Desktop.
 
+**Which side decides the format** (analysis 2026-12-03): acceptance is decided ONLY on the parser's `{ container, codec }`
+through the core table, exactly as Desktop decides it. The native probe does not report a container or codec to be
+compared (ExoPlayer names formats by MIME type, `music-metadata` by its own container names, and no mapping between the
+two is needed): it only proves that the file plays and gives the duration.
+
 The acceptance table (container AND codec per format) and the chapter mapping (ID3 `CHAP`/`CTOC` seconds; MP4 `chpl`
 in `timeScale` units, end left to `normalizeChapters`) move from Desktop's `audio.adapter.ts` / `audio-chapters.ts` into
 pure core modules (`audio/audio-probe.ts`, `audio/audio-chapters-map.ts`) used by both hosts, so both apps accept the
@@ -96,6 +101,10 @@ exact-alarm permission for minute precision; the service is running anyway while
 - Media buttons (wired / Bluetooth): play / pause toggles; next / previous are mapped to skip forward / back (a
   forwarding player turns `seekToNext*` / `seekToPrevious*` into `seekForward` / `seekBack` with the reader's lengths).
 - Swiping the paused notification away ends the session (FR-018) and emits `sessionEnded`.
+- Foreground / background is known natively through `ProcessLifecycleOwner` (`androidx.lifecycle:lifecycle-process`):
+  `time` events are sent only while the app is in the foreground.
+- Button labels of the notification come from the WebView (`setSessionInfo.labels`), so they follow the app language
+  (FR-021); `audio.state` reports `notificationsEnabled` for the R7 hint.
 
 **Device check**: the button layout on the reference phones' Android versions (T-device-controls).
 
@@ -122,6 +131,14 @@ format plays, pauses, resumes and seeks through the native player on both refere
 native **probe** (`audio.probe { bookId }`: prepare the file in a throw-away ExoPlayer, read the duration and the track
 format, release) after the copy and before the row is written; a failure removes the copy and refuses the import with
 its reason, so no unplayable book is ever added (SC-006). AIFF stays refused by the shared acceptance table.
+
+Probe detail (analysis 2026-12-03): "prepared" is not enough for the spec's "fails to start playing" edge case, so the
+throw-away player is prepared, then played at volume 0 WITHOUT audio focus until its position has advanced by ≥ 0.2 s
+(or 3 s pass → `NOT_PLAYABLE`), then released. It returns `{ ok: true, durationSeconds }` only.
+
+Development builds (analysis 2026-12-03): a release build accepts only `verified` formats. A development build
+(`import.meta.env.DEV` in the WebView) also accepts `pending` ones, because the device verification of D2 has to import
+real files to verify them; FR-003 states this exception. Nothing else differs between the two builds.
 
 ## R9 — How the shared store reaches the native player
 
@@ -165,6 +182,15 @@ for. Free space is checked before copying (existing `NO_SPACE`). SC-001 is measu
 written by core `books-json`; Desktop ignores it and never writes it). Phone grid / list items of an audio book show an
 audiobook marker (icon + text label, not colour only) and the duration (`formatPlaybackTime`); listening progress comes
 from `audioProgress` as for "Continue reading". Desktop's Library is unchanged.
+
+**Listening summary and "Read again"** (analysis 2026-12-03): the Library's `lastReadAt` / progress come from
+`reading_state_json.updatedAt` + `lastReadLocation` (core `sessionSummaryFromState`), which an audio progress save does
+not write, so an audiobook would never reach the `recent` chip or Continue Reading. A new pure core function
+`audioSessionSummaryFromState(state)` derives `{ lastReadAt: audioProgress.updatedAt, progressPercent: percent,
+label }` for audio rows, and the phone's DTO mapping (`bridge/dto.ts`) uses it for audio formats only. Likewise core
+`restartReading` resets the text position only; the phone's `library.restartBook` of an audio row also patches
+`audioProgress` to position 0 (core `audioProgressPatch`) in the same transaction. Desktop's statements and DTO mapping
+are not touched (FR-001).
 
 ## R14 — Feature gates
 

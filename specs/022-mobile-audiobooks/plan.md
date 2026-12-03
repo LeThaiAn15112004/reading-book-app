@@ -67,11 +67,11 @@ repository's (CLAUDE.md, spec 008 / 009 contracts); checked here before and afte
 | Gate | Before | After design |
 |---|---|---|
 | R1–R3 core stays pure (no Node / DOM / React / `music-metadata` in core) | ✅ core gets only pure rules (probe acceptance on `{container, codec}`, chapter mapping on plain objects, phone status table) | ✅ |
-| R7 / R12 platform adapters: UI imports `@app/platforms/audioElement` without suffix; both files export the same names | ✅ planned | ✅ `contracts/native-audio-element.md` |
+| R7 / R12 platform adapters: UI imports `@app/platforms/audioElement` without suffix; both files export the same names | ✅ planned | ✅ designed; `contracts/native-audio-element.md` is written by task T001 before any code |
 | R8 / build split: nothing of `audioElement.native` or the host in the Desktop bundle; no Electron in the WebView bundle | ✅ | ✅ |
 | Host-services contract: no path, no bytes over `postMessage`, UUID-validated ids | ✅ `audio.open` takes a `bookId`; the module resolves `books/{id}/file` itself | ✅ `contracts/host-audio-service.md` |
 | OD-1 the RN host imports none of the core | ✅ the host only relays and the module writes a checkpoint; core rules run in the WebView at reconciliation | ✅ |
-| Phone UI rules (phone-ui.md): no copy of Desktop logic, Back closes innermost layer, no Mobile-only store without a written reason | ✅ the shared store is reused; new phone-only state = sheet / bar UI state only | ✅ `contracts/phone-audiobook-ui.md` |
+| Phone UI rules (phone-ui.md): no copy of Desktop logic, Back closes innermost layer, no Mobile-only store without a written reason | ✅ the shared store is reused; new phone-only state = sheet / bar UI state only | ✅ designed; `contracts/phone-audiobook-ui.md` is written by task T002 before any code |
 | Book files never modified | ✅ read only | ✅ |
 | Desktop unchanged | ✅ Desktop's adapter returns `new Audio()`; the only Desktop Main touch is moving the probe / chapter rules to core (behaviour-identical, recorded in `source/scripts/desktop-main-changes.json`) | ✅ |
 
@@ -89,8 +89,8 @@ specs/022-mobile-audiobooks/
 ├── quickstart.md        # Phase 1: how to validate (automated + device)
 ├── contracts/
 │   ├── host-audio-service.md     # audio.* host requests, `audio` host events, checkpoint file
-│   ├── native-audio-element.md   # the HTMLMediaElement subset the store relies on + phone extensions
-│   └── phone-audiobook-ui.md     # phone player, sheets, Now playing bar, feature gates, Back
+│   ├── native-audio-element.md   # (task T001) the HTMLMediaElement subset the store relies on + phone extensions
+│   └── phone-audiobook-ui.md     # (task T002) phone player, sheets, Now playing bar, feature gates, Back
 ├── checklists/requirements.md
 └── tasks.md             # Phase 2 (/speckit-tasks, not created here)
 ```
@@ -103,8 +103,9 @@ source/core/src/
 │   ├── audio-formats.ts          # + phone playback status per format (R8); AUDIO import extensions helper
 │   ├── audio-probe.ts            # NEW: container + codec acceptance (moved from Desktop's adapter), pure
 │   └── audio-chapters-map.ts     # NEW: parser chapters → raw AudioChapterDto list (moved from Desktop), pure
+├── app-models/                   # + audioSessionSummaryFromState (R13; used by the phone DTO only)
 ├── persistence/books-json.ts     # + optional metadata `durationSeconds` (R13)
-└── i18n/catalogue/{en,vi}/audiobook.ts, library.ts   # new phone texts
+└── i18n/catalogue/{en,vi}/audiobook-player.ts, import.ts, library.ts   # new phone texts
 
 source/core/tests/audio/          # tests for the three pure modules + phone status
 
@@ -136,7 +137,9 @@ source/app/
 
 source/app/platforms/electron/adapters/audio.adapter.ts, audio/audio-chapters.ts
                                    # import the moved pure rules from core (behaviour-identical)
-app.json                           # module plugin: FOREGROUND_SERVICE(_MEDIA_PLAYBACK), WAKE_LOCK, service declaration
+app.json                           # unchanged unless needed: FOREGROUND_SERVICE(_MEDIA_PLAYBACK), WAKE_LOCK and the
+                                   #   service are declared in the module's own AndroidManifest (merged); a config
+                                   #   plugin is added only if merging cannot express them
 ```
 
 **Structure Decision**: the existing single project (spec 009). Native code lives in a new autolinked local module next

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-03
 
-**Status**: Draft
+**Status**: Planned (plan.md and tasks.md written; analysed 2026-12-03)
 
 **Input**: User description: "Audiobooks on the phone (Mobile host, Android first). A phone user can import single-file
 audiobooks (the same formats Desktop accepts; AIFF refused), see them in the Library, open them in a phone audiobook
@@ -111,7 +111,8 @@ timer with the screen off; force-stop the app from system settings and reopen th
 6. **Given** a sleep timer of N minutes or "end of chapter", **When** it fires with the screen off, **Then** playback
    pauses and the position is saved.
 7. **Given** playback ran in the background, **When** the system closes the app or the phone restarts, **Then** reopening
-   the book resumes within 5 seconds of the last heard position.
+   the book resumes within 5 seconds of the last heard position (not counting the rewind-on-resume setting, which is
+   applied on top as in US1 scenario 5).
 
 ---
 
@@ -199,7 +200,9 @@ works from it, one tap returns to the player.
 - **FR-002**: The phone import MUST accept the audio formats Desktop accepts (MP3, M4A, M4B, AAC, WAV, FLAC, OGG, Opus),
   judged by the file's content (container AND codec), not only by its extension; AIFF MUST be refused with its reason.
 - **FR-003**: A format MUST be offered on the phone only after a real file of it has been verified to play, pause, resume
-  and seek on the reference phones; until then that format MUST be refused at import with a plain reason.
+  and seek on the reference phones; until then a release build MUST refuse that format at import with a plain reason.
+  Development builds only MAY accept a not-yet-verified format, so that the verification itself can be carried out;
+  this never reaches a release build.
 - **FR-004**: An imported audiobook MUST be copied into the app's own storage like every other phone book, never
   modified, and found as a duplicate by its content.
 - **FR-005**: Audiobook imports MUST run in the shared import queue (progress, cancel, result) and MUST leave nothing
@@ -251,8 +254,8 @@ works from it, one tap returns to the player.
 - **FR-018**: There MUST be at most ONE listening session at a time; it MUST end, with the position saved and the system
   controls removed, when the reader opens another audiobook (which takes over), removes the playing book, or dismisses
   the paused session from the system controls.
-- **FR-019**: Removing an audiobook MUST delete its app copy, cover, listening progress and Notes, and end its session
-  first if it is playing.
+- **FR-019**: Removing an audiobook MUST delete its app copy, cover, listening progress and Notes; if it is the book of
+  the listening session, that session ends first as FR-018 says.
 
 **Notes**
 
@@ -292,7 +295,7 @@ works from it, one tap returns to the player.
 - **SC-002**: With the screen off, playback runs for 60 minutes without a gap in 10 out of 10 runs on each reference
   phone, and a 15-minute sleep timer pauses it within 5 seconds of its time.
 - **SC-003**: After the app is force-stopped or the phone restarts during playback, reopening the book resumes within 5
-  seconds of the last heard position in 10 out of 10 runs.
+  seconds of the last heard position (not counting the rewind-on-resume setting) in 10 out of 10 runs.
 - **SC-004**: Play / pause and skip from the lock screen, the notification and a Bluetooth headset take effect within 1
   second.
 - **SC-005**: An incoming call pauses playback within 1 second and, when the call ends, playback resumes by itself within
@@ -307,7 +310,8 @@ works from it, one tap returns to the player.
 ## Assumptions
 
 - Android only; the iOS app does not exist yet and will follow this spec when it is built.
-- Two reference phones: one recent mid-range Android phone and one older, lower-end Android phone supported by the app.
+- Two reference phones: one recent mid-range Android phone and one older, lower-end Android phone supported by the app;
+  their exact models and Android versions are recorded in [quickstart.md](./quickstart.md) before any device check.
 - Playback lives in the phone host (background-capable media playback with a media session), and the shared player
   screen drives and mirrors it; how the two talk is decided in the plan. The audio is played from the app's own copy of
   the file, never streamed from elsewhere.

@@ -15,7 +15,7 @@ so every phone audiobook is single-file.
 | `description` | `Album: {album}` when the tag has one | same as Desktop |
 | genres | tag genres (≤ 8) | same as Desktop |
 | `sha256` | native digest of the copy | duplicate check |
-| cover | embedded picture → PNG ≤ 4 MB via `files.writeCover`, else the generated cover | |
+| cover | embedded picture → PNG ≤ 4 MB via `files.writeCover`, else the generated cover | the picture (JPEG or PNG) is drawn into a canvas in the WebView and exported as PNG; a PNG over 4 MB after conversion, or a picture that does not decode, → no stored cover (generated one) |
 | `metadata_json.durationSeconds` | native probe | **new optional key**; > 0 and finite, else absent; Desktop ignores it |
 
 ## Listening progress (`reading_state_json.audioProgress`) — unchanged shape
@@ -23,6 +23,9 @@ so every phone audiobook is single-file.
 `{ positionSeconds, durationSeconds?, playbackRate, scope?, chapterId?, updatedAt }`, merged with core
 `audioProgressPatch` through core `updateAudioProgress` (restricted to audio rows in SQL). `trackId` is always refused on
 the phone (no multi-track books). `percent` mirrors it, as on Desktop.
+
+Library summary for audio rows (`lastReadAt`, progress) comes from core `audioSessionSummaryFromState` (research R13),
+on the phone only. "Read again" on an audio row also sets `audioProgress.positionSeconds` to 0 in the same transaction.
 
 ## Audio Note (`reading_state_json.audioBookmarks`) — unchanged shape
 

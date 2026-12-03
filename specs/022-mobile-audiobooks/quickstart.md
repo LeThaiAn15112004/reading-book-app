@@ -10,6 +10,16 @@
 | `npm run spike:audio:store`, `npm run spike:audio:main` | Desktop player and Main unchanged (SC-007) |
 | `npm run check`, `npm run check:desktop-baseline` | whole gate; Desktop baseline incl. the approved Main change |
 
+## Reference phones
+
+Chosen and recorded by task T006 before any device check (spec Assumptions). Every device result names the phone it
+was measured on.
+
+| Role | Model | Android version | Recorded on |
+|---|---|---|---|
+| Recent mid-range | (T006) | (T006) | (T006) |
+| Older lower-end | (T006) | (T006) | (T006) |
+
 ## Device (both reference phones, `npm run android`)
 
 | # | Steps | Expected |
