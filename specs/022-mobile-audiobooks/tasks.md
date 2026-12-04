@@ -60,7 +60,7 @@ sleep sheet, media-session push and permission hint plug into it), so the first 
   "Now playing" bar (FR-017: where it shows, where it never shows, height reserved, separation from `AdSlot`), the
   feature gates (`audiobooks` on; `audiobookZipImport`, `audiobookTranscription`, `miniPlayer` off), and the reason for
   each phone-only store (only UI state: open sheet, bar visibility) as `specs/008-shared-core-architecture/contracts/phone-ui.md` requires.
-- [ ] T003 Scaffold the local Expo module next to `NATIVE/modules/local-server` (same layout):
+- [X] T003 Scaffold the local Expo module next to `NATIVE/modules/local-server` (same layout):
   `MODULE/expo-module.config.json` (android `expo.modules.readmate.audioplayer.AudioPlayerModule`, ios `AudioPlayerModule`),
   `MODULE/index.ts` (typed `requireNativeModule('ReadmateAudioPlayer')` wrapper, no logic),
   `MODULE/android/build.gradle` (copy `local-server`'s, add `androidx.media3:media3-exoplayer`,
@@ -68,7 +68,7 @@ sleep sheet, media-session push and permission hint plug into it), so the first 
   detection (research R5), `junit` for tests), `MODULE/ios/AudioPlayerModule.swift`
   (every function rejects with `NOT_AVAILABLE_ON_PLATFORM`) and `MODULE/AudioPlayer.podspec`. Confirm it autolinks through
   `expo.autolinking.nativeModulesDir` with `npm run android` (empty module builds).
-- [ ] T004 Declare the playback service in `MODULE/android/src/main/AndroidManifest.xml` (merged into the app manifest):
+- [X] T004 Declare the playback service in `MODULE/android/src/main/AndroidManifest.xml` (merged into the app manifest):
   permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`; `<service
   android:name=".AudioPlayerService" android:exported="true" android:foregroundServiceType="mediaPlayback">` with the
   `androidx.media3.session.MediaSessionService` intent filter. Do NOT request `POST_NOTIFICATIONS` (research R7). Verify
