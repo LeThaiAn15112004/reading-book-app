@@ -68,3 +68,25 @@ describe('MIME and playback status', () => {
     expect(DocumentFormat.Opus).toBe('opus')
   })
 })
+
+describe('phone playback status (spec 022 R8)', () => {
+  it('every phone format starts pending; AIFF is not in the table', async () => {
+    const { PHONE_AUDIO_PLAYBACK_STATUS, phoneAudioPlaybackStatus } = await import('../../src/audio/audio-formats')
+    expect(Object.keys(PHONE_AUDIO_PLAYBACK_STATUS).sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
+    for (const f of AUDIO_FORMAT_KEYS) expect(phoneAudioPlaybackStatus(f)).toBe('pending')
+    expect(phoneAudioPlaybackStatus('aiff')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus('toString')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus(null)).toBeUndefined()
+  })
+
+  it('a release build offers no pending format; a development build offers every phone format, never AIFF', async () => {
+    const { phoneImportableAudioFormats } = await import('../../src/audio/audio-formats')
+    expect(phoneImportableAudioFormats({ allowPending: false })).toEqual([])
+    expect([...phoneImportableAudioFormats({ allowPending: true })].sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
+    expect(phoneImportableAudioFormats({ allowPending: true })).not.toContain('aiff')
+  })
+
+  it('the Desktop status is not touched', () => {
+    for (const f of AUDIO_FORMAT_KEYS) expect(audioPlaybackStatus(f)).toBe('verified')
+  })
+})

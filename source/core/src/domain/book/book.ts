@@ -15,6 +15,8 @@ export interface BookProps {
   description?: string;
   /** Page or spine-section count when known. */
   pageCount?: number;
+  /** Spec 022: an audiobook's length in seconds (phone imports only); absent unless finite and > 0. */
+  durationSeconds?: number;
   isFavorite?: boolean;
   /**
    * Cached signature-verification result (`metadata_json.signatureStatus` & co). Absent = the file
@@ -47,6 +49,7 @@ export class Book {
   fileSizeBytes?: number;
   description?: string;
   pageCount?: number;
+  durationSeconds?: number;
   isFavorite: boolean;
   signature?: BookSignatureInfo;
   sourceUrl?: string;
@@ -74,6 +77,10 @@ export class Book {
     this.pageCount =
       props.pageCount != null && props.pageCount > 0
         ? Math.floor(props.pageCount)
+        : undefined;
+    this.durationSeconds =
+      typeof props.durationSeconds === 'number' && Number.isFinite(props.durationSeconds) && props.durationSeconds > 0
+        ? props.durationSeconds
         : undefined;
     this.isFavorite = props.isFavorite ?? false;
     this.signature = props.signature ? { ...props.signature } : undefined;

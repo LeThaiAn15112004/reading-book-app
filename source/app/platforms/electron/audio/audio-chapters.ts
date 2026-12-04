@@ -1,3 +1,4 @@
+import { mapParsedChapters } from '@core'
 import { parseFile } from 'music-metadata'
 
 /**
@@ -14,16 +15,6 @@ export async function readAudioChapters(
   filePath: string,
 ): Promise<Array<{ id: string; title: string; startSeconds: number; endSeconds?: number }>> {
   const parsed = await parseFile(filePath, { includeChapters: true, duration: false })
-  const chapters = parsed.format.chapters ?? []
-  return chapters.map((c, index) => {
-    const scale = typeof c.timeScale === 'number' && c.timeScale > 0 ? c.timeScale : 1
-    const out: { id: string; title: string; startSeconds: number; endSeconds?: number } = {
-      id: typeof c.id === 'string' && c.id ? c.id : `ch-${index + 1}`,
-      title: typeof c.title === 'string' ? c.title : '',
-      startSeconds: c.start / scale,
-    }
-    const end = (c as { end?: unknown }).end
-    if (typeof end === 'number') out.endSeconds = end / scale
-    return out
-  })
+  // The mapping lives in core (spec 022: shared with the phone, behaviour-identical).
+  return mapParsedChapters(parsed.format.chapters)
 }

@@ -5,8 +5,20 @@ export {
   audioMimeForFormat,
   audioPlaybackStatus,
   isAudioFormat,
+  PHONE_AUDIO_PLAYBACK_STATUS,
+  phoneAudioPlaybackStatus,
+  phoneImportableAudioFormats,
   type AudioPlaybackStatus,
+  type PhoneAudioPlaybackStatus,
 } from './audio-formats.js'
+export {
+  audioFormatLabel,
+  decideAudioFormat,
+  type AudioProbeDecision,
+  type AudioProbeInput,
+  type AudioProbeRefusal,
+} from './audio-probe.js'
+export { mapParsedChapters, type MappedAudioChapter, type ParsedChapterLike } from './audio-chapters-map.js'
 export {
   MAX_PLAYBACK_RATE,
   MIN_PLAYBACK_RATE,

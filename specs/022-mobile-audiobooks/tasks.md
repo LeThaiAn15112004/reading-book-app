@@ -45,7 +45,7 @@ sleep sheet, media-session push and permission hint plug into it), so the first 
 
 **Purpose**: the two missing design contracts, the empty native module and the WebView-side parser dependency.
 
-- [ ] T001 [P] Write `specs/022-mobile-audiobooks/contracts/native-audio-element.md`: the exact `HTMLMediaElement` subset
+- [X] T001 [P] Write `specs/022-mobile-audiobooks/contracts/native-audio-element.md`: the exact `HTMLMediaElement` subset
   `source/app/screens/AudioBook/logic/audioPlayerStore.ts` uses today (list every property / method / event the store
   reads, found by reading the store: `src`, `currentTime`, `duration`, `paused`, `ended`, `playbackRate`,
   `preservesPitch`, `volume`, `muted`, `readyState`, `error`, `play()`, `pause()`, `load()`, `removeAttribute('src')`,
@@ -54,7 +54,7 @@ sleep sheet, media-session push and permission hint plug into it), so the first 
   really uses), the event ORDER the store relies on, the session-id drop rule, the foreground resync rule, and the
   optional phone extensions `setSleep(option)`, `setSessionInfo(info)` and `onSleepFired` / `onSessionEnded` hooks that
   the store and `phoneMediaSession.ts` feature-detect (Desktop's element has none).
-- [ ] T002 [P] Write `specs/022-mobile-audiobooks/contracts/phone-audiobook-ui.md`: phone player layout (cover, title /
+- [X] T002 [P] Write `specs/022-mobile-audiobooks/contracts/phone-audiobook-ui.md`: phone player layout (cover, title /
   author, chapter name, timeline with Note marks, skip back / play-pause / skip forward, row: speed, sleep, chapters,
   Notes, listening options), the bottom sheets and their `useBackClose` layers (Back closes the innermost first), the
   "Now playing" bar (FR-017: where it shows, where it never shows, height reserved, separation from `AdSlot`), the
@@ -94,31 +94,31 @@ player that can open / play / pause / seek a book by id. Every story needs these
 
 ### Core rules (moved from Desktop, behaviour-identical)
 
-- [ ] T007 [P] Write `CORE_TESTS/audio/audio-probe.test.ts` first: for every format of `AUDIO_FORMATS`, the accepted
+- [X] T007 [P] Write `CORE_TESTS/audio/audio-probe.test.ts` first: for every format of `AUDIO_FORMATS`, the accepted
   `{ container, codec }` pairs Desktop's `source/app/platforms/electron/adapters/audio.adapter.ts` accepts today, plus
   refusals (AIFF with its own reason code, extension / container mismatch, unknown codec). Copy the cases from what the
   adapter accepts now so the move is proven identical.
-- [ ] T008 [P] Write `CORE_TESTS/audio/audio-chapters-map.test.ts` first: ID3 `CHAP` / `CTOC` in seconds, MP4 `chpl` in
+- [X] T008 [P] Write `CORE_TESTS/audio/audio-chapters-map.test.ts` first: ID3 `CHAP` / `CTOC` in seconds, MP4 `chpl` in
   `timeScale` units with the end left open (for `normalizeChapters`), empty / missing tags → `[]`; inputs are plain
   objects shaped like `music-metadata`'s output (no import of the package in core).
-- [ ] T009 [P] Create `CORE/audio/audio-probe.ts`: move the container + codec acceptance table and its decision function
+- [X] T009 [P] Create `CORE/audio/audio-probe.ts`: move the container + codec acceptance table and its decision function
   out of `audio.adapter.ts` (pure; input `{ extension, container, codec }`, output accepted format or a refusal code);
   export from `CORE/audio/index.ts`. Makes T007 pass.
-- [ ] T010 [P] Create `CORE/audio/audio-chapters-map.ts`: move the parser-chapters → raw `AudioChapterDto[]` mapping out of
+- [X] T010 [P] Create `CORE/audio/audio-chapters-map.ts`: move the parser-chapters → raw `AudioChapterDto[]` mapping out of
   `source/app/platforms/electron/audio/audio-chapters.ts` (pure, plain-object input); export from `CORE/audio/index.ts`.
   Makes T008 pass.
-- [ ] T011 Point Desktop at the moved rules: `source/app/platforms/electron/adapters/audio.adapter.ts` and
+- [X] T011 Point Desktop at the moved rules: `source/app/platforms/electron/adapters/audio.adapter.ts` and
   `source/app/platforms/electron/audio/audio-chapters.ts` import from `@core` and keep only the `music-metadata` calls;
   record both Main files in `source/scripts/desktop-main-changes.json` ("moved to core, behaviour-identical, spec 022");
   run `npm run spike:audio:main`, `npm run spike:audio:store`, `npm run check:desktop-baseline` — all green, unchanged
   output. (depends on T009, T010)
-- [ ] T012 [P] Add the phone status table to `CORE/audio/audio-formats.ts`: `PHONE_AUDIO_PLAYBACK_STATUS:
+- [X] T012 [P] Add the phone status table to `CORE/audio/audio-formats.ts`: `PHONE_AUDIO_PLAYBACK_STATUS:
   Record<audioFormat, 'verified' | 'pending'>` with EVERY format `pending` (data-model "Phone playback status"; AIFF is
   not in it — refused by the probe table), `phoneAudioPlaybackStatus(format)` and `phoneImportableAudioFormats({
   allowPending })` (= formats whose phone status is `verified`; `allowPending: true` also returns `pending` ones — used
   only by development builds, see T026). Tests in `CORE_TESTS/audio/audio-formats.test.ts` (extend): all start pending,
   release list empty, dev list = every phone format, AIFF never.
-- [ ] T013 [P] Add the optional `durationSeconds` key to `CORE/persistence/books-json.ts` (`BookMetadataJson`, parse +
+- [X] T013 [P] Add the optional `durationSeconds` key to `CORE/persistence/books-json.ts` (`BookMetadataJson`, parse +
   serialize): kept only when "> 0 and finite, else absent" (data-model); Desktop never writes it and ignores it. Tests in
   `CORE_TESTS/persistence/books-json.test.ts` (create or extend): valid kept, `0` / negative / `NaN` / `Infinity` /
   string dropped, round trip, a Desktop row without it unchanged.

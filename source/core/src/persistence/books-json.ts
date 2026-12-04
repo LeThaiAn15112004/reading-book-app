@@ -17,6 +17,11 @@ export interface BookMetadataJson extends SignatureMetadataFields {
   fileSizeBytes?: number | null
   pageCount?: number | null
   description?: string | null
+  /**
+   * Spec 022 (research R13): an audiobook's length in seconds, measured by the phone's native probe at import. Kept only
+   * when > 0 and finite (`sanitizeDurationSeconds`), else absent. Desktop never writes it and ignores it.
+   */
+  durationSeconds?: number | null
 }
 
 export interface ReadingStateJson {
@@ -62,6 +67,11 @@ function parseObject<T extends object>(raw: string | null | undefined): T {
 
 export function parseMetadata(raw: string | null | undefined): BookMetadataJson {
   return parseObject<BookMetadataJson>(raw)
+}
+
+/** A stored audiobook duration: a finite number > 0, else `undefined` (`0`, negatives, `NaN`, `Infinity`, strings dropped). */
+export function sanitizeDurationSeconds(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
 }
 
 export function parseReadingState(raw: string | null | undefined): ReadingStateJson {

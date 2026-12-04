@@ -11,6 +11,7 @@ import {
   parseGenres,
   parseMetadata,
   parseReadingState,
+  sanitizeDurationSeconds,
   type BookMetadataJson,
   type ReadingStateJson,
 } from '../../persistence/books-json.js'
@@ -105,6 +106,7 @@ export function bookFromRow(row: BookRow): Book {
     fileSizeBytes: metadata.fileSizeBytes ?? undefined,
     description: metadata.description ?? undefined,
     pageCount: metadata.pageCount ?? undefined,
+    durationSeconds: sanitizeDurationSeconds(metadata.durationSeconds),
     isFavorite: row.is_favorite === 1,
     signature: signatureInfoFromMetadata(metadata),
     sourceUrl: row.source_url ?? undefined,
@@ -124,6 +126,7 @@ export function bookToRowValues(book: Book, genreNames: readonly string[] = []):
     fileSizeBytes: book.fileSizeBytes,
     pageCount: book.pageCount,
     description: book.description,
+    durationSeconds: sanitizeDurationSeconds(book.durationSeconds),
     signatureStatus: book.signature?.status,
     signerName: book.signature?.signerName,
     signedAt: book.signature?.signedAt,

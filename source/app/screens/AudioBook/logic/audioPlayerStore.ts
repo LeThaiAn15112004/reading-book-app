@@ -35,7 +35,8 @@ import {
 import { audioApi, libraryApi, overlayApi } from '../../../bridge'
 import { registerSessionFlushHandler } from '../../Reader/logic/session/sessionFlushRegistry'
 import { useListeningPrefsStore } from './listeningPrefsStore'
-import { getUiLanguage, type UiText } from '../../../i18n'
+import { getUiLanguage } from '../../../i18n/uiLanguageStore'
+import type { UiText } from '../../../i18n/useT'
 
 /**
  * The audiobook player. One module-level `<audio>` element at a time (so two books can never play

@@ -3,6 +3,7 @@ export {
   parseGenres,
   parseMetadata,
   parseReadingState,
+  sanitizeDurationSeconds,
   type BookMetadataJson,
   type ReadingStateJson,
 } from './books-json.js'
