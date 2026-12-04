@@ -25,12 +25,35 @@ place) stays.
 
 | Format | Where it may appear | Where it never appears |
 |---|---|---|
-| Banner (320 × 50) | The reserved slot above the tab bar on the Library hub and the Collections screen | Reader (every format), the book-opening screen, the audiobook player, More / Settings, any dialog or sheet, Desktop |
+| Banner (320 × 50 dp) | The reserved slot above the tab bar on the Library hub, the collections list and a collection's page | Reader (every format), the book-opening screen, the audiobook player, More / Settings, any dialog or sheet, Desktop |
 | Interstitial (full screen) | Right after the reader leaves a book or the audiobook player back to a top-level screen (FR-012) | App launch / return from background, while a book opens, while reading or listening, while an audiobook plays anywhere, Desktop |
 
 Out of scope: paid tiers and purchases ("Remove ads", Premium, Special) — only a stub entitlement that is always "Free"
 (FR-019); rewarded ads, app-open ads, native ads inside lists; ads on Desktop (FR-002); any ad drawn by the shared
 interface itself (FR-003).
+
+## Clarifications
+
+### Session 2026-12-03
+
+- Q: Where is the banner placed — on which screens and where on the screen? → A: Fixed directly above the tab bar (not
+  scrolling with content) on the Library hub and the Collections screen only; with an audiobook session the Now playing
+  bar stays next to the tab bar and the banner sits above it, 8 dp apart; no banner on More, in the Reader, on the
+  book-opening screen (even a long open) or in the player (FR-006, FR-009).
+- Q: How long after installing does a new reader start seeing ads? → A: Once the app has been used on 3 different local
+  calendar days AND 3 days have passed since its first launch on the device (FR-017).
+
+### Session 2026-12-04
+
+- Q: How wide is the banner on phones wider than 320 dp? → A: Always the standard 320 × 50 dp banner (dp, not px),
+  centred; the slot spans the full width at 50 dp high with the theme's slot background on both sides — the ad is never
+  stretched, scaled or replaced by an adaptive size; narrower than 320 dp → no banner, slot keeps its height (FR-006,
+  FR-007).
+- Q: Is the banner shown while the Library is in select mode (long press)? → A: No — the bulk actions take the slot's
+  place for the whole select mode and the banner comes back when it ends; an ad never sits next to the bulk actions
+  (FR-008).
+- Q: On the Collections tab, which pages show the banner? → A: Both the collections list and a single collection's page
+  (its books); the full-screen "Add books" picker never shows one (FR-006, FR-008).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -51,14 +74,17 @@ airplane mode → the slot shows nothing and the screen does not jump.
 **Acceptance Scenarios**:
 
 1. **Given** the threshold has passed and consent is settled, **When** the reader opens the Library hub, **Then** a banner
-   is shown inside the reserved 320 × 50 slot above the tab bar and the books list above it neither moves nor is covered.
+   is shown, 320 × 50 dp and centred, inside the reserved 50 dp slot above the tab bar and the books list above it neither
+   moves nor is covered.
 2. **Given** a banner is showing, **When** the reader opens a book (any format), **Then** the banner disappears before the
    opening screen is visible and does not return until a screen of FR-006 is shown again.
 3. **Given** a banner is showing, **When** a sheet, dialog, menu or the keyboard opens over the Library, **Then** the
    banner is hidden (or covered by the layer, never drawn on top of it) and comes back when the layer closes.
-4. **Given** no network or the ad cannot be loaded, **When** the Library is shown, **Then** the slot shows nothing (no
+4. **Given** a banner is showing, **When** the reader long-presses a book to enter select mode, **Then** the banner is
+   hidden and the bulk actions take its place; **When** select mode ends, **Then** the banner is shown again.
+5. **Given** no network or the ad cannot be loaded, **When** the Library is shown, **Then** the slot shows nothing (no
    placeholder, no error, no retry spinner) and the layout is the same as with an ad.
-5. **Given** an audiobook session exists, **When** the Library shows both the Now playing bar and the banner, **Then** they
+6. **Given** an audiobook session exists, **When** the Library shows both the Now playing bar and the banner, **Then** they
    never overlap and both keep their full tap areas.
 
 ---
@@ -172,7 +198,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
 - **Consent form cannot be loaded** (offline, error): no ads are requested in a consent-required region until it succeeds
   at a later Library visit; the app is fully usable meanwhile.
 - **Rotation, split screen, very narrow screens** (less than 320 dp wide): the banner is not shown rather than clipped or
-  scaled; the slot keeps its height.
+  scaled (both would alter the ad); the slot keeps its height. Wider screens, landscape and tablets keep the same
+  320 × 50 dp banner centred (FR-006a).
 - **Large system font / display size**: the slot's height does not depend on the font; the tab bar and content are never
   covered.
 - **Reader taps Back on Android while an interstitial is open**: the interstitial closes as the platform allows and the
@@ -212,13 +239,22 @@ with empty ids → app runs, no ad requested in release, test ads in development
 
 **Banner**
 
-- **FR-006**: The banner MUST appear only in the reserved 320 × 50 slot directly above the tab bar, on the Library hub and
-  the Collections screen; on every other screen (Reader of every format, book-opening screen, audiobook player, More /
-  Settings and its pages, import queue card when expanded) it MUST NOT be visible.
+- **FR-006**: The banner MUST appear only in the reserved slot, fixed directly above the tab bar (it does not
+  scroll with the content), on the Library hub, the collections list and a single collection's page (its books); when the Now playing bar is shown, that bar
+  stays next to the tab bar and the slot sits directly above it. On every other screen (Reader of every format, the
+  book-opening screen however long the open takes, audiobook player, More / Settings and its pages, the full-screen
+  "Add books" picker of a collection, import queue card when expanded) the banner MUST NOT be visible.
+- **FR-006a**: The banner MUST be the ad network's standard 320 × 50 dp size (density-independent pixels, not physical
+  pixels) on every phone, centred horizontally in a slot that spans the full available width (inside the safe areas) and
+  is exactly 50 dp high; the space on either side MUST show the slot's theme background. The ad MUST never be stretched,
+  scaled, clipped or swapped for an adaptive or larger size. Where the available width is less than 320 dp, no banner is
+  requested and the slot stays empty at the same height.
 - **FR-007**: While ads are on and allowed, the slot MUST keep its full height whether an ad is loaded, loading or failed,
   so that the content above it never moves; content MUST be padded so nothing scrolls under the slot or the tab bar.
 - **FR-008**: The banner MUST never cover or be drawn above a sheet, dialog, menu, toast, the keyboard, the import queue
   card or the Now playing bar; when such a layer opens over its screen, the banner MUST be hidden until the layer closes.
+  The same holds for the Library select mode: while it lasts, its bulk actions take the slot's place (spec 013) and the
+  banner MUST be hidden; when select mode ends the banner comes back in the slot.
 - **FR-009**: The slot MUST keep at least 8 dp of space from the tab bar, the Now playing bar and any other tap target,
   and the banner MUST never move under the reader's finger (no position change while visible).
 - **FR-010**: The banner MUST follow the slot's position as the screen changes (orientation, safe areas, system bars) and
@@ -247,8 +283,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
 
 **Usage threshold and tiers**
 
-- **FR-017**: Ads MUST start only after the usage threshold: the app has been used on at least 3 different days AND at
-  least 3 days have passed since its first launch on this device. The first-launch date MUST be stored once and a clock
+- **FR-017**: Ads MUST start only after the usage threshold: the app has been used (brought to the foreground) on at
+  least 3 different local calendar days AND at least 3 days have passed since its first launch on this device. The first-launch date MUST be stored once and a clock
   moved backwards MUST never restart or shorten the threshold.
 - **FR-018**: Interstitials MUST additionally wait 7 days after banners first started on this device.
 - **FR-019**: Which ads a reader sees MUST be decided by one entitlement value per device: `free` (banners + interstitials
@@ -289,15 +325,15 @@ with empty ids → app runs, no ad requested in release, test ads in development
 - **Entitlement**: `free` / `premium` / `special`, always `free` in this release (FR-019).
 - **Consent state**: owned by the ad provider's consent tool; the app only reads whether ads may be requested and whether
   they must be non-personalised (FR-020 – FR-022).
-- **Ad placement**: a screen's declared slot (position, size, visible or hidden) that the host follows (FR-003, FR-006 –
-  FR-010).
+- **Ad placement**: a screen's declared slot (position, full width × 50 dp, visible or hidden) that the host follows; the
+  banner inside it is always 320 × 50 dp, centred (FR-003, FR-006 – FR-010).
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: In a full manual pass over every phone screen and layer (both platforms when available), an ad is visible
-  only on the Library hub and Collections slot and after a natural break — 0 ads seen in the Reader, the opening screen,
+  only in the slot of the Library hub, the collections list and a collection's page, and after a natural break — 0 ads seen in the Reader, the opening screen,
   the audiobook player, More, or over any sheet / dialog / keyboard.
 - **SC-002**: When a banner loads, fails or is removed, the content above the slot moves by 0 px.
 - **SC-003**: The Library shows its books as fast with ads on as with ads off (no more than 100 ms difference in the
@@ -321,8 +357,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
 - The values of the threshold (3 days of use / 3 days since first launch), the interstitial wait (7 days), cap (20 min,
   4 per day) and minimum time in a book (3 min) are sensible defaults for a reading app and are configurable; they can be
   changed in `/speckit-clarify` without changing the design.
-- The Collections screen keeps the same bottom layout as the Library hub (tab bar, optional Now playing bar) so the same
-  slot can be reserved there.
+- The collections list and a collection's page keep the same bottom layout as the Library hub (tab bar, optional Now
+  playing bar) so the same slot can be reserved there.
 - The app is for a general audience (not designed for children); store age ratings stay as they are.
 - Purchases (Premium / Special, "Remove ads") are a later feature; the entitlement value exists now so that feature only
   has to set it.
