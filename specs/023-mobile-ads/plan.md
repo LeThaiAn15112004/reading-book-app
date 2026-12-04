@@ -173,7 +173,7 @@ source/app/
 │                                  #   keeps the development placeholder behind import.meta.env.DEV when ads are off
 ├── screens/Library/phone/MobileLibraryHub.tsx                 # use PhoneAdSlot (select mode keeps the actions)
 ├── screens/Library/components/collections/CollectionsHub.tsx  # phone: PhoneAdSlot at the bottom (list + page)
-├── screens/Settings/phone/… + settings sections list           # "Privacy & ad choices" row when required
+├── screens/Settings/components/privacy/PrivacySettings.tsx    # "Privacy & ad choices" row when required
 ├── styles/phone.css               # slot background / height tokens
 └── App.tsx                        # start adsStore after uiReady (phone only)
 

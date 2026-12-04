@@ -102,8 +102,9 @@ content, so it sits above that padding. Spec 022's bar keeps its place next to t
 
 ## More → "Privacy & ad choices" (FR-022)
 
-- **Shown when**: the phone settings sections list shows one row, `t('ads.privacyChoices.title')` with its hint, only
-  while `status.reason === 'ok'` AND `consent.privacyOptionsRequired`.
+- **Shown when**: the Privacy section (`screens/Settings/components/privacy/PrivacySettings.tsx`, reached from More)
+  shows one action row, `t('ads.privacyChoices.title')` with its hint, only while `status.reason === 'ok'` AND
+  `consent.privacyOptionsRequired`. The section list itself is unchanged.
 - **Tap**: `showPrivacyOptions()`, then the store updates `consent`.
 - It is not shown on Desktop: the adapter reports not available.
 
