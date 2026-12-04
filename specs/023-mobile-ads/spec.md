@@ -54,6 +54,10 @@ interface itself (FR-003).
   (FR-008).
 - Q: On the Collections tab, which pages show the banner? → A: Both the collections list and a single collection's page
   (its books); the full-screen "Add books" picker never shows one (FR-006, FR-008).
+- Q: Is the banner shown anywhere on the More (Settings) tab? → A: No — neither the section list nor any section page:
+  section pages put destructive buttons (Reset App Settings, Clear data) and sliders right above the slot, "Privacy & ad
+  choices" lives there, the slide-in page transitions would make the banner flicker, and More gets few, short visits
+  (FR-006).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -206,6 +210,9 @@ with empty ids → app runs, no ad requested in release, test ads in development
   reader ends where they were going; Back never leaves the app because of an ad.
 - **App sent to the background while an interstitial shows**: on return the interstitial is gone or closable and no new one
   is shown (return from background never shows one).
+- **The book-opening screen** never shows a banner, however long the open takes: it has no app content of its own (the
+  ad network does not allow ads on screens without content, such as loading screens) and it disappears the moment the
+  book is ready, which would move or remove the ad under the reader's finger (FR-006, FR-009).
 - **The reader opens a book from a notification / reminder / deep link**: no interstitial before the book; the banner is
   never visible in front of the opening screen.
 - **The reader removes the book they were reading, or the book fails to open**: no interstitial on that way back (a failed
@@ -242,7 +249,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
 - **FR-006**: The banner MUST appear only in the reserved slot, fixed directly above the tab bar (it does not
   scroll with the content), on the Library hub, the collections list and a single collection's page (its books); when the Now playing bar is shown, that bar
   stays next to the tab bar and the slot sits directly above it. On every other screen (Reader of every format, the
-  book-opening screen however long the open takes, audiobook player, More / Settings and its pages, the full-screen
+  book-opening screen however long the open takes, audiobook player, More / Settings — its section list and every
+  section page —, the full-screen
   "Add books" picker of a collection, import queue card when expanded) the banner MUST NOT be visible.
 - **FR-006a**: The banner MUST be the ad network's standard 320 × 50 dp size (density-independent pixels, not physical
   pixels) on every phone, centred horizontally in a slot that spans the full available width (inside the safe areas) and
