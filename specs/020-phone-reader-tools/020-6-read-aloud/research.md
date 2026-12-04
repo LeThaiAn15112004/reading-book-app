@@ -128,9 +128,13 @@ the sentence; this is recorded and accepted.
 
 **Decision**: native requests `AUDIOFOCUS_GAIN` with `AudioAttributes(USAGE_MEDIA, CONTENT_TYPE_SPEECH)` and
 `setWillPauseWhenDucked(true)`. The same attributes go to `TextToSpeech.setAudioAttributes`.
-- `LOSS`, `LOSS_TRANSIENT` (a call) and `LOSS_TRANSIENT_CAN_DUCK` all lead to **pause** with reason `focusLost`.
-- Regaining focus does **not** resume (spec edge case: "does not resume by itself"). This differs from the audiobook's
-  ExoPlayer, which resumes after a transient loss.
+- `LOSS` (another app's music / video) and `LOSS_TRANSIENT` (a call, a voice assistant) lead to **pause** with reason
+  `focusLost`. Regaining focus does **not** resume (spec edge case: "does not resume by itself"). This differs from the
+  audiobook's ExoPlayer, which resumes after a transient loss.
+- `LOSS_TRANSIENT_CAN_DUCK` (a message chime, a navigation prompt: the other app only asks for lower volume) leads to
+  **pause** with reason `ducked`: lowering a speaking voice under another voice is not understandable, so we pause. On
+  `GAIN`, reading **resumes by itself** if the pause reason is still `ducked`, meaning the reader did not pause, stop or
+  restart meanwhile (spec clarification 2026-12-04). Without this, every message chime would stop reading for good.
 - `ACTION_AUDIO_BECOMING_NOISY` (headphones unplugged, Bluetooth disconnected) → pause with reason `noisy`.
 - `USAGE_MEDIA` puts loudness on the media volume, so the phone's volume keys work (FR-019d).
 
@@ -170,6 +174,9 @@ R7).
   relocation path.
 - On every `lifecycle { state: 'active' }` and after a WebView reload, the store asks `readAloud.state()` and moves the
   cursor to the current key. Events missed while the WebView was suspended are never replayed one by one.
+- **Text laid out again** (font size, margins, rotation; spec edge case): the cursor keeps its `{ spineIndex, index }`.
+  The renderer repaints the mark on `rendered`, as on Desktop, and the next `itemStarted` brings the sentence back into
+  view through `setReadAloudCursor`. Nothing restarts.
 - **Accepted limitation**: if the app is killed while the screen is off and the WebView never ran meanwhile, the book
   reopens at the last place the WebView showed, not at the last spoken sentence. Recording an EPUB position needs the
   renderer, and a native checkpoint like spec 022's would need a CFI per sentence. This is noted and not built.
@@ -185,6 +192,10 @@ the native queue and keeps playing, or stays paused if it was paused. The naviga
 - in Scroll view, a scroll that ends (after 600 ms of rest) with the spoken sentence off screen.
 
 Page turns made by the read-aloud cursor itself go through the renderer, not through the surface, so they never count.
+
+For the Scroll view rule, the renderer gets one more optional method, `isReadAloudCursorVisible?(): boolean`. It sits
+next to `setReadAloudCursor` and uses the existing `readAloudSegmentPlacement` (`'visible'` → true). Desktop does not
+call it.
 
 Desktop keeps its own rule: it jumps back to the spoken sentence (parent FR-017).
 

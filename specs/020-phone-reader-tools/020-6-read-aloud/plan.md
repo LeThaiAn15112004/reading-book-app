@@ -39,8 +39,10 @@ Approach (research R1 – R14):
 - one optional EPUB renderer method `getReadAloudSectionAt`;
 - the strip, the voice dialog, and the Tools row wiring.
 
-**The FR-023 trial comes first**: marking the spoken sentence on a real mid-range phone (quickstart T1). The fallback
-reads without the mark while the page still follows.
+**The FR-023 trial is the first device step**: marking the spoken sentence on a real mid-range phone (quickstart T1).
+It runs at the end of increment A (foreground reading), before increments B – D are built on it, because the mark can
+only be judged with the real engine and the real follow. The fallback reads without the mark while the page still
+follows.
 
 ## Technical Context
 
@@ -76,10 +78,13 @@ floor). Desktop is unchanged.
 single project).
 
 **Performance Goals**:
-- speech starts ≤ 2 s after the start (SC-008): the engine is initialised when the Tools panel opens on an EPUB;
+- speech starts ≤ 2 s after the start (SC-008): the engine is initialised when the Tools panel opens on an EPUB, and
+  `start` sends only the rest of the current section; the look-ahead is appended after the first word;
 - the mark moves ≤ 300 ms after a sentence starts (T1);
 - there is no gap between sentences (`QUEUE_ADD` of the next item);
-- no work runs while paused.
+- no work runs while paused;
+- a short sound of another app (`ducked`) pauses and resumes by itself; a call or another app's music never resumes by
+  itself (research R7).
 
 **Constraints**:
 - background reading must not depend on the WebView's JS (R3);
@@ -90,7 +95,7 @@ single project).
   the WebView bundle (R8).
 
 **Scale/Scope**: 1 tool. 1 pure core module. 1 optional renderer method. Host service + port + bridge engine + adapter.
-4 Kotlin files (controller, player, focus, module). 2 phone components (strip, voice dialog). 1 phone store.
+6 Kotlin files (controller, player, focus, focus decision, queue, module). 2 phone components (strip, voice dialog). 1 phone store.
 
 ## Constitution Check
 
@@ -137,7 +142,8 @@ source/core/tests/app-models/phone-read-aloud.test.ts    # NEW (+ tools test)
 
 source/app/screens/Reader/logic/readAloud/readAloudStore.ts   # READ_ALOUD_RATES re-exported from core (no behaviour change)
 source/app/components/reader/renderers/epub/
-├── epubjs/types.ts · openEpubjs.ts · EpubRenderer.tsx         # + optional getReadAloudSectionAt(spineIndex)
+├── epubjs/types.ts · openEpubjs.ts · EpubRenderer.tsx         # + optional getReadAloudSectionAt(spineIndex),
+│                                                                #   isReadAloudCursorVisible() (Scroll view, R10)
 
 source/app/platforms/
 ├── readAloudEngine.electron.ts    # NEW: export const readAloudEngine = null
@@ -157,7 +163,8 @@ source/app/platforms/native/
         ├── ReadAloudModule.kt     # NEW: Expo module functions + onReadAloudEvent
         ├── ReadAloudController.kt # NEW: TextToSpeech, queue, resume offset, session, metadata, notification buttons
         ├── ReadAloudPlayer.kt     # NEW: Media3 SimpleBasePlayer (play/pause/stop only)
-        ├── ReadAloudFocus.kt      # NEW: audio focus + becoming noisy → pause, never auto-resume
+        ├── ReadAloudFocus.kt      # NEW: audio focus + becoming noisy → pause; only a `ducked` pause resumes by itself
+        ├── ReadAloudFocusDecision.kt # NEW: pure focus-change decision (JVM-tested)
         ├── ReadAloudQueue.kt      # NEW: pure queue (JVM-tested)
         └── AudioPlayerController.kt / AudioPlayerService.kt   # unpublish / republish the audiobook session around Read Aloud
 
@@ -191,20 +198,16 @@ specs/008-shared-core-architecture/contracts/phone-ui.md · docs/implementation_
 - **Phase 2**: `/speckit-tasks`.
 
 Suggested order:
-1. **Kotlin controller + module (minimal: start / itemStarted) and a dev debug button, to run trial T1**;
-2. host service + port (tests);
-3. core rules (tests);
-4. renderer `getReadAloudSectionAt`;
-5. bridge engine + adapter;
-6. phone store;
-7. Tools row + strip + inset;
-8. voice dialog;
-9. media session / notification / focus (Kotlin);
-10. user navigation restart;
-11. audiobook interplay;
-12. i18n / icons;
-13. docs;
-14. device checks T2 – T6 + device pass.
+1. core rules, the native queue, the host service + port and the bridge adapter, each with its tests first;
+2. Kotlin controller + module (start / itemStarted / pause / resume / rate / stop);
+3. renderer `getReadAloudSectionAt`;
+4. phone store, Tools row, strip + inset, i18n (increment A);
+5. **trial T1 on the device — the result is recorded before anything below is built**;
+6. voice dialog (increment B);
+7. media session / notification / focus / audiobook interplay (Kotlin, increment C);
+8. user navigation restart + resync (increment D);
+9. docs;
+10. device checks T2 – T6 + device pass.
 
 **Effort estimate**: about 3–5 working days, half of it in Kotlin (items 1 and 9) and device checks. Each Android build
 takes 3–10 minutes; T1, T3, T4 and T5 need the phone in hand.

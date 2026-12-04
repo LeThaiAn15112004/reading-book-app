@@ -38,7 +38,7 @@ phone store's `markSentence` to false (research R2): the page still follows.
 |---|---|---|---|
 | T2 | Pause mid-sentence from the strip, wait 10 s, resume; repeat with Samsung TTS | Resumes at the same word (± 1 word) on both engines | Independent Test, R5 |
 | T3 | Book with short chapters; start; lock the screen for 30 min | Reading continues through ≥ 3 chapters; record whether `needText` was answered with the screen off | Sc. 4, R3 |
-| T4 | While reading: receive a call; play music in another app; unplug wired headphones / turn off Bluetooth headphones | Each pauses; after the call / music ends nothing resumes by itself | Edge case, FR-019b, R7 |
+| T4 | While reading: receive a call; play music in another app; unplug wired headphones / turn off Bluetooth headphones; receive a message with a chime (e.g. a chat app); start a navigation prompt | Call, music, headphones: each pauses and nothing resumes by itself after it. Chime / prompt: reading pauses and resumes by itself right after the sound | Edge cases, FR-019b, R7 |
 | T5 | Screen locked: notification and lock screen show the title, cover, chapter, play / pause and ✕; press headset play / pause twice; press ✕ | Shown as listed; headset pauses and resumes; ✕ ends reading, the strip is gone after unlock, and the notification goes | FR-019f, R8 |
 | T6 | `adb shell dumpsys meminfo <package>` before / during 10 min of reading | App PSS grows by < 30 MB; no growth across chapters | R14 |
 

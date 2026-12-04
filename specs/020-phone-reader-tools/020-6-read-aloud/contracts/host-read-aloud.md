@@ -40,7 +40,7 @@ type ReadAloudSnapshot = {
   sessionId: string
   bookId: string
   status: 'starting' | 'playing' | 'paused'
-  pauseReason: 'user' | 'focusLost' | 'noisy' | 'waitingForText' | 'engine' | null
+  pauseReason: 'user' | 'focusLost' | 'ducked' | 'noisy' | 'waitingForText' | 'engine' | null
   currentKey: string | null
   rate: number
   queuedChars: number
@@ -77,8 +77,9 @@ Event rules:
   items and no item is skipped.
 - **Pause / resume**: resume continues from the last word reached in the current item (research R5).
 - **Speed**: `setRate` applies at once, re-speaking the current item from its last word.
-- **Focus**: loss of audio focus (call, other app) and becoming noisy → `paused` with a reason; it never resumes by
-  itself (research R7).
+- **Focus**: loss of audio focus (call, another app's music / video) and becoming noisy → `paused` with a reason, never
+  resumed by itself. A short sound that only asks for lower volume (`LOSS_TRANSIENT_CAN_DUCK`) → `paused` / `ducked`,
+  resumed by native itself when focus returns, if the reason is still `ducked` (research R7).
 - **Media session**: the session is published by `AudioPlayerService` with title, author, chapter title and cover, and
   play / pause and ✕ stop buttons. Headset play / pause toggles. There are no next, previous or seek commands. Swiping a
   paused notification away → `ended { reason: 'dismissed' }` (research R8).

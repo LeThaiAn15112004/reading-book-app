@@ -88,7 +88,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
     - any `labels.*` empty or over 80 chars;
   - **`append`**: a port answer pushing the queue over 200 000 characters becomes `INVALID_ARGUMENT`;
   - **`NO_SESSION`**: from the port, passed through;
-  - **errors**: port errors with `code` `NOT_AVAILABLE_ON_PLATFORM` / `ENGINE_UNAVAILABLE` keep their code, and anything else becomes `INTERNAL`;
+  - **errors**: port errors with `code` `NO_SESSION`, `INVALID_ARGUMENT`, `ENGINE_UNAVAILABLE` or `NOT_AVAILABLE_ON_PLATFORM` keep their code (so the native "over 200 000 queued characters" refusal reaches the WebView as `INVALID_ARGUMENT`), and anything else becomes `INTERNAL`;
   - **events**: native events are relayed as host event `readAloud` with the payload unchanged.
 - [ ] T006 [P] Create `source/app/platforms/native/tests/read-aloud-engine.test.ts` on `fake-host.ts`:
   - **requests**: each engine method calls `readAloud.<method>` with the given args;
@@ -106,14 +106,16 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - **low water**: `needsText(10_000)` is true below 10 000 characters after the current item unless `endOfBook`.
 
   Create `ReadAloudFocusDecisionTest.kt`:
-  - `decide(AUDIOFOCUS_LOSS)`, `AUDIOFOCUS_LOSS_TRANSIENT` and `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` → `PAUSE`;
-  - `AUDIOFOCUS_GAIN` → `NONE` (never resumes by itself).
+  - `decide(AUDIOFOCUS_LOSS, any)` and `decide(AUDIOFOCUS_LOSS_TRANSIENT, any)` → `PAUSE_FOCUS_LOST`;
+  - `decide(AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, any)` → `PAUSE_DUCKED`;
+  - `decide(AUDIOFOCUS_GAIN, pauseReason = "ducked")` → `RESUME`;
+  - `decide(AUDIOFOCUS_GAIN, "focusLost" | "user" | null)` → `NONE` (a call or another app's music never resumes by itself).
 
 ### Implementation
 
 - [ ] T008 [P] Create `source/core/src/app-models/phone-read-aloud.ts` per data-model.md "Core rules":
   - constants `READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 2] as const`, `READ_ALOUD_LOOKAHEAD_CHARS = 20_000`, `READ_ALOUD_LOW_WATER_CHARS = 10_000`, `READ_ALOUD_MAX_EMPTY_SECTIONS = 5`;
-  - the types `ReadAloudItem { key; text }`, `ReadAloudPhoneStatus`, `ReadAloudNativeEvent` (contracts/host-read-aloud.md "Event") and `ReadAloudSnapshot`;
+  - the types `ReadAloudItem { key; text }`, `ReadAloudPhoneStatus = 'idle' | 'checkingVoice' | 'askingVoice' | 'starting' | 'playing' | 'paused'`, `ReadAloudNativeEvent` (contracts/host-read-aloud.md "Event") and `ReadAloudSnapshot` (its `pauseReason` includes `'ducked'`);
   - the functions of the table;
   - pure (no DOM, no timers), importing nothing from the app.
 
@@ -127,7 +129,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - the items, the current index and `endOfBook`;
   - `MAX_QUEUED_CHARS = 200_000` (comment: contracts/host-read-aloud.md).
 
-  Create `ReadAloudFocusDecision.kt` (pure: focus change int → `PAUSE | NONE`).
+  Create `ReadAloudFocusDecision.kt` (pure: `decide(focusChange: Int, pauseReason: String?)` → `PAUSE_FOCUS_LOST | PAUSE_DUCKED | RESUME | NONE`, matching T007).
 - [ ] T011 Create `ReadAloudController.kt` (object, like `AudioPlayerController`):
   - **Engine**:
     - one `TextToSpeech` created lazily; `prepare(ctx)` returns once `onInit` succeeds, and it is called by `engine()` so the first `start` meets SC-008;
@@ -230,8 +232,9 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - **`start()`** (contracts/phone-read-aloud-ui.md "Start"):
     - pause the audiobook via `useAudioPlayerStore.getState()` if `playing`;
     - call `getReadAloudSegments('fromPosition')` and `readAloudEngine.checkVoice` (the dialog path is T027; until then `ask` → `speakDefault`);
-    - build items with `itemsFromSection`, then add sections through `getReadAloudSectionAt` until `lookaheadNeed` is 0 or the book ends (skip empty sections, giving up after `READ_ALOUD_MAX_EMPTY_SECTIONS` with toast `nothingHere`);
-    - call `readAloudEngine.start({... labels from i18n })`.
+    - build items with `itemsFromSection` for the rest of the CURRENT section only and call `readAloudEngine.start({... labels from i18n })` at once (SC-008: no other section is loaded before the first word). If the current section has nothing left, load sections through `getReadAloudSectionAt` only until the first one with text (skip empty sections, giving up after `READ_ALOUD_MAX_EMPTY_SECTIONS` with toast `nothingHere`);
+    - once the first `state playing` event arrives, append the following sections with `readAloudEngine.append` until `lookaheadNeed` is 0 or the book ends (the last one with `endOfBook: true`).
+  - **No engine**: `readAloudEngine` is `null` in the Desktop build of this file (adapter `.electron`). Every action is then a no-op and `start()` shows toast `unavailable`; the store never dereferences it unguarded.
   - **`togglePlayPause()`**, **`cycleRate()`** (persists), **`stop()`**.
   - **Native events** through `readAloudReducer`:
     - `itemStarted` → `epubApi.setReadAloudCursor(parsed key)` (under the R2 fallback, `markSentence === false`, call it and then `setReadAloudCursor(null)` after the page settled);
@@ -247,7 +250,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - give the store its context (epub api ref, book, chapter titles, toast);
   - stop it when the book changes, the surface unmounts, or the format is not EPUB;
   - fill `tools.availability.speech` from `readAloudEngine.engine()`, called once when the Tools panel opens, which also warms the engine for SC-008:
-    - `missingModule` → `{ status: 'unavailable', reasonKey: 'reader.phone.readAloud.unavailable' }`;
+    - `readAloudEngine === null` or `missingModule` → `{ status: 'unavailable', reasonKey: 'reader.phone.readAloud.unavailable' }`;
     - `available: false` → unavailable with `reasonKey: 'reader.phone.readAloud.noEngine'` and `fix: { labelKey: 'reader.phone.readAloud.noVoice.settings', run: () => openVoiceSettings then re-check }`.
 - [ ] T022 [US1] In `components/MobileToolsSheet.tsx`, the `speech` row:
   - its label is `readAloud.start` when idle and `readAloud.stopRow` while on;
@@ -266,7 +269,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   In `MobileReaderScreen.tsx`:
   - render it outside the chrome layers;
   - set `--phone-read-aloud-inset` (the strip height, or 0) on the reader root and add it to the reading container's `paddingBottom` (`calc(var(--app-safe-bottom, env(safe-area-inset-bottom)) + var(--phone-read-aloud-inset, 0px))`).
-- [ ] T024 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web` and `npm run lint`. Then build with `npm run android` and check device pass 1, 2, 4, 5, 10 and 11 of quickstart.md.
+- [ ] T024 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web` and `npm run lint`. Then build with `npm run android` and check device pass 1, 2, 4, 5 and 10 of quickstart.md, plus the first half of pass 11 (closing the book stops reading; the notification part is checked in T032).
 - [ ] T025 [US1] **FR-023 trial (device)**: run quickstart.md T1 on the reference mid-range phone with Google TTS. Write the result in `specs/020-phone-reader-tools/020-6-read-aloud/spec.md` under a "Trial result" line (passed / fallback used, date, phone, Android version, mark delay seen). If it failed, set `PHONE_READ_ALOUD_MARK_SENTENCE = false` in `phoneReadAloudStore.ts`.
 
 **Checkpoint A**: Read Aloud works in the foreground on an EPUB; the trial result is recorded.
@@ -300,9 +303,9 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 - [ ] T029 [P] [US1] Create `ReadAloudFocus.kt`:
   - it requests `AudioFocusRequest(AUDIOFOCUS_GAIN)` with the same `AudioAttributes(USAGE_MEDIA, CONTENT_TYPE_SPEECH)` and `setWillPauseWhenDucked(true)` on play;
   - it abandons focus on pause / stop;
-  - focus changes go through `ReadAloudFocusDecision` → controller `pause(focusLost)`;
+  - focus changes go through `ReadAloudFocusDecision.decide(change, pauseReason)`: `PAUSE_FOCUS_LOST` → controller `pause(focusLost)`; `PAUSE_DUCKED` → `pause(ducked)` (focus is kept, not abandoned, so `GAIN` arrives); `RESUME` → controller `resume()`;
   - a receiver for `AudioManager.ACTION_AUDIO_BECOMING_NOISY` (registered only while playing) → `pause(noisy)`;
-  - it never resumes by itself.
+  - only a `ducked` pause resumes by itself; a reader's pause, stop or restart during it changes the reason, so nothing resumes.
 - [ ] T030 [US1] In `ReadAloudController.kt`:
   - **Session**: create the `MediaSession` over `ReadAloudPlayer` (id `readmate-read-aloud-<sessionId>`, session activity = the app's launch intent like `AudioPlayerController.launchIntent`).
   - **Buttons**: set the media button preferences: play / pause plus a custom ✕ `CommandButton` (`SessionCommand("readmate.readAloud.stop")`, label from `start.labels.stop`).
@@ -335,7 +338,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - in Scroll view, after 600 ms without scrolling, when `setReadAloudCursor`'s sentence is off screen (use the renderer's placement through a new optional api `isReadAloudCursorVisible?(): boolean` added next to `setReadAloudCursor` in `epubjs/types.ts` / `openEpubjs.ts` / `EpubRenderer.tsx`).
 
   Turns made by `setReadAloudCursor` must not report it.
-- [ ] T035 [US1] Check quickstart.md device pass 3 and 12, then kill the WebView renderer (`adb shell am kill` on the WebView process, or developer options) while reading. Reading continues, and after the reload the strip and the mark come back on the current sentence.
+- [ ] T035 [US1] Check quickstart.md device pass 3 and 12. Then, in the debug build, open `chrome://inspect` on the computer, attach DevTools to the app's WebView and run `location.href = 'chrome://crash'` in its console while reading, which kills the WebView renderer; confirm in `adb logcat` that the host logged `onRenderProcessGone` and reloaded. Reading continues, and after the reload the strip and the mark come back on the current sentence. If this WebView build ignores `chrome://crash`, record the step as "not run" in `spec.md` (do not replace it with force-stopping the app, which is a different case).
 
 **Checkpoint D**: scenario 3 holds and the WebView can come and go.
 

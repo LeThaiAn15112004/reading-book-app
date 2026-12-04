@@ -33,6 +33,9 @@ reads without marking the sentence; the page still follows the reading.
 - Q: What does the system media notification show, and do headset / Bluetooth buttons control Read Aloud? → A: A — book
   title, cover and current chapter; play/pause and ✕ stop; the headset / Bluetooth play-pause button toggles reading; no
   sentence or chapter skip buttons.
+- Q: Does a short sound of another app (a message chime, a navigation prompt) stop Read Aloud for good? → A: No — a
+  short sound that only asks others to lower their volume pauses reading and reading resumes by itself when the sound
+  ends; a phone call or another app's music / video pauses it without resuming.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -63,7 +66,11 @@ current place, follows across a page turn and a chapter end, pauses and resumes 
 ### Edge Cases
 
 - A PDF, TXT or Markdown book: Read Aloud is not in the Tools panel.
-- A phone call or another app's audio starts: reading pauses and does not resume by itself.
+- A phone call or another app's music / video starts: reading pauses and does not resume by itself.
+- A short sound of another app (a message chime, a navigation prompt): reading pauses for the sound and resumes by itself
+  right after it, unless the reader paused or stopped meanwhile.
+- The text is laid out again while reading (font size, margins, rotation): reading goes on; the next sentence is marked
+  and brought back into view.
 - The book is closed while reading: reading stops.
 - The reader picks a Mark text tool or selects text while listening: reading goes on, the mark is made as usual, the
   read-aloud strip and the active-tool chip are both shown.
@@ -80,7 +87,8 @@ current place, follows across a page turn and a chapter end, pauses and resumes 
 - **FR-019b**: While Read Aloud is on (playing or paused), a read-aloud strip with play / pause, speed and ✕ stop MUST stay
   visible just above the bottom edge of the page and MUST NOT auto-hide; the reader's other bars keep their usual
   auto-hide, and the strip never covers the text being marked. ✕ (or closing the book) ends Read Aloud and removes the
-  strip. Reading MUST stop when the book is closed and pause when other audio takes over.
+  strip. Reading MUST stop when the book is closed and pause when other audio takes over (a call or another app's
+  music / video: no automatic resume; a short sound that only asks for lower volume: resume by itself after it).
 - **FR-019c**: Read Aloud on the phone MUST have ONE mode: it reads on continuously from the current place through the
   following pages and chapters until paused, stopped or the end of the book. The computer's "read what is visible" mode
   is not offered on the phone.

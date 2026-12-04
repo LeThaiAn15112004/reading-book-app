@@ -9,7 +9,8 @@ R13). Desktop's toolbar, `ReadAloudMenu` and `readAloudStore` are unchanged (par
 - **Row tap**: when idle, the panel closes and `start()` runs; when on, the label is "Stop reading aloud" and the tap
   runs `stop()`. A row tap never dispatches `tool-pick`, so `activeTool` is unchanged (FR-019e).
 - **Availability** (`surface.tools.availability.speech`):
-  - module missing → `unavailable`, no fix;
+  - module missing, or no engine adapter at all (`readAloudEngine === null`, the Desktop build of this code) →
+    `unavailable`, no fix;
   - no TTS engine → `unavailable` with the fix "Open voice settings";
   - otherwise ready.
   - A missing voice is NOT reported here: it is asked at start (FR-019).
@@ -22,9 +23,11 @@ R13). Desktop's toolbar, `ReadAloudMenu` and `readAloudStore` are unchanged (par
 3. `readAloud.checkVoice(lang)`:
    - `available`, or the default voice already chosen for that language this session → go to step 4;
    - otherwise open the voice dialog (layer `readAloudVoice`).
-4. Build items from the first visible sentence to the end of the section, add following sections until the look-ahead
-   is reached (`getReadAloudSectionAt`), then call `readAloud.start`. The strip appears in state `starting`, and
-   `playing` arrives within SC-008's 2 s.
+4. Build items from the first visible sentence to the end of the CURRENT section only and call `readAloud.start` at
+   once, so no other section is loaded before the first word (SC-008: ≤ 2 s). The strip appears in state `starting`.
+   Once `playing` arrives, add the following sections (`getReadAloudSectionAt`) with `readAloud.append` until the
+   look-ahead is reached. If the current section has nothing after the first visible sentence, load sections only until
+   the first one with text, then start.
 5. A section with no speakable text is skipped. After 5 empty sections in a row → toast "Nothing to read here" and stop
    (Desktop's rule).
 
@@ -51,6 +54,7 @@ R13). Desktop's toolbar, `ReadAloudMenu` and `readAloudStore` are unchanged (par
     persisted;
   - **✕ "Stop reading aloud"** → `readAloud.stop`. The strip goes and the mark is cleared.
 - **Paused by focus or headphones**: it shows the pause state. The reason is not shown; a call simply leaves it paused.
+  A short sound of another app (`ducked`) pauses it briefly and native resumes it by itself.
 
 ## While reading
 

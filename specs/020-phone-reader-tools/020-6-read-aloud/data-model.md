@@ -23,7 +23,7 @@ sentence.
 | `sessionId` | UUID | set by native at `start`; events of another id are dropped by the WebView |
 | `bookId` | UUID | the open book; used for the notification's cover |
 | `status` | `starting` · `playing` · `paused` · `ended` | see the state diagram below |
-| `pauseReason` | `user` · `focusLost` · `noisy` · `waitingForText` · `engine` · none | why it is paused |
+| `pauseReason` | `user` · `focusLost` · `ducked` · `noisy` · `waitingForText` · `engine` · none | why it is paused; only `ducked` resumes by itself |
 | `currentKey` | string or none | the item being spoken or the item to resume |
 | `wordOffset` | integer ≥ 0 | start of the last word reached in `currentKey`'s text (R5) |
 | `rate` | one of 0.75, 1, 1.25, 1.5, 2 | |
@@ -40,7 +40,8 @@ WebView never sends that much (look-ahead 20 000).
 ```text
 idle ──start──▶ starting ──engine ready + first item──▶ playing
 playing ──pause (strip / notification / headset)──▶ paused[user]
-playing ──focus loss / call / other audio──▶ paused[focusLost]   (no automatic resume)
+playing ──focus loss / call / other app's music──▶ paused[focusLost]   (no automatic resume)
+playing ──short sound asking for lower volume──▶ paused[ducked] ──focus back, still ducked──▶ playing
 playing ──headphones unplugged──▶ paused[noisy]
 playing ──queue empty, not endOfBook──▶ paused[waitingForText] ──append──▶ playing
 paused ──resume──▶ playing          (from currentKey at wordOffset)
@@ -56,7 +57,7 @@ any ──another start (another book)──▶ ended[replaced] (old) + starting
 
 | Field | Type | Notes |
 |---|---|---|
-| `status` | `idle` · `checkingVoice` · `askingVoice` · `starting` · `playing` · `paused` | the strip shows for every value but `idle` / `checkingVoice` / `askingVoice` |
+| `status` | `ReadAloudPhoneStatus` = `idle` · `checkingVoice` · `askingVoice` · `starting` · `playing` · `paused` | the strip shows for `starting` / `playing` / `paused` only |
 | `sessionId` | string or null | |
 | `bookId` | string or null | ends Read Aloud when the open book changes |
 | `cursor` | `{ spineIndex, index }` or null | last item started (from `itemStarted` or `readAloud.state()`) |
