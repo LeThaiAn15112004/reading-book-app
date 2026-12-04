@@ -58,6 +58,10 @@ interface itself (FR-003).
   section pages put destructive buttons (Reset App Settings, Clear data) and sliders right above the slot, "Privacy & ad
   choices" lives there, the slide-in page transitions would make the banner flicker, and More gets few, short visits
   (FR-006).
+- Q: How long must the reader stay in a book (or the audiobook player) before leaving it counts as a natural break for an
+  interstitial? → A: At least 5 minutes of foreground time (screen on, app in front) in that book; counting screen
+  changes ("1 ad every N navigations") is rejected — it fires while the reader is tapping around, not at a break; the
+  20-minute / 4-per-day cap stays (FR-012, FR-014).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -273,8 +277,9 @@ with empty ids → app runs, no ad requested in release, test ads in development
 **Interstitial**
 
 - **FR-012**: An interstitial MAY be shown only at a natural break: the reader leaves a book (any text format) or the
-  audiobook player back to a top-level screen after at least 3 minutes in it, and only AFTER the reading or listening
-  position has been saved.
+  audiobook player back to a top-level screen after at least 5 minutes of foreground time in it (screen on and the app in
+  front; time with the screen off or the app in the background does not count), and only AFTER the reading or listening
+  position has been saved. Interstitials MUST NOT be triggered by counting screen changes, taps or tab switches.
 - **FR-013**: An interstitial MUST NOT be shown: at app launch or on return from the background; while a book opens or is
   open; while an audiobook plays anywhere or Read Aloud speaks; after a failed or abandoned open; when the way back was
   caused by removing the book; when a sheet, dialog or the keyboard is open.
@@ -363,7 +368,7 @@ with empty ids → app runs, no ad requested in release, test ads in development
 - iOS is not built yet (spec 008 ios-readiness); this spec only requires that the iOS side builds from configuration and
   can be finished and tested later on a Mac (US5). Android is the first release target.
 - The values of the threshold (3 days of use / 3 days since first launch), the interstitial wait (7 days), cap (20 min,
-  4 per day) and minimum time in a book (3 min) are sensible defaults for a reading app and are configurable; they can be
+  4 per day) and minimum time in a book (5 min of foreground time, chosen in clarification) are sensible defaults for a reading app and are configurable; they can be
   changed in `/speckit-clarify` without changing the design.
 - The collections list and a collection's page keep the same bottom layout as the Library hub (tab bar, optional Now
   playing bar) so the same slot can be reserved there.
