@@ -207,8 +207,9 @@ with empty ids → app runs, no ad requested in release, test ads in development
   told, the next try waits (FR-016).
 - **Consent form cannot be loaded** (offline, error): no ads are requested in a consent-required region until it succeeds
   at a later Library visit; the app is fully usable meanwhile.
-- **Rotation, split screen, very narrow screens** (less than 320 dp wide): the banner is not shown rather than clipped or
-  scaled (both would alter the ad); the slot keeps its height. Wider screens, landscape and tablets keep the same
+- **Split screen, pop-up windows, very narrow screens** (less than 320 dp wide; the phone app is locked to portrait,
+  `app.json` `orientation`, so a size change comes from split screen or display size, not rotation): the banner is not shown rather than clipped or
+  scaled (both would alter the ad); the slot keeps its height. Wider screens and tablets keep the same
   320 × 50 dp banner centred (FR-006a).
 - **Large system font / display size**: the slot's height does not depend on the font; the tab bar and content are never
   covered.
@@ -307,7 +308,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
 - **FR-018**: Interstitials MUST additionally wait 7 days after banners first started on this device.
 - **FR-019**: Which ads a reader sees MUST be decided by one entitlement value per device: `free` (banners + interstitials
   per this spec), `premium` (no banner on the Library hub or Collections, no interstitial after leaving a book) and
-  `special` (no ads, no consent form). In this release the value MUST always be `free`; no purchase exists.
+  `special` (no ads, no consent form). Here "Collections" means the collections list and a collection's page (FR-006).
+  In this release the value MUST always be `free`; no purchase exists.
 
 **Consent and privacy**
 
@@ -316,7 +318,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
   hub, never over the Reader, the opening screen or the player) and its answer applied; refused personalisation MUST mean
   non-personalised ads only.
 - **FR-021**: On iPhone the system tracking prompt MUST be shown at most once, after the consent step, with a short
-  explanation text in the app's language; a refusal MUST mean ads without the advertising identifier.
+  explanation text in the language iOS uses for the app (English or Vietnamese — iOS chooses it, so it cannot follow the
+  in-app App Language setting of spec 012); a refusal MUST mean ads without the advertising identifier.
 - **FR-022**: More MUST offer "Privacy & ad choices" while ads are on and consent is required in the reader's region,
   reopening the consent form; a changed choice MUST apply to the next ad request.
 - **FR-023**: Ad requests MUST be limited to general-audience content (no mature content) and MUST NOT be marked as

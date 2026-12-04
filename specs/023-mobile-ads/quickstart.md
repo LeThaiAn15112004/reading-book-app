@@ -36,7 +36,7 @@ Expected:
 | Id | Steps | Expected |
 |---|---|---|
 | M0 | Fresh development build, ads enabled, shortened threshold, open the Library | A "Test Ad" banner appears in the slot; a test interstitial can be preloaded and shown from a test break (SDK works on RN 0.88 new architecture) |
-| M1 | Library hub, collections list, open a collection | Banner centred, 320 × 50, in the 50 dp slot above the tab bar, 8 dp gaps; the list ends above it |
+| M1 | Library hub, collections list, open a collection; repeat with an audiobook session (Now playing bar, once spec 022 US4 exists) | Banner centred, 320 × 50, in the 50 dp slot; 8 dp above the slot and 8 dp below it (to the Now playing bar, or to the tab bar when there is none); the list ends above it; banner and Now playing bar never overlap and keep their full tap areas; the list does not move when the app starts and the slot appears |
 | M2 | Rotate, split screen to < 320 dp wide, large font / display size | < 320 dp: slot empty, same height; content never covered; banner never clipped or scaled |
 | M3 | From the Library: open a book (each format), the audiobook player, More and a section page, the Add books picker, a sheet, the book menu, the keyboard (search), a toast, the import card expanded, select mode | No banner on any of them, not even for one frame during the transition (record the screen at 60 fps); the banner returns on the Library |
 | M4 | Airplane mode, open the Library; turn the network back on | Slot empty, same height, no request in the debug log; the banner loads after the network returns |
@@ -47,12 +47,15 @@ Expected:
 | M9 | Read a book ≥ the minimum time, go back | Position saved, then a test interstitial (muted if video); close it → Library, same state; go back again at once → none (gap) |
 | M10 | Start an audiobook, leave the player while it plays; open a book from a reminder notification; let an opening fail; remove the open book | No interstitial in any of them |
 | M11 | Show an interstitial, press Back, and also send the app to the background and return | Back closes the ad and lands on the Library; return from background shows no new interstitial |
-| M12 | (Later, on a Mac) iOS build with empty iOS ids; then with test ids in development | Release: builds, runs, no request, nothing shown; development: test ads; the ATT prompt appears once, after consent, in the app language |
+| M12 | (Later, on a Mac) iOS build with empty iOS ids; then with test ids in development | Release: builds, runs, no request, nothing shown; development: test ads; the ATT prompt appears once, after consent, in the language iOS uses for the app |
+| M13 | SC-003: cold-launch the app 10 times with ads off and 10 times with ads on (threshold passed, consent settled), timing launch → first book cover painted (`READMATE_TIMING`-style log or screen recording) | Median difference ≤ 100 ms |
+| M14 | FR-001 / FR-005 / SC-004: with a proxy or the device's network log, (a) committed config (`enabled: false`): launch, use the app 2 min; (b) `enabled: true`, fresh install before the threshold; (c) EEA geography, before answering the form | No request to Google ad hosts (`googleads.g.doubleclick.net`, `pagead2.googlesyndication.com`, `googleadservices.com`, …) in (a) and (b); in (c) only the consent tool's own requests until the answer |
 
 ## Release gate (before committing `"enabled": true`)
 
 1. Research R18 checklist done: privacy policy, Play data safety (advertising ID / `AD_ID`), App Store privacy (before
    an iOS release), AdMob console settings, `app-ads.txt`.
-2. M0–M11 pass on the reference Android phone with the real ids in a release build installed through internal testing,
-   without tapping ads.
+2. M0–M11, M13 and M14 pass on the reference Android phone with the real ids in a release build installed through
+   internal testing, with the phone registered as an AdMob test device (`testDeviceIdentifiers` in a local config, or
+   in the AdMob console) so its requests are never counted as live traffic; never tap ads.
 3. Update the gate test and `ads.config.json` in one reviewed commit.

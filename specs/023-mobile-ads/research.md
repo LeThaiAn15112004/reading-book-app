@@ -29,8 +29,10 @@ architecture, in a development build (not Expo Go: the module is native).
 ## R2 — The iPhone tracking prompt
 
 **Decision**: `expo-tracking-transparency` ~58.1. `requestTrackingPermissionsAsync()` is called once, after the UMP step
-and before the first ad request (FR-021). Its config plugin writes `NSUserTrackingUsageDescription`. The Vietnamese text
-comes from the app config's iOS `locales` file, so the prompt follows the app language rules of iOS (FR-027).
+and before the first ad request (FR-021). Its config plugin writes `NSUserTrackingUsageDescription` (English). The
+Vietnamese text comes from the Expo config's top-level `locales` map (`locales.vi` → a JSON file of `Info.plist` keys;
+check the file shape against the installed SDK 58 docs). iOS picks the language it uses for the app, so the prompt
+cannot follow the in-app App Language setting of spec 012 (FR-021 as clarified).
 
 **Rationale**:
 - The app controls the order (consent first, then ATT) and the text, in both languages.
@@ -172,7 +174,10 @@ The host reads `Constants.expoConfig.extra.ads`:
   non-empty (each format separately);
 - **development** (`__DEV__`): only `TestIds.BANNER` / `TestIds.INTERSTITIAL`, whatever the file holds (FR-025, US5
   scenario 3). The app id may stay the sample one there;
-- **Expo Go**: the native module is missing → `available: false`, `reason: 'platform'`.
+- **Expo Go**: the native module is missing → `available: false`, `reason: 'platform'`. No file may import
+  `react-native-google-mobile-ads` statically: in Expo Go the import itself throws. `host/ads-sdk.ts` loads it with a
+  guarded `require` and hands out everything else, including the `BannerAd` component, so `createAdsSdk()` returns
+  `null` there and the overlay renders nothing.
 
 The plugin's `delayAppMeasurementInit: true` keeps the SDK quiet until `initialize()` runs.
 
@@ -188,12 +193,18 @@ same pattern as the audiobook ZIP and transcription gates.
 **Decision**: core `ads/usage-record.ts`, kept as JSON under the WebView storage key `readmate.adUsage.v1`, written on
 every change. It holds:
 - `firstLaunchDay` (local `YYYY-MM-DD`, set once);
-- `usedDays` (the distinct local days with a foreground, capped list of the first 3 + count);
+- `usedDayCount` + `lastUsedDay` (the distinct local days with a foreground: a new day is counted only when it is
+  later than `lastUsedDay`);
 - `maxSeenAt` (ms; the latest clock value seen);
 - `bannersStartedDay`;
 - `foregroundMs` (total);
-- `lastInterstitialForegroundMs`;
-- `interstitialDay` + `interstitialsToday`.
+- `lastInterstitialAtForegroundMs`;
+- `interstitialDay` + `interstitialsToday`;
+- `slotReservedHint` (whether the slot was reserved the last time `status()` answered), read synchronously at start so
+  the first Library paint already has the slot and nothing moves when `status()` arrives (FR-007 / SC-002).
+
+`bannersStartedDay` is set by the first `{ kind: 'banner', state: 'loaded' }` event, i.e. the day a banner was really
+shown, not the day the threshold passed (FR-018).
 
 Clock moved back (`now < maxSeenAt`): no new used day is counted, and elapsed days are measured from `maxSeenAt`. The
 record is never shortened or reset (FR-017).
@@ -232,7 +243,8 @@ an opaque load / save pair, for no gain: the WebView's storage is persistent on 
 
 **Decision**: `expo-network` in the host. Before mounting a banner, preloading or showing anything, the host reads
 `getNetworkStateAsync()`. While `isConnected === false` or `isInternetReachable === false`, it skips the request and
-answers `offline`. A network state listener remounts the banner when the connection returns, if it is still declared
+answers `offline`. A `null` value ("not known yet", common right after start) counts as online: a failed request is then
+handled by the R13 wait. A network state listener remounts the banner when the connection returns, if it is still declared
 visible.
 
 **Rationale**:
@@ -289,7 +301,7 @@ when the real ids arrive: edit `ads.config.json`, then rebuild.
 ## R18 — Release gate before switching ads on
 
 **Decision**: `enabled` stays `false` in the repository until all of these are done:
-- M0–M12 pass on the reference Android phone;
+- M0–M11, M13 and M14 pass on the reference Android phone (M12 is the later iOS check);
 - the published privacy policy (the external GitHub Pages site of `PRIVACY_POLICY_URL`) names the ad provider and the
   identifiers collected;
 - the Play data safety form declares the advertising ID and the `AD_ID` permission that the SDK adds;

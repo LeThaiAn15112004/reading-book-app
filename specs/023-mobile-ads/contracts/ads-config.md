@@ -30,7 +30,9 @@ Expo loads it with `app.json` as its input (`({ config }) => …`). It must:
    - `delayAppMeasurementInit: true`;
    - the default SKAdNetwork list.
 3. **Add** `["expo-tracking-transparency", { "userTrackingPermission": "<English purpose string>" }]`.
-4. **Add** `ios.locales.vi` → `source/app/platforms/native/ads/locales/vi.json` (Vietnamese purpose string).
+4. **Add** the top-level `locales` map, `locales.vi` → `./source/app/platforms/native/ads/locales/vi.json` (Vietnamese
+   purpose string as an `Info.plist` key). Check the key and the file's shape against the installed SDK 58 docs before
+   writing it: the Expo config key is the top-level `locales`, not `ios.locales`.
 5. **Set** `extra.ads = { enabled, android, ios, policy, debug, appIdIsSample: { android, ios } }`.
 6. **Leave** every other key of `app.json` unchanged. A test (`tests/app-config.test.ts`) runs the function on the real
    `app.json` and checks:

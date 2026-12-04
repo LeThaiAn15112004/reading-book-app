@@ -3,7 +3,9 @@
 Extends spec 008's host-services contract (`specs/008-shared-core-architecture/contracts/host-services.md`). The
 envelope, origin check, id rules and error envelope are unchanged. The service is registered in `host/host-runtime.ts`.
 Its logic lives in `host/ads-service.ts`, which receives an injected `AdsSdk` port (`host/ads-sdk.ts`) so the vitest
-suite drives it with a fake.
+suite drives it with a fake. `host/ads-sdk.ts` is the ONLY file that loads `react-native-google-mobile-ads`, with a
+guarded `require` (a static import throws in Expo Go). It also hands the `BannerAd` component to
+`host/AdBannerOverlay.tsx`, which therefore imports nothing from the package.
 
 All arguments are validated. A wrong argument is answered with `INVALID_ARGUMENT`. No method ever answers with an SDK
 error text: failures are states. Where the native module is absent (Expo Go, a build without it), every method answers
@@ -101,7 +103,7 @@ They are informational: the page never retries on `failed` (the host owns the wa
 |---|---|
 | No SDK call at all while `enabled` is false or the module is absent | `ads-service.ts` |
 | No request before `canRequestAds` (SC-004) | `setBanner`, `preloadInterstitial` |
-| No request while offline (`expo-network`) | `setBanner`, `preloadInterstitial`, `prepare` |
+| No request while offline (`expo-network`; `isConnected === false` or `isInternetReachable === false`; `null` = not known yet = online) | `setBanner`, `preloadInterstitial`, `prepare` |
 | Retry wait 60 s → ×2 → 30 min per format; success resets | `ads-service.ts` (data-model.md) |
 | Development → only `TestIds.*` | `ads-service.ts` |
 | Hide on every WebView `onNavigationStateChange`, keyboard show, app not active, WebView remount | `routes/index.tsx`, `AdBannerOverlay.tsx` (`minSeq` raised to the last `seq` seen) |

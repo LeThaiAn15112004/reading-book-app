@@ -74,7 +74,7 @@ All three run in the React Native host only. The WebView bundle and Desktop neve
   backoff, hide-first, sequence numbers, test ids in development, empty ids), config gate (`enabled` committed `false`),
   `app.config.js` output.
 - Build checks: `check:build-split` and `check:desktop-package` get a forbidden ad-reference list.
-- Manual device runs M1–M12 in [quickstart.md](./quickstart.md).
+- Manual device runs M0–M14 in [quickstart.md](./quickstart.md).
 
 **Target Platform**: Android phone (first release; reference phones of spec 022). iOS builds from configuration with
 the ads off or on test ids, and is tested later on a Mac (US5). Desktop: unchanged, and proven to contain no ad code.
@@ -130,7 +130,7 @@ specs/023-mobile-ads/
 ├── plan.md              # This file
 ├── research.md          # Phase 0: R1–R18
 ├── data-model.md        # Phase 1: config, policy, usage record, entitlement, consent, placement, decisions
-├── quickstart.md        # Phase 1: automated checks + manual device runs M1–M12
+├── quickstart.md        # Phase 1: automated checks + manual device runs M0–M14
 ├── contracts/
 │   ├── host-ads-service.md   # ads.* host methods, the `ads` host event, host-side hard limits
 │   ├── ad-placement-ui.md    # slot layout per screen, visibility rule, natural break, More entry, adapters
@@ -143,7 +143,7 @@ specs/023-mobile-ads/
 
 ```text
 app.config.js                      # NEW: wraps app.json; ad SDK plugin (app ids or Google sample ids), extra.ads,
-                                   #   expo-tracking-transparency plugin + purpose string, iOS locales (en / vi)
+                                   #   expo-tracking-transparency plugin + purpose string, top-level `locales` (vi purpose string)
 package.json                       # + react-native-google-mobile-ads, expo-tracking-transparency, expo-network
 
 source/core/src/
@@ -225,7 +225,7 @@ source/scripts/check-build-split.mjs, desktop package check   # forbidden ad ref
 7. **Polish**:
    - docs: CLAUDE.md "Phone ads (spec 023)" section + `docs/implementation_plan/mobile_ads.md`;
    - privacy policy / Play data safety / App Store privacy text (outside the repo, release gate);
-   - `npm run check`; manual quickstart M1–M12;
+   - `npm run check`; manual quickstart M0–M14;
    - turn the switch on only after the release gate.
 
 ## Complexity Tracking

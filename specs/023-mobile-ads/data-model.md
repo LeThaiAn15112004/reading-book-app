@@ -43,10 +43,11 @@ throws. The test values of a development build (shortened clocks, quickstart) co
 | `usedDayCount` | integer ≥ 1 | Distinct local days with a foreground. |
 | `lastUsedDay` | `YYYY-MM-DD` | The last counted day. |
 | `maxSeenAt` | ms epoch | The highest clock value ever seen (clock-backwards guard). |
-| `bannersStartedDay` | `YYYY-MM-DD \| null` | The day the threshold first passed and banners became eligible (FR-018 start). |
+| `bannersStartedDay` | `YYYY-MM-DD \| null` | The day the first banner actually loaded (first `{ kind: 'banner', state: 'loaded' }` event); the FR-018 wait starts here. |
 | `foregroundMs` | integer | Total foreground time while the record existed (for the 20-minute gap). |
 | `lastInterstitialAtForegroundMs` | integer \| null | `foregroundMs` when the last interstitial closed. |
 | `interstitialDay` / `interstitialsToday` | `YYYY-MM-DD \| null` / integer | The daily cap counter. It is reset when the local day differs. |
+| `slotReservedHint` | boolean | Whether the slot was reserved the last time `status()` answered. Read synchronously at start so the first Library paint already has the slot (FR-007, SC-002); corrected when `status()` answers. Default `false`. |
 
 **Transitions** (pure, `now` + `today` in, new record out):
 - `onForeground(record, now, today)`:
@@ -56,7 +57,8 @@ throws. The test values of a development build (shortened clocks, quickstart) co
   `foregroundMs`.
 - `thresholdPassed(record, policy, today)`: `usedDayCount >= thresholdUsedDays` AND
   `daysBetween(firstLaunchDay, max(today, day(maxSeenAt))) >= thresholdElapsedDays`.
-- `markBannersStarted(record, today)`: sets `bannersStartedDay` once.
+- `markBannersStarted(record, today)`: sets `bannersStartedDay` once; called on the first banner `loaded` event.
+- `setSlotReservedHint(record, reserved)`: stores the last answer of `bannerSlotReserved`.
 - `onInterstitialShown(record, today)`: updates the day counter and `lastInterstitialAtForegroundMs`.
 
 **Validation on load**: wrong types, dates in the future of `maxSeenAt`, or negative numbers → that field falls back to
