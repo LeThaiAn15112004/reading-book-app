@@ -62,6 +62,8 @@ interface itself (FR-003).
   interstitial? → A: At least 5 minutes of foreground time (screen on, app in front) in that book; counting screen
   changes ("1 ad every N navigations") is rejected — it fires while the reader is tapping around, not at a break; the
   20-minute / 4-per-day cap stays (FR-012, FR-014).
+- Q: May interstitials be video, or only static image / text? → A: Both; video starts muted; how soon a video can be
+  closed is decided by the ad network, so the spec promises no duration (FR-015).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -221,8 +223,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
   never visible in front of the opening screen.
 - **The reader removes the book they were reading, or the book fails to open**: no interstitial on that way back (a failed
   or abandoned open is not a natural break).
-- **An ad wants to play sound** while an audiobook or Read Aloud plays: interstitials are not shown then (FR-013); banner
-  ads never play sound.
+- **An ad wants to play sound** while an audiobook or Read Aloud plays: interstitials are not shown then (FR-013); video
+  interstitials start muted at any time (FR-015a); banner ads never play sound.
 - **A tap on an ad** opens the ad's destination outside the app (browser / store); coming back the reader is where they
   were.
 - **Dark theme**: the slot's background and separation follow the app theme; the ad's own content is the ad network's.
@@ -291,6 +293,9 @@ with empty ids → app runs, no ad requested in release, test ads in development
 
 **Loading and failures**
 
+- **FR-015a**: Interstitials MAY be static (image / text) or video. A video interstitial MUST start muted (the reader
+  may unmute it in the ad); the app MUST NOT promise or enforce how soon an ad can be closed — that is the ad network's
+  choice.
 - **FR-016**: After a failed load, the next attempt for the same format MUST wait at least 60 s, doubling up to 30 minutes
   on repeated failures, and MUST be skipped while offline; a success resets the wait.
 
