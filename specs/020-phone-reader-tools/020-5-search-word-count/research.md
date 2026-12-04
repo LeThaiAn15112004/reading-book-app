@@ -17,9 +17,14 @@ Decisions for [plan.md](plan.md). Each entry gives the **Decision**, then the **
    `adb shell dumpsys meminfo` (sampled each second).
 4. SC-003 timings on a 300-page book.
 
-**Fallback** (agreed in FR-023): if (1) fails, the FTS table is not created, and every query goes through the
-ordered scan of R6. That scan is already the path for queries shorter than 3 characters, so there is no second design.
-SC-003 is then measured on a 100-page book.
+**No fallback** (decision 2026-12-04, replaces the FR-023 fallback for 020-5): FTS5 is required on both hosts.
+- Migrations 031 / 002 create the trigram table unconditionally and write `app_meta('book_index.fts', 'trigram')`.
+- A build check (`source/scripts/check-sqlite-fts.mjs`, in `npm run check`) fails when the phone's SQLite would be
+  built without FTS5: `app.json` must not set `enableFTS: false` on the `expo-sqlite` plugin, and
+  `node_modules/expo-sqlite/android/build.gradle` must contain `-DSQLITE_ENABLE_FTS5`.
+- A failed trial is a build defect to fix before release.
+- The search code reads the `app_meta` flag: present → FTS candidates for queries of 3+ folded characters; absent →
+  the ordered scan. In production the flag is always present; it is absent only in the Mobile tests (see "Test gap").
 
 **Expected**: a pass. The repository's expo-sqlite 58 builds SQLite 3.53.3 with `-DSQLITE_ENABLE_FTS5`
 (`node_modules/expo-sqlite/android/build.gradle`). `trigram` has existed since 3.34, and its `remove_diacritics`
@@ -33,8 +38,9 @@ table:
 - `Intl.Segmenter` (ICU 74.2) splits `学生们在学习` into `学生 · 们 · 在 · 学习` and Thai into words.
 
 **Test gap**: Node 22.13's `node:sqlite`, which Mobile vitest uses, has **no FTS5** (`no such module: fts5`). Mobile
-tests therefore run the statements in the no-FTS mode, which is the R1 fallback path. The FTS statements are covered
-by the Desktop spike on the real better-sqlite3 (the same shared statements) and by the device trial.
+tests apply the migrations through a test helper that strips the FTS statements and the `app_meta` flag row, so the
+code takes the ordered-scan path. The FTS statements are covered by the Desktop spike on the real better-sqlite3 (the
+same shared statements) and by the device trial.
 
 **Alternatives**: assume FTS5 without a trial (rejected: FR-023 requires the trial); a native search engine (a new
 dependency, and still not the computer's rule).
@@ -116,8 +122,9 @@ counting); trusting the declared language only (wrong for undeclared TXT books).
 - **EPUB**: `htmlToParagraphs` is extended. It drops `<head>`, `script`, `style` and `svg` as today, drops `<rt>` and
   `<rp>` (pronunciation guides above the text, not words of it), and drops elements with `hidden` or an inline
   `display:none` / `visibility:hidden`. It never reads attributes, so `alt`, `title` and `aria-label` are never
-  counted. It returns paragraphs with language spans. Spine documents are read as the computer reads them;
-  OPF / NCX / manifest metadata is never text.
+  counted. It returns paragraphs with language spans. Only the reading order is read: spine items marked
+  `linear="no"`, the manifest item with `properties="nav"` and the NCX are skipped; OPF metadata (title / author
+  records) and the manifest are never text. A title page that is a linear spine item is read and counted (FR-006d).
 - **PDF**: `pdfPageText` moves to core `text/pdf-page-text.ts`, so both hosts join pdf.js items identically. Both
   hosts use the legacy pdf.js build.
 - **TXT**: the reader's decoder.
@@ -136,8 +143,9 @@ while a chapter is displayed).
    - For a query of at least 3 characters after folding, an FTS5 `trigram` index (contentless, `case_sensitive 0
      remove_diacritics 1`) returns the candidate chunks. It is filled with the **NFKC-folded** chunk text, written
      explicitly by the writer (triggers cannot run NFKC). The query becomes one trigram phrase over the folded query.
-   - For a shorter query (very common in Chinese and Japanese: `学生`, `ở`), or when FTS5 is missing (R1 fallback),
-     the book's chunks are scanned in reading order, a page of chunks at a time.
+   - For a shorter query (very common in Chinese and Japanese: `学生`, `ở`), the book's chunks are scanned in reading
+     order, a page of chunks at a time. (The scan is also what runs when the `app_meta` flag is absent, which only
+     happens in the Mobile tests.)
 2. **Exact match**: the core matcher runs on the **original** chunk text through an NFKC offset map. It folds each
    character, keeps a map from folded positions back to original positions, applies the existing case / diacritic
    regex variants, and maps offsets back.
@@ -253,7 +261,11 @@ the signal (the spec requires the pause).
 - The open book is first in the queue (R8), so its remaining parts are read straight away. This is how "reads the book
   directly, progressively" is met without a second extraction path.
 - Skipped parts are extracted on demand for the search only (nothing is stored), under the same 2-attempt rule. Parts
-  that still fail are reported as "N pages not searched".
+  that still fail are reported as "N pages / sections not searched" (`unit`: `page` for a PDF, `section` otherwise).
+- **Low-memory pause** (FR-006a / FR-006i): while the indexer is paused by `memoryLow`, nothing reads the remaining
+  parts (reading them would defeat the pause). The result carries `index: { state: 'paused', partsDone, partsTotal }`;
+  the sheet says "N sections not searched yet — low memory". When indexing resumes, the progress events re-run the
+  query and the results complete.
 
 **Rationale**: one extraction path, results as soon as each part lands, and the panel never waits.
 
@@ -278,7 +290,7 @@ memory); wait for the whole index (forbidden by FR-006a).
 - **Breakdown**: the `word_langs` values summed (core `word-count-view.ts`). It is shown only when there are two or
   more languages, with names from `Intl.DisplayNames` in the UI language. `und-<Script>` is labelled by script name
   (catalogue). The rows always add up to the total.
-- **Skipped pages** are shown as "N pages not counted".
+- **Skipped parts** are shown as "N pages not counted" (PDF) or "N sections not counted" (EPUB / TXT / Markdown).
 
 **Rationale**: what "chapter" means is already decided by the reader. One sum over chunks serves both hosts.
 

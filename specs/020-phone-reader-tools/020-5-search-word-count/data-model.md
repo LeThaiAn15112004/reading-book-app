@@ -29,7 +29,18 @@ data**: it can be dropped and rebuilt from the book file at any time, and the bo
 - Its `rowid` is `book_chunks.seq`. Its `content` is `foldForSearch(chunk.content)` (NFKC), written by the part's
   transaction, never by a trigger.
 - The trigger `book_chunks_fts_after_delete` deletes `rowid = old.seq`. It also fires through the `books` cascade.
-- It is absent when the R1 trial fails (`book_index_state.fts = 0`). Search then always scans.
+- It is **required** (decision 2026-12-04): migrations 031 / 002 always create it, and write the flag row below.
+
+## `app_meta` (new; shared config, both hosts)
+
+| Column | Type | Rule |
+|---|---|---|
+| `key` | TEXT PK | dotted name, e.g. `book_index.fts` |
+| `value` | TEXT NOT NULL | for `book_index.fts`: `'trigram'` |
+
+The search code reads `book_index.fts`: present → FTS candidates; absent → the ordered scan. In production it is always
+present (FTS5 is required, and a build check enforces it); only the Mobile tests run without it (their `node:sqlite`
+has no FTS5).
 
 ## `book_index_state` (new)
 
@@ -41,7 +52,7 @@ data**: it can be dropped and rebuilt from the book file at any time, and the bo
 | `parts_total` | INTEGER NULL | known once the book's structure is read (EPUB spine size after splitting, PDF page count, TXT / MD part plan) |
 | `next_part` | INTEGER | first part not yet written. Resume starts here (FR-006a). |
 | `attempt_part` / `attempts` | INTEGER NULL / INTEGER | the part in progress and how many times it was started. Raised **before** a part starts, in its own write; cleared when the part commits (R9). |
-| `skipped_json` | TEXT | JSON `[{ part, chapterIndex, reason: 'too_large' \| 'failed_twice' }]` |
+| `skipped_json` | TEXT | JSON `[{ part, chapterIndex, unit: 'page' \| 'section', reason: 'too_large' \| 'failed_twice' }]` (`page` for a PDF, `section` otherwise) |
 | `updated_at` | TEXT | ISO time |
 
 ### State transitions
@@ -51,7 +62,7 @@ data**: it can be dropped and rebuilt from the book file at any time, and the bo
 building ──part commits──▶ building(next_part+1)
 building ──part over limit, or attempts reach 2──▶ building(skipped += part, next_part+1)
 building ──last part done──▶ ready   (or no_text when no part had any text; unsupported for formats without an extractor)
-any ──rule_version differs, or the TXT text was edited (020-9)──▶ chunks deleted, row reset to building(next_part=0)
+any ──rule_version differs, or the TXT text was edited (computer `txt:commit` today; 020-9 on the phone)──▶ chunks deleted, row reset to building(next_part=0)
 any ──book removed──▶ rows gone (cascade)
 ```
 
@@ -64,18 +75,24 @@ any ──book removed──▶ rows gone (cascade)
   original positions (R6).
 - **BookIndexQueue** `{ items: { bookId, importedAt, priority: 'open' \| 'normal' }[], running?: { bookId, part } }`.
   Pure transitions: `enqueue`, `openBook`, `partDone`, `pause(reason)`, `resume`. The order follows R8.
-- **WordCountView** `{ total, chapter?, byLanguage[] (shown only when there are 2 or more), skippedPages, state }`,
+- **WordCountView** `{ total, chapter?, byLanguage[] (shown only when there are 2 or more), notCounted, state }`,
   derived from the stats DTO (R12).
 
 ## DTOs (no new channel; fields added)
 
 - `BookSearchResultDto.ok` adds
-  `index?: { state: 'building'; partsDone: number; partsTotal: number | null }` and `notSearchedPages?: number`.
+  `index?: { state: 'building' | 'paused'; partsDone: number; partsTotal: number | null }` (`paused` = low-memory
+  pause, R11) and `notSearched?: SkippedPartsDto`, where `SkippedPartsDto = { count: number; unit: 'page' | 'section' }`.
+- **Stopping a search** (spec edge case "the search can be stopped"): `BookSearchRequestDto` adds `scanFrom?: number`
+  (the chunk index where an ordered scan resumes) and the `ok` result adds `scan?: { next: number | null }`. A host may
+  answer a scan in windows (`next` = the chunk index to continue from; `null` = the whole book was scanned, totals are
+  exact). The store keeps calling with `scanFrom = next` and appending; **Stop** means it makes no further call and
+  keeps the matches it has. FTS-backed queries and Desktop answer in one call (`scan` absent).
 - `WordCountStatsDto.ok` adds:
   - `chapter?: { label: string; words: number; byLanguage: { lang: string; words: number }[] }` (the renderer passes
     the range);
   - `byLanguage: { lang: string; words: number }[]`;
-  - `notCountedPages: number`.
+  - `notCounted: SkippedPartsDto` (`count` 0 when nothing was skipped).
 - `WordCountStatsDto` adds the state
   `{ state: 'indexing'; partsDone?: number; partsTotal?: number | null }`.
 - `BookIndexStatusDto` adds `progress?: { partsDone: number; partsTotal: number | null }` (emitted after each part on

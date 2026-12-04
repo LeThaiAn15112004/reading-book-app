@@ -14,14 +14,15 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
 - Pure rules live in core and the Mobile store / bridge pieces run on `node:sqlite`. Both are tested with vitest, and
   the tests are written first.
-- `node:sqlite` has **no FTS5** (research R1), so Mobile tests cover the scan path. The FTS path is covered by the
-  Desktop spike on the real better-sqlite3 and by the device trial.
+- FTS5 is **required** in the app (decision 2026-12-04). `node:sqlite` has **no FTS5** (research R1), so Mobile
+  tests apply the migrations through a helper that strips the FTS statements and the `app_meta` flag, and cover the
+  ordered-scan path. The FTS path is covered by the Desktop spike on the real better-sqlite3 and by the device trial.
 - The UI has no test runner. It is checked by typecheck, lint and the device pass of quickstart.md.
 
 **Organization**:
 
-- Phase 2 builds everything both stories need, and ends with the device trial (parent FR-023), whose result decides
-  between the indexed path and the scan path. Phase 2 contains:
+- Phase 2 builds everything both stories need, and ends with the device trial (parent FR-023), which confirms the
+  required FTS5 index on a real phone (a failure is a build defect, not a fallback). Phase 2 contains:
   - the word rule;
   - the matcher;
   - the extraction;
@@ -58,7 +59,11 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - one public-domain passage of at least 1 000 words for each of `vi`, `en`, `zh`, `ja`, `th`, as UTF-8
     `<lang>.txt`;
   - its hand split as `<lang>.words.txt`: one word per line, split by the FR-006e / FR-006f rules;
-  - a `README.md` giving each text's source and licence.
+  - a `README.md` giving each text's source and licence, AND the hand-split convention per language (SC-502), written
+    before splitting: `vi` — dictionary words, compounds once, proper names once; `zh` — words as in a standard
+    dictionary (measure words and aspect particles `了 / 着 / 过` separate); `ja` — dictionary words, particles
+    (`は / が / を / に …`) and auxiliaries separate, a verb with its inflection ending one word; `th` — dictionary
+    words, compound nouns once; `en` — the FR-006f rules. The splitter is never run to make the hand split.
 
   Choose the Vietnamese compound list for R3. It must have a permissive licence (MIT / BSD / CC-BY / public domain);
   GPL sources are excluded. Record its source URL, licence and entry count in that `README.md` and in the repository's
@@ -107,6 +112,10 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - `<span hidden>`, `style="display:none"` and `style="visibility:hidden"` content is dropped;
   - `<ruby>漢<rt>かん</rt></ruby>` yields `漢`;
   - `<img alt="x">` and `title="y"` never appear in the text.
+
+  And create `source/core/tests/epub/reading-order.test.ts` for T013 (d): an OPF whose spine has a `linear="no"` item,
+  whose manifest has a `properties="nav"` item that is ALSO in the spine and an NCX, gives a reading order without
+  those three; a linear title page stays in it.
 - [ ] T008 [P] Create `source/core/tests/app-models/book-index-queue.test.ts` for data-model "BookIndexQueue":
   - `enqueue` orders by `importedAt`, newest first;
   - `openBook(id)` puts it first, and takes over only at `partDone` of the running book, which keeps its `next_part`;
@@ -115,11 +124,14 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - two `partStarted` without a `partDone` give `skip`;
   - a removed book leaves the queue and cancels the running job.
 - [ ] T009 [P] Create `source/app/platforms/native/tests/book-index-store.test.ts` on `createNodeSqliteDriver()` with
-  migrations 001 + 002, in no-FTS mode:
+  migrations 001 + 002 applied through the test helper `source/app/platforms/native/tests/migrate-without-fts.ts`
+  (strips the `fts5` table, its trigger and the `app_meta` flag row — node:sqlite has no FTS5):
   - `beginPart` raises `attempts` and `attempt_part`;
   - `commitPart` writes the chunks (continuous `chunk_index`, `word_start`, `word_langs`, `part_index`), sets
     `next_part`, clears `attempts`, and is all-or-nothing when a statement fails;
-  - `skipPart` appends `{ part, chapterIndex, reason }` to `skipped_json`;
+  - `skipPart` appends `{ part, chapterIndex, unit, reason }` to `skipped_json` (`unit` `page` for a PDF, `section`
+    otherwise);
+  - `hasFts()` is false without the flag row (and true on a driver where the flag row exists);
   - a `rule_version` different from `WORD_RULE_VERSION` resets the book;
   - deleting the `books` row removes the chunks and the state (cascade).
 
@@ -164,7 +176,12 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
     `mdVisibleParagraphs(source)` parses with the SAME remark + `remark-gfm` pipeline `MdRenderer` uses. It returns
     the text of headings, paragraphs, list items, table cells and code blocks (never `#` / `*`, link URLs or image
     alt), each with `chapterIndex` = the number of headings before it (0 = before the first heading, so heading `i`
-    starts section `i + 1`).
+    starts section `i + 1`). Main imports this module (T019): if the Main bundle cannot load `remark` (the
+    `music-metadata` case in `CLAUDE.md`), mark it `external` in `vite.config.ts`'s Main build and in the
+    `electron-builder.json5` allowlist (`node source/scripts/desktop-package-deps.mjs --write`).
+  - (d) Create `source/core/src/epub/reading-order.ts`: `epubReadingOrder(opf)` returns the spine hrefs in order,
+    without spine items marked `linear="no"`, the manifest item with `properties="nav"` and the NCX (FR-006d); a linear
+    title page stays. Both hosts read EPUB text only through it. T007's `reading-order.test.ts` passes.
 - [ ] T014 `source/core/src/text/chunk-text.ts` (update `source/core/tests/text/chunk-text.test.ts` and
   `text-stats.test.ts` to the new counts first):
   - `chunkParagraphs` takes paragraphs with `langs` and a `context` and fills, per chunk, `wordCount` and `wordLangs`
@@ -194,26 +211,35 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - `book_index_state`: get / upsert / `beginPart` / `commitPart` / `skipPart` / reset;
   - `book_chunks`: insert with `part_index`, `word_start`, `word_count`, `word_langs`; select a page by `chunk_index`
     range; stats; word totals by language with `json_each` over a `chapterIndex` range;
-  - `book_chunks_fts`: insert `(rowid, content)`; candidate `MATCH` with `bm25()`; `hasFts` probe.
+  - `book_chunks_fts`: insert `(rowid, content)`; candidate `MATCH` with `bm25()`;
+  - `app_meta`: get / set; `hasFts` = the row `book_index.fts` exists.
 
   Then create the migrations:
-  - `source/core/src/db/desktop/migrations/031_book_index_v2.sql`: `DELETE FROM book_chunks`; add columns
-    `part_index INTEGER NOT NULL DEFAULT 0` and `word_langs TEXT NOT NULL DEFAULT '{}'`; drop the three 021 triggers
-    and `book_chunks_fts`; create `book_chunks_fts USING fts5(content, content='', contentless_delete=1,
-    tokenize='trigram case_sensitive 0 remove_diacritics 1')`, trigger `book_chunks_fts_after_delete` (`DELETE FROM
-    book_chunks_fts WHERE rowid = old.seq`) and table `book_index_state` exactly as data-model.md, with a header
-    comment like 021's;
-  - `source/core/src/db/mobile/migrations/002_book_index.sql`: the same objects with `book_chunks` created fresh
-    (021's columns + the two new ones). The FTS table and its trigger go in a separate optional step
-    `002b_book_index_fts.sql` that the runner applies only when `hasFts`, recording `fts = 0` otherwise (R1 fallback).
+  - `source/core/src/db/desktop/migrations/031_book_index_v2.sql`, in this order: drop the three 021 triggers and
+    `book_chunks_fts` FIRST (so the delete does not fire them row by row); `DELETE FROM book_chunks`; add columns
+    `part_index INTEGER NOT NULL DEFAULT 0` and `word_langs TEXT NOT NULL DEFAULT '{}'`; create `book_chunks_fts USING
+    fts5(content, content='', contentless_delete=1, tokenize='trigram case_sensitive 0 remove_diacritics 1')`, trigger
+    `book_chunks_fts_after_delete` (`DELETE FROM book_chunks_fts WHERE rowid = old.seq`), table `book_index_state`
+    exactly as data-model.md, table `app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)` and the row
+    `('book_index.fts', 'trigram')`; header comment like 021's, saying FTS5 is required (decision 2026-12-04);
+  - `source/core/src/db/mobile/migrations/002_book_index.sql`: the same objects, unconditionally, with `book_chunks`
+    created fresh (021's columns + the two new ones). There is no optional step and no runtime fallback.
 
-  Register 031 in `source/app/platforms/electron/persistence/migrate.ts` and 002 / 002b in
-  `source/app/platforms/native/db/migrate.ts`.
+  Register 031 in `source/app/platforms/electron/persistence/migrate.ts` and 002 in
+  `source/app/platforms/native/db/migrate.ts`. Create `source/app/platforms/native/tests/migrate-without-fts.ts`
+  (applies `MOBILE_MIGRATIONS` with the `fts5` table, its trigger and the `app_meta` flag row removed; used by every
+  Mobile test that migrates).
+
+  Create `source/scripts/check-sqlite-fts.mjs` and the root script `check:sqlite-fts`, added to `npm run check`: it
+  fails when `app.json`'s `expo-sqlite` plugin sets `enableFTS: false`, when
+  `node_modules/expo-sqlite/android/build.gradle` lacks `-DSQLITE_ENABLE_FTS5`, or when `031_book_index_v2.sql` /
+  `002_book_index.sql` lack the `fts5` table or the flag row. Include a negative test like `check:boundaries` does.
 - [ ] T018 Create `source/app/platforms/native/stores/book-index-store.ts` on the Mobile `SqlDriver`, using T017's
   statements:
   - `getState`;
   - `beginPart(bookId, part)` as its own write;
-  - `commitPart(bookId, part, chunks, ftsRows)` as ONE `transaction` batch: chunks + FTS rows when FTS is on +
+  - `hasFts()` (reads `app_meta`, cached);
+  - `commitPart(bookId, part, chunks, ftsRows)` as ONE `transaction` batch: chunks + FTS rows when `hasFts()` +
     `next_part` + clear `attempts`;
   - `skipPart`, `reset`, `markReady` / `markNoText`, `pageOfChunks`, `ftsCandidates`, `wordTotals(range?)`.
 
@@ -222,9 +248,13 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 ### Implementation — the computer's indexer moves to the rule
 
 - [ ] T019 Desktop chunking, `source/app/platforms/electron/chunking/*`:
-  - `extract-book-text.ts` uses `htmlToLangParagraphs` (EPUB; book language from the OPF `dc:language`), core
-    `pdfPageText` (PDF; book language = catalog `/Lang` from `getMetadata()`), `mdVisibleParagraphs` (Markdown) and
-    the TXT decoder (unchanged);
+  - `extract-book-text.ts` uses `epubReadingOrder` + `htmlToLangParagraphs` (EPUB; book language from the OPF
+    `dc:language`), core `pdfPageText` (PDF; book language = catalog `/Lang` from `getMetadata()`),
+    `mdVisibleParagraphs` (Markdown) and the TXT decoder on the book's **latest edited copy** when `txt_documents` has
+    one (`{userData}/txt-edits/{bookId}/r{revision}.txt`), else the file (FR-006b);
+  - add `resetBookIndex(bookId)` in `book-chunk-service.ts` (delete the book's chunks — the FTS trigger follows —,
+    reset `book_index_state`, start chunking again) and call it from the `txt:commit` handler
+    (`source/app/platforms/electron/ipc/txt.ipc.ts` or its service) after a commit whose text revision changed;
   - `book-chunk.worker.ts` loads the Vietnamese dictionary when a `vi` run appears, plans parts, and writes each part
     with T017's statements in one better-sqlite3 transaction (chunks, FTS rows from `foldForSearch`, state);
   - `book-chunk-writer.ts` `hasBookChunks` becomes "state is `ready` and `rule_version` = `WORD_RULE_VERSION`";
@@ -256,16 +286,17 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   It shows ✓ / ✗ per check and a "Copy results" button.
 - [ ] T022 **Device trial (real phone)**: run `/spike/book-index` and quickstart.md §1 (memory at rest with
   `adb shell dumpsys meminfo`). Write `specs/020-phone-reader-tools/020-5-search-word-count/trial-results.md` with:
-  date, phone, WebView version, each check, PSS at rest, and the decision (indexed path / R1 fallback). Add a "Trial
-  result" line to `spec.md`. If FTS5 fails, nothing else changes: migration 002b is skipped by itself (T017) and the
-  scan path is used.
+  date, phone, WebView version, each check and PSS at rest. Add a "Trial result" line to `spec.md`. FTS5 is
+  required: if the trigram check fails, it is a build defect — find why (`expo-sqlite` plugin options, build flags)
+  and fix it before release; there is no fallback.
 
 ### Implementation — the phone indexer (WebView side)
 
 - [ ] T023 Create `source/app/platforms/native/indexing/book-text-source.ts`. It streams one book's parts without
   holding the whole file (research R8, R9):
-  - **EPUB**: `openBookZip(ctx, bookId)` from `bridge/ranged-book.ts`; spine order from the OPF; one entry inflated at
-    a time; `htmlToLangParagraphs`; book language from `dc:language`.
+  - **EPUB**: `openBookZip(ctx, bookId)` from `bridge/ranged-book.ts`; the reading order from core
+    `epubReadingOrder` (T013 d); one entry inflated at a time; `htmlToLangParagraphs`; book language from
+    `dc:language`.
   - **PDF**: pdf.js (the WebView's legacy build) over a `PDFDataRangeTransport` fed by `bookSource(ctx, bookId)`, with
     `disableAutoFetch: true`; one page at a time with core `pdfPageText`; `page.cleanup()` after each page; the
     document destroyed and reopened every 50 pages; book language from the catalog `/Lang`; a page whose text exceeds
@@ -291,7 +322,8 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
   Events:
   - `readmate:foreground` with `active: false` pauses it after the running part; `active: true` resumes;
-  - `readmate:memory-low` pauses it until the next `active` that follows a `background`;
+  - `readmate:memory-low` pauses it until the next `active` that follows a `background`, and emits the status
+    `{ state: 'indexing', progress, paused: 'memoryLow' }` so open searches can say so (R11);
   - at start-up, a state with `attempts ≥ 2` on `attempt_part` → `skipPart(failed_twice)`; a `too_large` page →
     `skipPart` at once.
 
@@ -312,8 +344,9 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - (a) `source/app/platforms/native/bridge/book-index.ts` implements `bookIndex.ensure` (→ `indexer.ensure`, answers
     like Desktop's `EnsureBookIndexResult`) and `bookIndex.onStatus` (with `progress`);
   - (b) in `bridge/index.ts` replace `unavailableGroup('bookIndex')`, create the indexer in `startMobileBridge`, and
-    at start-up enqueue every book whose state is missing / `building` / old `rule_version` (by `imported_at`, newest
-    first);
+    at start-up enqueue ONLY the books whose state is `building` or has an old `rule_version` (by `imported_at`,
+    newest first). A book with no state row (imported before this feature) is NOT enqueued at start-up: it is indexed
+    when first opened, through (e) (FR-006a);
   - (c) in `bridge/import.ts`, after a successful `runJob`, `indexer.enqueue(bookId, importedAt)`;
   - (d) in the remove-book path call `indexer.remove(bookId)` BEFORE the delete;
   - (e) make sure the phone reader calls `bookIndexApi.ensure(bookId)` on open: reuse
@@ -326,10 +359,12 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - pause on background or memory-low after the running part;
   - resume at `next_part` after a simulated kill between `beginPart` and `commitPart`;
   - two kills → skipped;
-  - remove during a run → no rows left.
+  - remove during a run → no rows left;
+  - at start-up a book with no state row is not enqueued, a `building` one is.
 - [ ] T028 Checkpoint: `npm run sdk:test`, `npm run sdk:typecheck:tests`, `npm run mobile:test`, `npm run typecheck`,
-  `npm run spike:search:index`, `npm run spike:wordcount:rule`. T003 – T009 pass, Desktop compiles, and both spikes
-  pass.
+  `npm run check:sqlite-fts`, `npm run build`, then `npm run dev` once and open an EPUB, a PDF and a Markdown book
+  (Main must load its bundle with `mdVisibleText`), `npm run spike:search:index`, `npm run spike:wordcount:rule`. T003 – T009
+  pass, Desktop starts, and both spikes pass.
 
 ---
 
@@ -358,7 +393,10 @@ the spec's Independent Test (a word that appears several times in each format).
   - "no match" returns `totalMatches: 0`;
   - while the book is `building`, the result carries `index: { state: 'building', partsDone, partsTotal }` and the
     matches of the done parts;
-  - skipped parts give `notSearchedPages`;
+  - while the indexer is paused by `memoryLow`, `index.state` is `paused` and the parts not done are not read;
+  - skipped parts give `notSearched: { count, unit }` (`page` for a PDF, `section` otherwise);
+  - a scan answered in windows: `scan.next` advances, `scanFrom = next` continues, `next: null` at the end with exact
+    totals (Stop = no further call);
   - an unknown book returns `error`.
 
 ### Implementation
@@ -369,22 +407,28 @@ the spec's Independent Test (a word that appears several times in each format).
   from the chunk's `word_langs`), counts exactly, and builds the `BookSearchMatchDto` fields (snippets of about 60
   characters each side). Export it from `source/core/src/search/index.ts`. T029 passes. Then rewrite
   `source/app/platforms/electron/search/book-search-query.ts` / `book-search-service.ts` to feed it from
-  better-sqlite3 (T017 statements; `bm25` kept for `relevance`). Add `index?` / `notSearchedPages?` to
-  `BookSearchResultDto` in `source/app/platforms/electron/ipc/api-types.ts`, and update the `query` comment
+  better-sqlite3 (T017 statements; `bm25` kept for `relevance`). Add `index?` (`building` / `paused`),
+  `notSearched?: SkippedPartsDto`, `scan?: { next: number | null }` to `BookSearchResultDto` and `scanFrom?` to
+  `BookSearchRequestDto` in `source/app/platforms/electron/ipc/api-types.ts` (data-model "DTOs"; Desktop answers in
+  one call, `scan` absent), and update the `query` comment
   ("unicode61" → "trigram or ordered scan"). Add the Main files to `desktop-main-changes.json`.
 - [ ] T032 [US1] Create `source/app/platforms/native/bridge/search.ts`: `searchBook(request)` feeds
-  `searchBookChunks` from `book-index-store.ts` (FTS candidates when `fts = 1` and the expression is not `null`, else
-  the scan). It answers from the done parts with `index` while `building`. For each skipped part it tries the T023
-  source for that part once, in memory only (not stored), and counts the parts that still fail into
-  `notSearchedPages`. A book with no text gives `noText`. Replace `unavailableGroup('search')` in `bridge/index.ts`.
+  `searchBookChunks` from `book-index-store.ts` (FTS candidates when `hasFts()` and the expression is not `null`,
+  else the scan, answered in windows of about 200 chunks with `scan.next`). It answers from the done parts with
+  `index: building` — or `index: paused` while the indexer is paused by `memoryLow`, without reading the parts not
+  done (R11). For each skipped part it tries the T023 source for that part once, in memory only (not stored), and
+  counts the parts that still fail into `notSearched` with their unit. A book with no text gives `noText`. Replace `unavailableGroup('search')` in `bridge/index.ts`.
   T030 passes.
 - [ ] T033 [US1] `source/app/screens/Reader/logic/search/bookSearchStore.ts`:
-  - while the last result has `index.state === 'building'`, re-run the current query on each
+  - while the last result has `index.state` `building` or `paused`, re-run the current query on each
     `bookIndexApi.onStatus` `progress` of this book, throttled to 1 s, keeping the scroll position of the list;
-  - expose `indexProgress` and `notSearchedPages` for the panels;
-  - `handleIndexStatus` also takes `progress`.
+  - when a result has `scan.next !== null`, request the next window (`scanFrom = next`) and append, until `null`;
+  - add `stop()`: no further window or re-run for the current query, the matches found so far stay, `status` becomes
+    `stopped` (a new submit starts over);
+  - expose `indexProgress`, `indexPaused`, `notSearched` and `searching` for the panels;
+  - `handleIndexStatus` also takes `progress` and `paused`.
 
-  No Desktop behaviour change: Desktop never returns `building`.
+  No Desktop behaviour change: Desktop never returns `building`, `paused` or `scan`.
 - [ ] T034 [US1] TXT and Markdown search surfaces (both hosts gain them):
   - (a) In `source/app/components/reader/renderers/txt/TxtRenderer.tsx` add the api `setSearchHighlights(matcher |
     null)` (paint every hit through the same backdrop as annotation marks, in the search colour of
@@ -409,7 +453,9 @@ the spec's Independent Test (a word that appears several times in each format).
   - the query field at the top with `enterKeyHint="search"` (submit = Enter or the search button), kept above the
     keyboard with `useKeyboardOverlap` (acceptance 4);
   - an options row of three 44 pt toggles: Match case, Match diacritics, Whole words (`bookSearchStore.options`);
-  - the status line: "Indexing… n / m" while `building`; "n results"; "N pages not searched";
+  - the status line: "Indexing… n / m" while `building`; "N sections not searched yet — low memory" while `paused`;
+    "n results"; "N pages / sections not searched";
+  - a 44 pt "Stop" button while `searching` (`bookSearchStore.stop()`; edge case "the search can be stopped");
   - a virtualised results list: snippet with the match in bold, chapter / page label from `chapterLabels()`;
     "Load more" when `hasMore`;
   - empty state "No results for “…”" with the query kept;
@@ -422,8 +468,9 @@ the spec's Independent Test (a word that appears several times in each format).
   does. Mount it and the sheet in `source/app/screens/Reader/phone/MobileReaderScreen.tsx`; the Tools panel's Search
   row opens the sheet.
 - [ ] T039 [P] [US1] Strings. In `source/core/src/i18n/catalogue/en/reader-phone.ts` and `vi/reader-phone.ts` add
-  `search: { title, placeholder, submit, matchCase, matchDiacritics, wholeWords, indexing, results, notSearched,
-  noResults, noText, loadMore, matchOf, previous, next, clear }`. EN and VI (no "bạn"):
+  `search: { title, placeholder, submit, matchCase, matchDiacritics, wholeWords, indexing, pausedLowMemory, results,
+  notSearchedPages, notSearchedSections, stop, noResults, noText, loadMore, matchOf, previous, next, clear }`. EN and VI
+  (no "bạn"):
 
   | Key | EN | VI |
   |---|---|---|
@@ -435,7 +482,10 @@ the spec's Independent Test (a word that appears several times in each format).
   | `wholeWords` | Whole words | Nguyên từ |
   | `indexing` | Indexing… {done} / {total} | Đang lập chỉ mục… {done} / {total} |
   | `results` | `{ one: "{count} result", other: "{count} results" }` | `{count} kết quả` |
-  | `notSearched` | `{ one: "{count} page not searched", other: "{count} pages not searched" }` | `{count} trang chưa được tìm` |
+  | `pausedLowMemory` | `{ one: "{count} section not searched yet — low memory", other: "{count} sections not searched yet — low memory" }` | `{count} phần chưa được tìm — máy thiếu bộ nhớ` |
+  | `notSearchedPages` | `{ one: "{count} page not searched", other: "{count} pages not searched" }` | `{count} trang chưa được tìm` |
+  | `notSearchedSections` | `{ one: "{count} section not searched", other: "{count} sections not searched" }` | `{count} phần chưa được tìm` |
+  | `stop` | Stop | Dừng |
   | `noResults` | No results for “{query}” | Không có kết quả cho “{query}” |
   | `noText` | This book has no searchable text | Sách này không có chữ để tìm |
   | `loadMore` | Load more | Xem thêm |
@@ -446,11 +496,11 @@ the spec's Independent Test (a word that appears several times in each format).
 
   Reuse the computer's `reader-chrome` search labels where the key already exists instead of duplicating it.
 - [ ] T040 [US1] Desktop search panel: in `source/app/screens/Reader/components/chrome/ReaderSearchPanel.tsx` show
-  `notSearchedPages` when present (reuse the T039 strings through the `reader-chrome` catalogue: add `notSearched`
-  there). Nothing else changes in the panel.
+  `notSearched` when present, by its unit (add `notSearchedPages` / `notSearchedSections` to the `reader-chrome`
+  catalogue with the T039 wording). Nothing else changes in the panel.
 - [ ] T041 [US1] Checkpoint: `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`,
   `npm run spike:search:index`. On the phone, run the quickstart.md rows SC-003, "Search while building", SC-503,
-  SC-504, SC-505 and "Scanned PDF", and the spec's Independent Test in all four formats. Note the rows that cannot be
+  SC-504, SC-505, "Scanned PDF", "Stop a search" and "Low-memory search", and the spec's Independent Test in all four formats. Note the rows that cannot be
   run here.
 
 ---
@@ -468,7 +518,7 @@ breakdown for books in several languages. The computer's Word count shows the sa
   - one language: `byLanguage` is hidden;
   - two languages: rows sorted by words (descending), adding up to the total, for the book and for the chapter;
   - `und-Latn` / `und-Han` rows get a script label key;
-  - `notCountedPages` passes through;
+  - `notCounted` `{ count, unit }` passes through (`count` 0 → no line);
   - the `indexing` state carries `partsDone / partsTotal`.
 
   Then add the chapter-range helper: EPUB spine `[i, i]`; PDF outline entry → page range, or the current page with
@@ -476,7 +526,7 @@ breakdown for books in several languages. The computer's Word count shows the sa
 - [ ] T043 [P] [US2] Add a `wordCount.getStats` block to `source/app/platforms/native/tests/bridge.test.ts`:
   - `ok` with `words`, `byLanguage` and `chapter` for a range;
   - `indexing` with progress while `building`;
-  - `notCountedPages` after a skipped part;
+  - `notCounted: { count: 1, unit: 'section' }` after a skipped EPUB part, `unit: 'page'` for a PDF;
   - `noText` / `unsupported` / `error` shapes like Desktop's.
 
 ### Implementation
@@ -486,7 +536,7 @@ breakdown for books in several languages. The computer's Word count shows the sa
 - [ ] T045 [US2] Desktop:
   - `source/app/platforms/electron/wordcount/word-count-service.ts` / `word-count-query.ts`:
     `getStats(bookId, range?)`; `words` = the state's total under `WORD_RULE_VERSION`; `byLanguage` from T017's
-    totals; `chapter` for `range`; `notCountedPages` from `skipped_json`; characters / lines unchanged;
+    totals; `chapter` for `range`; `notCounted` (count + unit) from `skipped_json`; characters / lines unchanged;
   - extend `WordCountStatsDto` in `api-types.ts`, the preload signature `getStats(bookId, range?)` and
     `source/app/bridge/wordCount.ts`;
   - add the Main files to `desktop-main-changes.json`.
@@ -501,21 +551,22 @@ breakdown for books in several languages. The computer's Word count shows the sa
   - the "Words" row shows the new figure;
   - add a "This chapter" (or "This page") row and an expandable "By language" list (only with 2 or more languages;
     names from `Intl.DisplayNames([uiLanguage], { type: 'language' })`, script names from the catalogue);
-  - add "N pages not counted";
+  - add "N pages / sections not counted" by unit;
   - keep the other rows as they are.
 - [ ] T049 [US2] Create `source/app/screens/Reader/phone/components/MobileWordCountSheet.tsx` on `MobileSheet`,
   layer `wordCount`, `useBackClose`. It shows:
   - the book total and the chapter total in large type;
   - the "By language" disclosure row (44 pt, `aria-expanded`) listing language and count for the book and the
     chapter;
-  - "Still counting… n / m" with live updates (acceptance 3), and "N pages not counted";
+  - "Still counting… n / m" with live updates (acceptance 3), and "N pages / sections not counted";
   - "This book has no text to count" for `noText`.
 
   Add `ChromeLayer` `'wordCount'` in `phone-reader-chrome.ts`, ship `wordCount` in `phone-reader-tools.ts` (kind
   `action`, all four formats) and update their tests. Mount the sheet in `MobileReaderScreen.tsx`; the Tools panel's
   Word count row opens it.
 - [ ] T050 [P] [US2] Strings:
-  - `reader-phone.ts` `wordCount: { title, book, chapter, page, byLanguage, counting, notCounted, noText }`:
+  - `reader-phone.ts` `wordCount: { title, book, chapter, page, byLanguage, counting, notCountedPages,
+    notCountedSections, noText }`:
 
     | Key | EN | VI |
     |---|---|---|
@@ -525,22 +576,25 @@ breakdown for books in several languages. The computer's Word count shows the sa
     | `page` | This page | Trang này |
     | `byLanguage` | By language | Theo ngôn ngữ |
     | `counting` | Still counting… {done} / {total} | Đang đếm… {done} / {total} |
-    | `notCounted` | `{ one: "{count} page not counted", other: "{count} pages not counted" }` | `{count} trang chưa được đếm` |
+    | `notCountedPages` | `{ one: "{count} page not counted", other: "{count} pages not counted" }` | `{count} trang chưa được đếm` |
+    | `notCountedSections` | `{ one: "{count} section not counted", other: "{count} sections not counted" }` | `{count} phần chưa được đếm` |
     | `noText` | This book has no text to count | Sách này không có chữ để đếm |
 
-  - `reader-chrome.ts` (Desktop panel): `thisChapter`, `thisPage`, `byLanguage`, `notCounted` with the same wording;
+  - `reader-chrome.ts` (Desktop panel): `thisChapter`, `thisPage`, `byLanguage`, `notCountedPages`,
+    `notCountedSections` with the same wording;
   - script names `{ Latn, Han, Hira, Kana, Hang, Thai, Laoo, Khmr, Mymr, Cyrl, Grek, Arab, Hebr, Deva, Other }` in
     both catalogues (EN "Latin script" … ; VI "Chữ Latinh" …).
 - [ ] T051 [US2] Checkpoint: `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`,
-  `npm run spike:wordcount:rule`. On the phone and the computer, run the quickstart.md rows SC-501, "Word count UI"
-  and SC-506 (memory, foreground only, resume, low memory, queue order). Note the rows that cannot be run here.
+  `npm run spike:wordcount:rule`. On the phone and the computer, run the quickstart.md rows SC-501, "Word count UI",
+  "Nav / title page", "TXT edited (computer)", "Part timing" and SC-506 (memory, foreground only, resume, low memory,
+  queue order). Note the rows that cannot be run here.
 
 ---
 
 ## Phase 5: Polish & cross-cutting
 
 - [ ] T052 [P] Create `docs/implementation_plan/book_index.md`: the word rule (R2 – R5), the matcher (R6), the storage
-  (R7, migrations 031 / 002 / 002b), the phone indexer (queue, gates, per-part transactions, attempts, memoryLow, the
+  (R7, migrations 031 / 002, FTS5 required + `app_meta` flag + `check:sqlite-fts`), the phone indexer (queue, gates, per-part transactions, attempts, memoryLow, the
   64 MB construction), the computer's changes, the trial result, and the spikes. Add a "Search and Word count (spec
   020-5)" section to `docs/implementation_plan/phone_reader.md` pointing to it.
 - [ ] T053 [P] Update `CLAUDE.md`:

@@ -37,8 +37,11 @@ How (research R1 – R14):
   language.
 
 **The device trial comes first** (parent FR-023). It checks three things on a real mid-range Android phone: FTS5
-`trigram` in the phone's SQLite, `Intl.Segmenter` word splitting in the WebView, and the 64 MB peak. If FTS5 fails,
-Search scans the stored chunk text. That is the same code path as queries shorter than 3 characters.
+`trigram` in the phone's SQLite, `Intl.Segmenter` word splitting in the WebView, and the 64 MB peak. **FTS5 is
+required** (decision 2026-12-04): the migrations create the index unconditionally, a check fails the build when the
+phone's SQLite is built without FTS5, and a failed trial is a build defect to fix, not a fallback. Whether the index is
+there is recorded in a shared config table (`app_meta`), which also lets the Mobile tests (whose `node:sqlite` has no
+FTS5) run the ordered-scan path.
 
 ## Technical Context
 
@@ -51,7 +54,7 @@ WebView); expo-sqlite 58 (SQLite 3.53.3, `-DSQLITE_ENABLE_FTS5`); better-sqlite3
 `bookSearchStore`, `useReaderSearch`, `wordCountStore`; the 020-1 phone reader (Tools catalogue, chrome reducer, sheets)
 
 **Storage**: SQLite on both hosts — `book_chunks` (+ `part_index`, `word_langs`), `book_chunks_fts` rebuilt as a
-contentless `trigram` index, new `book_index_state`; Desktop migration 031, Mobile migration 002; statements shared in
+contentless `trigram` index, new `book_index_state`, new shared config table `app_meta` (`book_index.fts` flag; FTS5 required, enforced by `check:sqlite-fts`); Desktop migration 031, Mobile migration 002; statements shared in
 core `db/book-index/`. No new IPC channel (DTO fields only)
 
 **Testing**: vitest (core `tests/text/words/*`, `tests/search/*`, `tests/app-models/book-index-queue.test.ts`, reference
@@ -169,8 +172,8 @@ count stores.
 
 ## Phases
 
-- **Phase 0**: [research.md](research.md) — R1 – R14. Nothing is open: the trial (R1) decides between the indexed path
-  and the scan path, and both are designed.
+- **Phase 0**: [research.md](research.md) — R1 – R14. Nothing is open: the trial (R1) confirms the required FTS5 index
+  on a real phone; the ordered scan is only the path for queries shorter than 3 characters.
 - **Phase 1**: [data-model.md](data-model.md), [contracts/book-index.md](contracts/book-index.md),
   [quickstart.md](quickstart.md).
 - **Phase 2**: `/speckit-tasks`.

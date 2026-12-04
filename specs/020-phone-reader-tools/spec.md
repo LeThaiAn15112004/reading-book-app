@@ -161,7 +161,7 @@ phone for the formats the computer offers it in, once its sub-feature has shippe
   | Translate (020-7) | the computer's model runs on the phone and meets SC-009 without the app being closed for lack of memory | an on-device translation engine of the phone; still nothing leaves the phone; its own language list |
   | Typewriter (020-4) | typing, deleting and Vietnamese diacritics with the phone's common keyboards (Gboard, Samsung Keyboard) give exactly the typed text | a plain text field for the note's text (no in-place editing on the page); the box style of FR-007a still applies |
   | Read Aloud (020-6) | the spoken sentence can be marked on the page as it is read | reading aloud without marking the sentence; the page still follows the reading |
-  | Search / Word count (020-5) | the phone's database can hold a full-text index | searching the stored book text without a full-text index: slower, with visible progress; SC-003 is then measured on a 100-page book |
+  | Search / Word count (020-5) | the phone's database can hold a full-text index | none: the full-text index (FTS5) is REQUIRED and part of the phone build (decision 2026-12-04); a failed trial is a build defect to fix, not a reason to ship without it |
 
 The other requirements live in the sub-feature that owns them (see the table above).
 

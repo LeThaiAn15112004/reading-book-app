@@ -51,8 +51,11 @@ export function createTextMatcher(query: TextSearchQuery, boundaries?: (text: st
 |---|---|
 | `bookIndex.ensure(bookId)` | Mobile: implemented (enqueue with priority `open`). Desktop: unchanged. |
 | `bookIndex.onStatus(handler)` | Mobile: implemented. Both hosts: `progress?` field added. |
-| `search.searchBook(request)` | Mobile: implemented. Both hosts: new matching (§1); `index?` and `notSearchedPages?` in the result. Shorter than 3 folded characters, or no FTS → ordered scan. |
-| `wordCount.getStats(bookId, range?)` | Mobile: implemented. Both hosts: new `range?: { kind: 'chapter'; from: number; to: number; label: string }` (chapterIndex range, chosen by the renderer per R12); `chapter?`, `byLanguage`, `notCountedPages` in the result; `indexing` carries progress. |
+| `search.searchBook(request)` | Mobile: implemented. Both hosts: new matching (§1); `index?` (`building` / `paused`) and `notSearched?` in the result. Shorter than 3 folded characters → ordered scan (also when the `app_meta` FTS flag is absent: Mobile tests only). |
+| `wordCount.getStats(bookId, range?)` | Mobile: implemented. Both hosts: new `range?: { kind: 'chapter'; from: number; to: number; label: string }` (chapterIndex range, chosen by the renderer per R12); `chapter?`, `byLanguage`, `notCounted` in the result; `indexing` carries progress. |
+
+Stopping a search needs no channel: the phone answers an ordered scan in windows (`scanFrom` / `scan.next`,
+data-model "Stopping a search"), and Stop means the store requests no further window.
 
 Errors keep the current shapes (`unsupported`, `noText`, `error`). No new channel: `channels.ts`, `preload.ts` and
 `bridge/*` change only through the types.
@@ -76,7 +79,8 @@ Errors keep the current shapes (`unsupported`, `noText`, `error`). No new channe
 | Part starts | `attempts` is raised in its own write. The part commits chunks, FTS rows, `word_langs`, `next_part` and clears `attempts` in ONE host transaction. |
 | `attempts` reaches 2, or a page has more than 2 000 000 characters | The part is skipped (`skipped_json`) and the next part starts. |
 | Book removed | Cascade. A running job for it is cancelled first. |
-| TXT text edited (020-9) | Chunks deleted, state reset, the book re-enqueued. |
+| TXT text edited (computer `txt:commit` today; 020-9 on the phone) | `resetBookIndex(bookId)`: chunks deleted, state reset, the book re-indexed from the EDITED text. |
+| App start | Only books whose state is `building` or has an old `rule_version` are enqueued. A book with no state (imported before this feature) is indexed when it is first opened (`ensure`). |
 
 ## 5. Phone UI
 
@@ -85,14 +89,16 @@ Errors keep the current shapes (`unsupported`, `noText`, `error`). No new channe
   - the query field at the top, kept above the keyboard;
   - an options row: Match case · Match diacritics · Whole words;
   - the results list (snippet with the match emphasised, chapter or page label, "n results"), filled progressively;
-  - an "Indexing… n / m" line while the index is building, and "N pages not searched" when pages were skipped;
+  - an "Indexing… n / m" line while the index is building; "N sections not searched yet — low memory" during a
+    low-memory pause; "N pages / sections not searched" when parts were skipped;
+  - a "Stop" button while a search is running (it keeps the results found so far);
   - "No results for …" with the query kept.
 - **Tapping a result** closes the sheet and shows the match bar: "n of N", Previous / Next, and a tap to reopen the
   sheet with the same results. The match is marked through the computer's per-format `BookSearchSurface`.
 - **Word count sheet** (layer `wordCount`):
   - the book's total and the current chapter (or "This page" for a PDF without an outline);
   - a "By language" row that expands when there are 2 or more languages;
-  - "Still counting… n / m" with live updates, and "N pages not counted".
+  - "Still counting… n / m" with live updates, and "N pages / sections not counted".
 - All strings are in `catalogue/{en,vi}/reader-phone.ts`. Controls are at least 44 pt and named.
 
 ## 6. Computer UI

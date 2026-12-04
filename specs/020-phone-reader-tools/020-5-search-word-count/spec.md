@@ -10,8 +10,9 @@
 
 **Depends on**: 020-1 (Tools panel).
 
-**Device trial first (FR-023)**: the phone's database must hold a full-text index. If not: Search reads the stored book
-text without such an index — slower, with visible progress — and SC-003 is measured on a 100-page book.
+**Device trial first (FR-023)**: the phone's database must hold a full-text index. The full-text index (FTS5) is
+REQUIRED on both hosts (decision 2026-12-04): there is no build without it, and a failed trial is a build defect to fix
+before release, not a fallback.
 
 **Input**: split of 020, Story 2 + Word count; clarification 2026-11-30 (background text index).
 
@@ -64,6 +65,10 @@ text without such an index — slower, with visible progress — and SC-003 is m
   oversized chapter is split (EPUB / TXT / Markdown by paragraphs, PDF page by page); a single PDF page still over the
   limit is skipped and reported ("N pages not indexed"; Search reads them directly); on a low-memory warning indexing
   pauses after the part in progress and resumes when the app is opened again; a part that failed twice is not retried.
+- Decision after `/speckit-analyze` (2026-12-04): FTS5 is required on both hosts — no build without it, no runtime
+  fallback; whether the index is there is recorded in a shared config table. Navigation documents outside the reading
+  order are not counted; a title page in the reading order is. Skipped parts are named "pages" (PDF) or "sections".
+  During a low-memory pause Search reports the parts not searched yet. A computer TXT edit rebuilds the index.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -107,23 +112,23 @@ syllables) in each of the book's languages.
 
 - Search in a very large book (1 000+ pages): results appear progressively, the panel stays usable, and the search can
   be stopped.
-- The reader searches a book whose index is still being built: finished chapters answer from the index, the others
+- The reader searches a book whose index is still being built: finished parts answer from the index, the others
   are read directly (slower, progressive), and the panel does not wait for the index.
 - A passage's language cannot be recognised (too short, Han characters that may be Chinese or Japanese) or has no
   word splitter: it is counted by its script (FR-006e fallback), the same way on both hosts.
 - A passage mixes languages (a Vietnamese chapter quoting English, Chinese characters inside Vietnamese text): each run
   is counted with its own language's rule.
-- The app is closed, the phone shuts down or another book is opened while a book is being indexed: the chapters
-  already written are kept, and indexing later resumes at the first unfinished chapter; a chapter is never half
-  written.
-- The reader switches to another app halfway through a chapter: that chapter is written whole or not at all, indexing
+- The app is closed, the phone shuts down or another book is opened while a book is being indexed: the parts
+  already written are kept, and indexing later resumes at the first unfinished part; a part is never half written.
+- The reader switches to another app halfway through a part: that part is written whole or not at all, indexing
   stops, and it resumes when Readmate is back on screen.
-- 50 books are imported at once and the reader opens one of them: that book is indexed next (after the chapter in
+- 50 books are imported at once and the reader opens one of them: that book is indexed next (after the part in
   progress), then the rest, most recently imported first, one at a time.
 - A PDF page whose text alone needs more than the memory limit, or a part that failed twice: it is skipped, the rest
-  of the book is indexed, Search reads it directly and Word count says how many pages were not counted.
+  of the book is indexed, Search reads it directly and Word count says how many pages / sections were not counted.
 - The system warns that memory is low during indexing: indexing stops after the part in progress and resumes the
-  next time the app is opened.
+  next time the app is opened; a search made meanwhile says how many parts are not searched yet and completes when
+  indexing resumes.
 - A PDF without a text layer (scanned pages): Search says the book has no searchable text.
 
 ## Requirements *(mandatory)*
@@ -148,19 +153,24 @@ syllables) in each of the book's languages.
   book's size: a book is read a chapter at a time (a PDF a small group of pages at a time, released after each group),
   and word lists and language data are loaded only while needed. A chapter too large for that limit MUST be split
   (EPUB / TXT / Markdown by paragraphs, PDF page by page). A single PDF page still over the limit MUST be skipped and
-  the indexing MUST go on; the book's index then records the skipped pages, Search reads them directly and Word count
-  shows its figures with "N pages not counted". When the operating system warns that memory is low, indexing MUST stop
+  the indexing MUST go on; the book's index then records the skipped parts (a page for a PDF, a section otherwise),
+  Search reads them directly and Word count shows its figures with "N pages / sections not counted". When the operating system warns that memory is low, indexing MUST stop
   after the part in progress and resume the next time the app is opened. A part whose indexing failed twice MUST NOT
-  be tried again (it is reported like a skipped page), so a bad file never makes indexing fail in a loop.
-- **FR-006b**: A book's index MUST be removed with the book, and MUST be rebuilt when a TXT book's text is edited (020-9).
+  be tried again (it is reported like a skipped part), so a bad file never makes indexing fail in a loop. While
+  indexing is paused because memory is low, Search MUST say how many parts are not searched yet and MUST complete its
+  results when indexing resumes.
+- **FR-006b**: A book's index MUST be removed with the book, and MUST be rebuilt from the edited text when a TXT book's
+  text is edited (on the computer today; on the phone with 020-9).
 - **FR-006c**: Word count MUST show the book's and the current chapter's word counts. When the book's counted text is in
   two or more languages, Word count MUST also offer an expandable breakdown of words per language (language name +
   count, for the book and for the current chapter; text counted by the script fallback is listed under its script); the
   per-language figures add up to the totals. A one-language book shows no breakdown. The phone and the computer MUST
   count with ONE shared rule (FR-006d – FR-006f): the computer's Word count "Words" figure moves to that rule too (its
   character and line figures are unchanged), so the same book gives the same count on both.
-- **FR-006d**: Word count MUST count only the text the reader sees when the book is displayed: markup, metadata (title
-  page data, manifest, navigation files), hidden content and image descriptions (alt text) MUST NOT be counted.
+- **FR-006d**: Word count MUST count only the text the reader sees when the book is displayed: markup, metadata (the
+  book's title / author records, the manifest), navigation documents that are not part of the reading order (EPUB nav
+  document, NCX, spine items marked `linear="no"`), hidden content and image descriptions (alt text) MUST NOT be
+  counted. A title page that is part of the reading order is read like any page and is counted.
 - **FR-006e**: Words MUST be counted per language, as words, never as syllables: Vietnamese syllables that form one
   word count as one word ("học sinh" = 1), languages written without spaces (Chinese, Japanese, Thai, Lao, Khmer,
   Burmese) are split into words, languages written with spaces are split at them. Each passage's language is, in order:
@@ -200,7 +210,7 @@ syllables) in each of the book's languages.
 ### Measurable Outcomes
 
 - **SC-003**: A search for a word in a 300-page book lists its first results within 2 seconds, and jumping to a result
-  shows the match within 1 second (100-page book under the FR-023 fallback).
+  shows the match within 1 second.
 - **SC-501**: For 5 reference books (none with a skipped page), the phone's word counts equal the computer's.
 - **SC-502**: For each of Vietnamese, English, Chinese, Japanese and Thai, the word count of a reference passage of at
   least 1 000 words split by hand differs from the hand count by at most 5 %; a Vietnamese passage is never counted by
