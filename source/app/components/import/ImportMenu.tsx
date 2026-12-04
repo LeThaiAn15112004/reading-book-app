@@ -15,6 +15,9 @@ export type ImportMenuProps = {
 /** Matches Tailwind `sm` — below this, collapse to Import dropdown. */
 const WIDE_MQ = '(min-width: 640px)'
 
+/** Spec 022: the Audiobook ZIP entry needs both the build switch and the host (Desktop only). */
+const zipImportOffered = features.audiobookZipImportEnabled && isFeatureAvailable('audiobookZipImport')
+
 function PlusIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -159,8 +162,9 @@ export function ImportMenu({
     ? 'inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-xl border border-lib-border bg-transparent px-7 text-[15px] font-semibold text-lib-text-strong transition-colors hover:border-lib-accent hover:bg-lib-accent-soft'
     : 'inline-flex h-[38px] shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-lib-border bg-transparent px-4 text-[13px] font-semibold text-lib-text-strong transition-colors hover:border-lib-accent hover:bg-lib-accent-soft'
 
-  // Mobile host (spec 008, T068): no URL or audiobook import in the first release, so "Add file" is the only entry.
-  if (!isFeatureAvailable('urlImport') && !isFeatureAvailable('audiobooks')) {
+  // Mobile host (spec 008, T068; spec 022): no URL or audiobook ZIP import, so "Add file" (which also takes audio files
+  // once audiobooks are on) is the only entry.
+  if (!isFeatureAvailable('urlImport') && !zipImportOffered) {
     return (
       <button type="button" className={primaryClass} aria-label={t('import.menu.addFileAria')} onClick={onFromDevice}>
         <PlusIcon className={iconClass} />
@@ -204,7 +208,7 @@ export function ImportMenu({
           <LinkIcon className={iconClass} />
           <span>{t('import.menu.importUrl')}</span>
         </button>
-        {features.audiobookZipImportEnabled ? (
+        {zipImportOffered ? (
           <button
             type="button"
             className={secondaryClass}
@@ -334,7 +338,7 @@ function ImportDropdown({
             <LinkIcon className="size-4" />
             <span>{t('import.menu.importUrl')}</span>
           </button>
-          {features.audiobookZipImportEnabled ? (
+          {zipImportOffered ? (
             <button
               type="button"
               role="menuitem"

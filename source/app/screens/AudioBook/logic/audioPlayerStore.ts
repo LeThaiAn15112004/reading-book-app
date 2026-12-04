@@ -36,6 +36,8 @@ import { audioApi, libraryApi, overlayApi } from '../../../bridge'
 import { registerSessionFlushHandler } from '../../Reader/logic/session/sessionFlushRegistry'
 import { useListeningPrefsStore } from './listeningPrefsStore'
 import { getUiLanguage } from '../../../i18n/uiLanguageStore'
+import { audioSource, createAudioElement, type AudioElementLike } from '../../../platforms/audioElement'
+import type { AudioElementEventName } from '../../../platforms/audioElement-types'
 import type { UiText } from '../../../i18n/useT'
 
 /**
@@ -207,10 +209,12 @@ const INITIAL = {
   lastAddedNote: null as { id: string; trackId: string } | null,
 }
 
-/** `rb-audio://local/{bookId}` (a single-file audiobook) or `…/{bookId}/{trackId}` (one track of a multi-track one). */
+/**
+ * The element's source for a book (or one track of a multi-track one), from the platform adapter (spec 022 R9): Desktop
+ * `rb-audio://local/{bookId}[/{trackId}]`, the phone an opaque `readmate-audio:{bookId}` token.
+ */
 export function audioStreamUrl(bookId: string, trackId?: string): string {
-  const base = `rb-audio://local/${encodeURIComponent(bookId)}`
-  return trackId === undefined ? base : `${base}/${encodeURIComponent(trackId)}`
+  return audioSource(bookId, trackId)
 }
 
 /**
@@ -248,7 +252,7 @@ function newId(): string {
 }
 
 // ---- module-level, non-reactive ----
-let audio: HTMLAudioElement | null = null
+let audio: AudioElementLike | null = null
 let detachListeners: (() => void) | null = null
 let unregisterFlush: (() => void) | null = null
 let saveTimer: ReturnType<typeof setInterval> | null = null
@@ -414,7 +418,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
    * The current track cannot be played. Only that track is marked: the screen-level `status` stays `ready` (so the player
    * and the track list stay on screen), nothing is saved for it, and any other track can be chosen right away.
    */
-  const trackFailed = (el: HTMLAudioElement) => {
+  const trackFailed = (el: AudioElementLike) => {
     if (el !== audio) return
     el.pause()
     const { tracks, trackIndex, trackErrors } = get()
@@ -466,7 +470,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
     // Only a Note jump with a settled origin keeps a fallback; every other way of opening a track drops any older one.
     pendingJump = options.origin ? { token, originIndex: options.origin.index, originSeconds: options.origin.seconds } : null
     lastSaved = null // the new track's first timer-save must not be judged against the old track's position
-    const el = new Audio()
+    const el = createAudioElement()
     el.preload = 'metadata'
     audio = el
     const rate = clampPlaybackRate(get().playbackRate)
@@ -490,7 +494,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
     })
 
     const current = () => el === audio && token === trackSwitch
-    const on = <K extends keyof HTMLMediaElementEventMap>(type: K, fn: () => void) => {
+    const on = (type: AudioElementEventName, fn: () => void) => {
       const guarded = () => {
         if (current()) fn()
       }
@@ -677,7 +681,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
           scope: isProgressScope(progress?.scope) ? progress.scope : 'book',
         })
 
-        const el = new Audio()
+        const el = createAudioElement()
         el.preload = 'metadata'
         audio = el
         const rate = clampPlaybackRate(progress?.playbackRate ?? 1)
@@ -693,7 +697,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
           set({ durationSeconds: knownDuration(el.duration) })
           revalidateChapters()
         }
-        const on = <K extends keyof HTMLMediaElementEventMap>(type: K, fn: () => void) => {
+        const on = (type: AudioElementEventName, fn: () => void) => {
           el.addEventListener(type, fn)
           return () => el.removeEventListener(type, fn)
         }

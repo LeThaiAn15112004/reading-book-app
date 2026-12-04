@@ -7,6 +7,8 @@
 import { createReaderOpeningGate, type ReaderOpeningGate } from '../host/reader-opening-gate'
 import { DatabaseSync } from 'node:sqlite'
 import { createAppService } from '../host/app-service'
+import { createAudioService } from '../host/audio-service'
+import { FakeAudioPort } from './fake-audio-port'
 import { createFileService, type ByteReader, type HostFs, type PickedDocument } from '../host/file-service'
 import { RPC_VERSION, type BootValues, type HostEvent, type ImportProgressPayload } from '../host/protocol'
 import { createRpcDispatcher } from '../host/rpc'
@@ -199,6 +201,8 @@ export interface FakeHost {
   settle(): Promise<void>
   /** Spec 017 (US3): the host's reader-opening gate (`app.setReaderOpening`). */
   gate: ReaderOpeningGate
+  /** Spec 022: the scriptable native audiobook player behind the host `audio` service. */
+  audio: FakeAudioPort
 }
 
 let uuidCounter = 0
@@ -220,10 +224,12 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
     const json = JSON.stringify(message)
     setTimeout(() => receive(json), 0)
   }
+  const audio = new FakeAudioPort()
   const dispatcher = createRpcDispatcher({
     allowedOrigin: UI_ORIGIN,
     services: {
       sql: createSqlService(sql.engine),
+      audio: createAudioService({ port: audio, emit: (payload) => deliver({ v: RPC_VERSION, event: 'audio', payload }) }),
       files: createFileService({
         fs,
         devChunks,
@@ -264,6 +270,7 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
     emit: (event, payload) => deliver({ v: RPC_VERSION, event, payload }),
     settle: () => new Promise((resolve) => setTimeout(resolve, 5)),
     gate,
+    audio,
   }
 }
 

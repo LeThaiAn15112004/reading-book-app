@@ -1,0 +1,14 @@
+{
+  "contractVersion": 1,
+  "kind": "audio-progress-not-audio",
+  "bookFormat": "epub",
+  "steps": [
+    { "op": "seedReadingState", "readingState": { "lastReadLocation": "Started", "percent": 5 } },
+    { "op": "saveProgress", "input": { "positionSeconds": 12, "durationSeconds": 60, "playbackRate": 1 }, "expect": { "ok": false } },
+    { "op": "getProgress", "expect": null },
+    { "op": "readingState", "expect": { "lastReadLocation": "Started", "percent": 5 } },
+    { "op": "saveNotes", "bookmarks": [{ "id": "n1", "label": "x", "positionSeconds": 1, "createdAt": "2026-01-01T00:00:00.000Z" }], "expect": { "ok": false } },
+    { "op": "getNotes", "expect": [] },
+    { "op": "readingState", "expect": { "lastReadLocation": "Started", "percent": 5 } }
+  ]
+}

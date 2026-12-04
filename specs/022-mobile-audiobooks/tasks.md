@@ -122,7 +122,7 @@ player that can open / play / pause / seek a book by id. Every story needs these
   serialize): kept only when "> 0 and finite, else absent" (data-model); Desktop never writes it and ignores it. Tests in
   `CORE_TESTS/persistence/books-json.test.ts` (create or extend): valid kept, `0` / negative / `NaN` / `Infinity` /
   string dropped, round trip, a Desktop row without it unchanged.
-- [ ] T014 [P] Add audio contract fixtures to `CORE_TESTS/contracts/fixtures.ts` (there are none today): listening
+- [X] T014 [P] Add audio contract fixtures to `CORE_TESTS/contracts/fixtures.ts` (there are none today): listening
   progress (save → get, merge-patch keeps omitted keys, `percent` mirrored, a `trackId` refused on a single-file book, a
   non-audio book refused) and single-file Notes (save → read, order, at most 500 = `MAX_AUDIO_BOOKMARKS`, a `trackId`
   refused, a failed read is an error and never an empty list), with expected results taken from Desktop's current
@@ -131,11 +131,11 @@ player that can open / play / pause / seek a book by id. Every story needs these
 
 ### Feature gates
 
-- [ ] T015 Split the gates in `source/app/platforms/host-types.ts`: add `'audiobookZipImport'` and
+- [X] T015 Split the gates in `source/app/platforms/host-types.ts`: add `'audiobookZipImport'` and
   `'audiobookTranscription'` to `AppFeature`; in `source/app/platforms/host.electron.ts` both are available (Desktop
   unchanged); in `source/app/platforms/host.native.ts` add both to `MOBILE_UNAVAILABLE` (keep `'audiobooks'` unavailable
   for now — T044 flips it once the phone player exists; `'miniPlayer'` stays unavailable).
-- [ ] T016 [P] Gate the Desktop-only audio entries on the new features (no Desktop change, both are available there):
+- [X] T016 [P] Gate the Desktop-only audio entries on the new features (no Desktop change, both are available there):
   the "Audiobook ZIP" entry of `source/app/components/import/ImportMenu.tsx` and `.zip` in the "Add file" extensions on
   `isFeatureAvailable('audiobookZipImport')`; the Transcribe entry and Transcript tab in
   `source/app/screens/AudioBook/AudioBookScreen.tsx` / `components/AudioSidebar.tsx` on
@@ -144,27 +144,27 @@ player that can open / play / pause / seek a book by id. Every story needs these
 
 ### The `audioElement` seam (research R9)
 
-- [ ] T017 Create the adapter pair: `source/app/platforms/audioElement-types.ts` (`AudioElementLike` = the subset of
+- [X] T017 Create the adapter pair: `source/app/platforms/audioElement-types.ts` (`AudioElementLike` = the subset of
   `contracts/native-audio-element.md` + optional `setSleep?`, `setSessionInfo?`), `source/app/platforms/audioElement.electron.ts`
   (`createAudioElement()` = `new Audio()`, `audioSource(bookId, trackId?)` = the exact `rb-audio://local/…` URL builder now
   at `audioPlayerStore.ts:209`) and `source/app/platforms/audioElement.native.ts` (same exports; `createAudioElement()`
   returns `new NativeAudioElement()` from T023, `audioSource(bookId)` returns `readmate-audio:{bookId}` — an opaque token
   the element parses, never a URL that loads bytes; a `trackId` throws, the phone has no multi-track books). Register the
   concern in `npm run check:platform-adapters`' list if it has one. (depends on T001)
-- [ ] T018 Switch `source/app/screens/AudioBook/logic/audioPlayerStore.ts` to the seam: `new Audio()` (line ~468) →
+- [X] T018 Switch `source/app/screens/AudioBook/logic/audioPlayerStore.ts` to the seam: `new Audio()` (line ~468) →
   `createAudioElement()`, the local URL builder → `audioSource()` from `@app/platforms/audioElement`; type the element as
   `AudioElementLike`. Nothing else changes in this task. Run `npm run spike:audio:store`, `npm run spike:audio:main`,
   `npm run typecheck`, `npm run check:build-split` (no `audioElement.native` in the Desktop bundle). (depends on T017)
 
 ### Native player core (open / play / pause / seek, no system integration yet)
 
-- [ ] T019 [P] Write `NATIVE/tests/host-audio-service.test.ts` first, on a fake `AudioPlayerPort`: argument validation
+- [X] T019 [P] Write `NATIVE/tests/host-audio-service.test.ts` first, on a fake `AudioPlayerPort`: argument validation
   (`bookId` must be a UUID → `INVALID_ARGUMENT`; numbers finite; `rate` within core `PLAYBACK_RATES` bounds; `volume` 0–1),
   `audio.open` / `play` / `pause` / `seek` / `setRate` / `setVolume` / `close` / `state` / `probe` (result `{ ok: true,
   durationSeconds }` only) forwarded, stale
   `sessionId` → `NO_SESSION`, port events re-emitted as host event `audio` `{ v: 1, event: 'audio', payload: { sessionId,
   type, … } }` (contract host-audio-service, "Requests" and "Host event `audio`").
-- [ ] T020 Implement the Kotlin player core in `KT/AudioPlayerService.kt` (a `MediaSessionService` owning ONE
+- [X] T020 Implement the Kotlin player core in `KT/AudioPlayerService.kt` (a `MediaSessionService` owning ONE
   `ExoPlayer` and its `MediaSession`) and `KT/AudioPlayerModule.kt` (Expo module functions `probe`, `open`, `play`,
   `pause`, `seek`, `setRate`, `setVolume`, `close`, `state` + events `onAudioEvent`): `open` resolves
   `{documents}/books/{bookId}/file` itself (missing → `NOT_FOUND`), ends any other session first, returns a new UUID
@@ -175,20 +175,20 @@ player that can open / play / pause / seek a book by id. Every story needs these
   reports or decides the format (research R2, R8); state machine of data-model "Listening session" (`none →
   opening → ready(paused) ⇄ playing → ended`, `error`). Emit `state` on every change, `time` ~4 / s while playing,
   `ended`, `error { code }`, `sessionEnded { reason }`. (depends on T003, T004)
-- [ ] T021 Implement `NATIVE/host/audio-service.ts`: the `audio.*` dispatcher of T019 over an `AudioPlayerPort`
+- [X] T021 Implement `NATIVE/host/audio-service.ts`: the `audio.*` dispatcher of T019 over an `AudioPlayerPort`
   interface, with the real port wrapping `MODULE/index.ts`; register it in `NATIVE/host/rpc.ts` and
   `NATIVE/host/host-runtime.ts`; add `'audio'` to `HostEventName` and the `audio` payload types in
   `NATIVE/host/protocol.ts`. Makes T019 pass. (depends on T019, T020)
-- [ ] T022 [P] Write `NATIVE/tests/native-audio-element.test.ts` first, against `NATIVE/tests/fake-host.ts` (extend it
+- [X] T022 [P] Write `NATIVE/tests/native-audio-element.test.ts` first, against `NATIVE/tests/fake-host.ts` (extend it
   with an `audio` service + event emitter): setting `src` opens a session; native `state` / `time` / `ended` / `error`
   become the DOM events in the order of `contracts/native-audio-element.md`; `play()` returns a promise that settles on
   the next `playing` / `error`; `currentTime =` → `seeking` then `seeked`; events of an older `sessionId` are dropped;
   a host `lifecycle` foreground event triggers an `audio.state` resync; `src` of the book already playing natively
   attaches without a restart (research R11); `removeAttribute('src')` + `load()` closes.
-- [ ] T023 Implement `NativeAudioElement` in `NATIVE/bridge/native-audio-element.ts` (an `EventTarget` implementing
+- [X] T023 Implement `NativeAudioElement` in `NATIVE/bridge/native-audio-element.ts` (an `EventTarget` implementing
   `AudioElementLike` over the host client of `NATIVE/bridge/host-client.ts`), imported by
   `source/app/platforms/audioElement.native.ts`. Makes T022 pass. (depends on T017, T021, T022)
-- [ ] T024 Prove the seam end-to-end with a fake host: `NATIVE/tests/audio-player-store-native.test.ts` loads the REAL
+- [X] T024 Prove the seam end-to-end with a fake host: `NATIVE/tests/audio-player-store-native.test.ts` loads the REAL
   `audioPlayerStore` with `audioElement.native` and the fake host: load → `ready` at the restored position, play, seek,
   rate, end of book, `endAudioSession()` closes the native session; a book longer than 24 h (e.g. 26 h 03 min) keeps
   correct times, timeline fraction and saved position (spec edge case). (depends on T018, T023)

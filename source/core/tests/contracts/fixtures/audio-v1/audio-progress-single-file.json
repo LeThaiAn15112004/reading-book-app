@@ -1,0 +1,56 @@
+{
+  "contractVersion": 1,
+  "kind": "audio-progress-single-file",
+  "bookFormat": "mp3",
+  "steps": [
+    { "op": "seedReadingState", "readingState": { "lastReadLocation": "Started", "fontSize": 18, "updatedAt": "2026-01-01T00:00:00.000Z" } },
+    { "op": "getProgress", "expect": null },
+    {
+      "op": "saveProgress",
+      "input": { "positionSeconds": 120, "durationSeconds": 600, "playbackRate": 1.25, "scope": "chapter", "chapterId": "c2" },
+      "expect": { "ok": true }
+    },
+    {
+      "op": "readingState",
+      "expect": {
+        "lastReadLocation": "Started",
+        "fontSize": 18,
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "percent": 20,
+        "audioProgress": { "positionSeconds": 120, "durationSeconds": 600, "playbackRate": 1.25, "scope": "chapter", "chapterId": "c2", "updatedAt": "<timestamp>" }
+      }
+    },
+    {
+      "op": "getProgress",
+      "expect": { "positionSeconds": 120, "durationSeconds": 600, "playbackRate": 1.25, "scope": "chapter", "chapterId": "c2", "updatedAt": "<timestamp>" }
+    },
+    { "op": "saveProgress", "input": { "positionSeconds": 300, "playbackRate": 1.5 }, "expect": { "ok": true } },
+    {
+      "op": "readingState",
+      "expect": {
+        "lastReadLocation": "Started",
+        "fontSize": 18,
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "percent": 20,
+        "audioProgress": { "positionSeconds": 300, "durationSeconds": 600, "playbackRate": 1.5, "scope": "chapter", "chapterId": "c2", "updatedAt": "<timestamp>" }
+      }
+    },
+    {
+      "op": "saveProgress",
+      "input": { "positionSeconds": 450, "durationSeconds": 600, "playbackRate": 9, "chapterId": null },
+      "expect": { "ok": true }
+    },
+    {
+      "op": "getProgress",
+      "expect": { "positionSeconds": 450, "durationSeconds": 600, "playbackRate": 4, "scope": "chapter", "updatedAt": "<timestamp>" }
+    },
+    { "op": "readingStateKey", "key": "percent", "expect": 75 },
+    { "op": "saveProgress", "input": { "positionSeconds": 10, "playbackRate": 1, "trackId": "t1" }, "expect": { "ok": false } },
+    { "op": "saveProgress", "input": { "positionSeconds": -1, "playbackRate": 1 }, "expect": { "ok": false } },
+    { "op": "saveProgress", "input": { "positionSeconds": 5, "playbackRate": "fast" }, "expect": { "ok": false } },
+    {
+      "op": "getProgress",
+      "expect": { "positionSeconds": 450, "durationSeconds": 600, "playbackRate": 4, "scope": "chapter", "updatedAt": "<timestamp>" }
+    }
+  ]
+}

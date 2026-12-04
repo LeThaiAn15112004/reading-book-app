@@ -1,0 +1,47 @@
+{
+  "contractVersion": 1,
+  "kind": "audio-notes-single-file",
+  "bookFormat": "m4b",
+  "steps": [
+    { "op": "getNotes", "expect": [] },
+    {
+      "op": "saveProgress",
+      "input": { "positionSeconds": 30, "durationSeconds": 3000, "playbackRate": 1 },
+      "expect": { "ok": true }
+    },
+    {
+      "op": "saveNotes",
+      "bookmarks": [
+        { "id": "n2", "label": "Chapter 2 · 12:00", "positionSeconds": 720, "note": "  Second  ", "chapterId": "c2", "chapterOffsetSeconds": 20, "createdAt": "2026-02-01T10:00:00.000Z" },
+        { "id": "n1", "label": "", "positionSeconds": 65.5, "createdAt": "2026-02-01T09:00:00.000Z" },
+        { "id": "n1", "label": "duplicate id", "positionSeconds": 1, "createdAt": "2026-02-01T09:00:00.000Z" },
+        { "id": "bad", "label": "no position", "createdAt": "2026-02-01T09:00:00.000Z" }
+      ],
+      "expect": { "ok": true }
+    },
+    {
+      "op": "getNotes",
+      "expect": [
+        { "id": "n1", "label": "Bookmark at 1:05", "positionSeconds": 65.5, "createdAt": "2026-02-01T09:00:00.000Z" },
+        { "id": "n2", "label": "Chapter 2 · 12:00", "positionSeconds": 720, "note": "Second", "chapterId": "c2", "chapterOffsetSeconds": 20, "createdAt": "2026-02-01T10:00:00.000Z" }
+      ]
+    },
+    {
+      "op": "readingStateKey",
+      "key": "audioProgress",
+      "expect": { "positionSeconds": 30, "durationSeconds": 3000, "playbackRate": 1, "updatedAt": "<timestamp>" }
+    },
+    {
+      "op": "saveNotes",
+      "bookmarks": [{ "id": "n3", "label": "x", "positionSeconds": 10, "trackId": "t1", "createdAt": "2026-02-01T09:00:00.000Z" }],
+      "expect": { "ok": false }
+    },
+    { "op": "getNotesCount", "expect": 2 },
+    { "op": "saveGeneratedNotes", "count": 501, "expect": { "ok": true } },
+    { "op": "getNotesCount", "expect": 500 },
+    { "op": "getNotesFirstLastIds", "expect": ["g-0", "g-499"] },
+    { "op": "saveNotes", "bookmarks": [], "expect": { "ok": true } },
+    { "op": "getNotes", "expect": [] },
+    { "op": "failedNotesRead" }
+  ]
+}

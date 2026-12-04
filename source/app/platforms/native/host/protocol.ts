@@ -23,7 +23,13 @@ export type RpcResponse =
   | { v: 1; id: string; ok: true; result: unknown }
   | { v: 1; id: string; ok: false; error: RpcError }
 
-export type HostEventName = 'lifecycle' | 'back' | 'importProgress'
+export type HostEventName = 'lifecycle' | 'back' | 'importProgress' | 'audio'
+
+/**
+ * `audio` payload (spec 022, `specs/022-mobile-audiobooks/contracts/host-audio-service.md`): an event of the native
+ * audiobook player, always with the `sessionId` it belongs to. Types live with the service (`host/audio-service.ts`).
+ */
+export type { AudioNativeEvent as AudioEventPayload } from './audio-service'
 
 export interface HostEvent {
   v: 1
@@ -76,6 +82,12 @@ export type HostErrorCode =
   | 'RESULT_TOO_LARGE'
   | 'NOT_ALLOWED'
   | 'INTERNAL'
+  /** Spec 022: the native player could not play the file (probe or open). */
+  | 'NOT_PLAYABLE'
+  /** Spec 022: the `sessionId` is not the running native session (stale). */
+  | 'NO_SESSION'
+  /** Spec 022: the native module is not on this platform / in this build (iOS stub, Expo Go). */
+  | 'NOT_AVAILABLE_ON_PLATFORM'
 
 /** Thrown by a service method; the dispatcher turns it into `{ ok: false, error }`. */
 export class HostServiceError extends Error {

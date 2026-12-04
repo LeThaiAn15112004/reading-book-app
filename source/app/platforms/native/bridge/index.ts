@@ -18,6 +18,7 @@ import { createHostSqlDriver } from './host-sql-driver'
 import { createImportGroup } from './import'
 import { createImportQueueGroup } from './import-queue'
 import { createLibraryGroup } from './library'
+import { setNativeAudioHost } from './native-audio-element'
 import { createOverlayGroup } from './overlay'
 import { createTxtGroup } from './txt'
 import { setUnavailableReporter, unavailableGroup } from './unavailable'
@@ -44,6 +45,8 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
     writes: createWriteQueue(),
     newId: options.newId ?? (() => globalThis.crypto.randomUUID()),
   }
+  // Spec 022: the audiobook player's element talks to the native player through this page load's host client.
+  setNativeAudioHost(client)
   const api = {
     ...createAppGroup(ctx),
     library: createLibraryGroup(ctx),

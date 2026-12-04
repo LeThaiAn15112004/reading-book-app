@@ -1,0 +1,31 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.anle.readmate'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.readmate.audioplayer"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+}
+
+// Spec 022: AndroidX Media3 (Apache-2.0), one pinned version for every artifact.
+def media3Version = '1.8.0'
+
+dependencies {
+  implementation "androidx.media3:media3-exoplayer:$media3Version"
+  implementation "androidx.media3:media3-session:$media3Version"
+  // ProcessLifecycleOwner: `time` events only while the app is in the foreground (research R5).
+  implementation 'androidx.lifecycle:lifecycle-process:2.9.4'
+  testImplementation 'junit:junit:4.13.2'
+  // The android.jar stubs of org.json throw in JVM unit tests; the real library replaces them there.
+  testImplementation 'org.json:json:20240303'
+}

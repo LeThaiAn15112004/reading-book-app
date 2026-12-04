@@ -10,6 +10,8 @@ const MOBILE_UNAVAILABLE: ReadonlySet<AppFeature> = new Set<AppFeature>([
   'cloudSources',
   'urlImport',
   'audiobooks',
+  'audiobookZipImport',
+  'audiobookTranscription',
   'annotationTransfer',
   'storageSettings',
   'notificationSettings',

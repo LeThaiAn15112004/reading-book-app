@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["AudioPlayerModule"],
+    "podspecPath": "AudioPlayer.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.readmate.audioplayer.AudioPlayerModule"]
+  }
+}

@@ -1,11 +1,13 @@
 /**
- * The host's service table (spec 008, M4): `sql`, `files`, `app`, behind one RPC dispatcher whose only accepted
+ * The host's service table (spec 008, M4; spec 022 `audio`): `sql`, `files`, `app`, `audio`, behind one RPC dispatcher whose only accepted
  * origin is the UI page's (`resolveUiSource()`, T091). `files.readChunk` / `files.readCover` exist only in Expo Go.
  */
 import Constants from 'expo-constants'
 import { Linking, Platform } from 'react-native'
 
 import { createAppService, type SystemBarColors } from './app-service'
+import { createNativeAudioPlayerPort } from './audio-player-port'
+import { createAudioService } from './audio-service'
 import { createExpoHostFs } from './expo-host-fs'
 import { openExpoSqliteEngine } from './expo-sqlite-engine'
 import { createFileService } from './file-service'
@@ -72,9 +74,12 @@ export function createHostRuntime(
   }
   const importQueue = createImportQueueService(hostFs)
   const openingGate = createReaderOpeningGate()
+  // Spec 022: the native audiobook player; its events reach the WebView as the host event `audio`.
+  const audioPort = createNativeAudioPlayerPort()
 
   const services: ServiceTable = {
     sql: createSqlService(lazySql),
+    audio: createAudioService({ port: audioPort, emit: (payload) => send('audio', payload) }),
     importQueue: { load: () => importQueue.load(), save: (args) => importQueue.save(args) },
     files: createFileService({
       fs: hostFs,
