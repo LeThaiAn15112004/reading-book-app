@@ -50,6 +50,20 @@ text without such an index — slower, with visible progress — and SC-003 is m
 - Q: With "Whole words" on, does a Vietnamese syllable find the compound word it belongs to ("học" → "học sinh")? →
   A: B — yes for Vietnamese: syllable boundaries (spaces) also count as boundaries; for Chinese / Japanese / Thai only
   whole words of the splitter match ("学" does not match inside "学生").
+- Q: How much RAM may the phone's background indexing use on top of the app at rest? → A: B — at most 64 MB extra,
+  measured on a mid-range 4 GB Android phone with a 1 000-page EPUB and a 1 000-page PDF.
+- Q: When indexing is interrupted, does it resume or restart? → A: B — each chapter is written in one transaction;
+  indexing resumes at the first unfinished chapter; Search uses the finished chapters and reads the rest directly; Word
+  count says it is still counting until the whole book is done.
+- Q: Does indexing keep running when the app goes to the background or the screen turns off? → A: A — only while the
+  app is open on screen; it pauses after the chapter in progress when the app goes to the background and resumes when
+  it comes back.
+- Q: When many books wait to be indexed, in what order, and several at once? → A: A — one book at a time; the open
+  book goes first (it takes over after the chapter in progress); then the most recently imported first.
+- Q: What happens when part of a book would exceed the 64 MB, or the system warns that memory is low? → A: A — an
+  oversized chapter is split (EPUB / TXT / Markdown by paragraphs, PDF page by page); a single PDF page still over the
+  limit is skipped and reported ("N pages not indexed"; Search reads them directly); on a low-memory warning indexing
+  pauses after the part in progress and resumes when the app is opened again; a part that failed twice is not retried.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -93,13 +107,23 @@ syllables) in each of the book's languages.
 
 - Search in a very large book (1 000+ pages): results appear progressively, the panel stays usable, and the search can
   be stopped.
-- The reader searches a book whose index is still being built: results come from reading the book directly (slower,
-  progressive) and the panel does not wait for the index.
+- The reader searches a book whose index is still being built: finished chapters answer from the index, the others
+  are read directly (slower, progressive), and the panel does not wait for the index.
 - A passage's language cannot be recognised (too short, Han characters that may be Chinese or Japanese) or has no
   word splitter: it is counted by its script (FR-006e fallback), the same way on both hosts.
 - A passage mixes languages (a Vietnamese chapter quoting English, Chinese characters inside Vietnamese text): each run
   is counted with its own language's rule.
-- The app is closed while a book is being indexed: indexing resumes later; a half-built index is never used.
+- The app is closed, the phone shuts down or another book is opened while a book is being indexed: the chapters
+  already written are kept, and indexing later resumes at the first unfinished chapter; a chapter is never half
+  written.
+- The reader switches to another app halfway through a chapter: that chapter is written whole or not at all, indexing
+  stops, and it resumes when Readmate is back on screen.
+- 50 books are imported at once and the reader opens one of them: that book is indexed next (after the chapter in
+  progress), then the rest, most recently imported first, one at a time.
+- A PDF page whose text alone needs more than the memory limit, or a part that failed twice: it is skipped, the rest
+  of the book is indexed, Search reads it directly and Word count says how many pages were not counted.
+- The system warns that memory is low during indexing: indexing stops after the part in progress and resumes the
+  next time the app is opened.
 - A PDF without a text layer (scanned pages): Search says the book has no searchable text.
 
 ## Requirements *(mandatory)*
@@ -110,8 +134,24 @@ syllables) in each of the book's languages.
   and its chapter or page, jump to a match with it visibly marked, and move to the next / previous match.
 - **FR-006a**: The phone MUST build a text index of each book in the background after it is imported, and for a book
   imported before this feature the first time it is opened; Search and Word count MUST use it. The indexing MUST wait
-  while a book is opening (like the other background work) and MUST NOT block reading. Until a book's index is ready,
-  Search MUST read the book directly and show results as they are found; Word count MUST say it is still counting.
+  while a book is opening (like the other background work) and MUST NOT block reading. Each part (a chapter, a piece of
+  an oversized chapter, or a PDF group of pages) MUST be written to the index in one transaction, so a part is either
+  fully indexed or absent; an interrupted indexing MUST resume at the first unfinished part, never redo finished ones.
+  Until a book's index is ready, Search MUST use the finished chapters from the index and read the remaining ones
+  directly, showing results as they are found; Word count MUST say it is still counting until every chapter is done.
+  Indexing MUST run only while the app is open on screen: when the app goes to the background (or the screen turns off)
+  it MUST stop after the chapter in progress is written or dropped, and resume when the app is back on screen; no
+  background task of the operating system is used. Books MUST be indexed one at a time: the book open in the reader goes
+  first (it takes over after the chapter in progress of another book, which later resumes at its next chapter); the
+  others follow, most recently imported first.
+- **FR-006i**: On the phone, indexing MUST use at most 64 MB of memory on top of the app at rest (peak), whatever the
+  book's size: a book is read a chapter at a time (a PDF a small group of pages at a time, released after each group),
+  and word lists and language data are loaded only while needed. A chapter too large for that limit MUST be split
+  (EPUB / TXT / Markdown by paragraphs, PDF page by page). A single PDF page still over the limit MUST be skipped and
+  the indexing MUST go on; the book's index then records the skipped pages, Search reads them directly and Word count
+  shows its figures with "N pages not counted". When the operating system warns that memory is low, indexing MUST stop
+  after the part in progress and resume the next time the app is opened. A part whose indexing failed twice MUST NOT
+  be tried again (it is reported like a skipped page), so a bad file never makes indexing fail in a loop.
 - **FR-006b**: A book's index MUST be removed with the book, and MUST be rebuilt when a TXT book's text is edited (020-9).
 - **FR-006c**: Word count MUST show the book's and the current chapter's word counts. When the book's counted text is in
   two or more languages, Word count MUST also offer an expandable breakdown of words per language (language name +
@@ -149,8 +189,9 @@ syllables) in each of the book's languages.
 ### Key Entities
 
 - **Search result**: a match in the book with its place, surrounding text and chapter / page.
-- **Book text index**: the searchable text of one book on the phone (state: not built / building / ready), used by
-  Search and Word count, removed with the book; holds word counts per chapter and per language.
+- **Book text index**: the searchable text of one book on the phone (state: not built / building — with the chapters
+  already done and the pages skipped / ready), used by Search and Word count, removed with the book; holds word counts
+  per chapter and per language.
 - **Word**: the counting unit of Word count — a word of its passage's language (FR-006e), a number, a hyphenated /
   apostrophe form, a URL or an e-mail address (FR-006f); never a syllable, a punctuation mark, a symbol or an emoji.
 
@@ -160,7 +201,7 @@ syllables) in each of the book's languages.
 
 - **SC-003**: A search for a word in a 300-page book lists its first results within 2 seconds, and jumping to a result
   shows the match within 1 second (100-page book under the FR-023 fallback).
-- **SC-501**: For 5 reference books, the phone's word counts equal the computer's.
+- **SC-501**: For 5 reference books (none with a skipped page), the phone's word counts equal the computer's.
 - **SC-502**: For each of Vietnamese, English, Chinese, Japanese and Thai, the word count of a reference passage of at
   least 1 000 words split by hand differs from the hand count by at most 5 %; a Vietnamese passage is never counted by
   syllables (a compound word such as "học sinh" counts once).
@@ -171,6 +212,8 @@ syllables) in each of the book's languages.
   Japanese and Latin forms: a query typed in either form lists every occurrence in both forms, on both hosts.
 - **SC-505**: With "Whole words" on, "học" finds every "học sinh" in a Vietnamese reference book and no word that
   merely starts with "học" ("họcx"); "学" finds no "学生" in a Chinese reference book; same results on both hosts.
+- **SC-506**: On a mid-range 4 GB Android phone, indexing a 1 000-page EPUB and a 1 000-page PDF raises the app's
+  peak memory by at most 64 MB over the app at rest, and the app is never closed by the system for lack of memory.
 
 ## Assumptions
 
