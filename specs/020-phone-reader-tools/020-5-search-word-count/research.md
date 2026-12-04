@@ -86,6 +86,14 @@ about 3 – 5 MB as a `Set` in the worker. **Licence gate**: the list must carry
 CC-BY / public domain). The task that adds it records the source and licence in the third-party notices. A
 Viet74K-derived list is the first candidate; GPL sources (VnCoreNLP, underthesea data) are excluded.
 
+**Update 2026-12-04 (owner decision, T002)**: no permissive list exists — Viet74K is GPL, and the lists labelled
+MIT (`ipa-dict`, `vntk/dictionary`) are derived from it. The gate is widened to **CC BY-SA 4.0 for this one data
+file**: the list is built from the Vietnamese entries of English Wiktionary (Wiktextract extract on kaikki.org,
+20 762 words of 2 – 4 syllables) and `vi-compounds.ts` is distributed under CC BY-SA 4.0 as a separate file, with
+attribution in `THIRD_PARTY_NOTICES.md`; the share-alike terms apply to that file only. GPL sources stay excluded.
+Entries use mixed tone-mark placement ("thuỷ" / "thủy"), so lookup normalises it. Details:
+`source/core/tests/fixtures/word-count/README.md`.
+
 **Rationale**: longest match with a good list usually reaches about 95 % agreement on running text. That meets
 SC-502's 5 % with margin, and needs no model.
 

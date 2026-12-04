@@ -52,10 +52,16 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
 ## Phase 1: Setup
 
-- [ ] T001 From the repository root run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`
+- [X] T001 From the repository root run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`
   and `npm run check:desktop-baseline`. Record in this task any failure that exists before the change; do not fix
   unrelated ones.
-- [ ] T002 Reference material, research R3 and SC-502. Create `source/core/tests/fixtures/word-count/` with:
+  - **Result (2026-12-04, before any 020-5 change)**: `sdk:test` 1501 / 1501, `mobile:test` 308 / 308, `typecheck`
+    and `lint` pass. `check:desktop-baseline` 24 / 25: its "SDK test" step fails
+    `tests/config/audiobook-zip-gate.test.ts` ("is OFF in the committed defaults"). Cause: the working copy has a
+    local-only `audiobookZipImportEnabled: true` in `source/core/src/config/features.ts` (marked "LOCAL ONLY (do not
+    commit)"), and inside the baseline run the test reads the working-copy file instead of `HEAD`. Not related to
+    020-5; not fixed.
+- [X] T002 Reference material, research R3 and SC-502. Create `source/core/tests/fixtures/word-count/` with:
   - one public-domain passage of at least 1 000 words for each of `vi`, `en`, `zh`, `ja`, `th`, as UTF-8
     `<lang>.txt`;
   - its hand split as `<lang>.words.txt`: one word per line, split by the FR-006e / FR-006f rules;
@@ -69,6 +75,12 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   GPL sources are excluded. Record its source URL, licence and entry count in that `README.md` and in the repository's
   third-party notices file (find it with `git ls-files | grep -i -E "third|notice|licen"`). **Stop and ask** if no
   permissive list is found.
+  - **Done (2026-12-04)**: the five passages, their hand splits (en 1 080, vi 1 320, zh 1 331, ja 1 138, th 1 137
+    words) and the `README.md` (sources, licences, conventions). No permissive Vietnamese compound list exists
+    (Viet74K is GPL; the lists labelled MIT are derived from it), so the owner chose the Vietnamese entries of English
+    Wiktionary under **CC BY-SA 4.0** (kaikki.org Wiktextract extract of 2026-10-30, 20 762 words of 2 – 4 syllables);
+    research R3 is updated. Recorded in the fixture `README.md` and in the new `THIRD_PARTY_NOTICES.md` at the
+    repository root (the repository had no general notices file).
 
 ---
 
