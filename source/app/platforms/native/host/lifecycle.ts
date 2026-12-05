@@ -10,7 +10,7 @@
 import { useEffect, useRef } from 'react'
 import { AppState, BackHandler, Platform } from 'react-native'
 
-import { isLocalServerRunning, startLocalServer } from './local-server'
+import { addMemoryLowListener, isLocalServerRunning, startLocalServer } from './local-server'
 import type { HostEventName } from './protocol'
 
 export interface HostLifecycleOptions {
@@ -19,17 +19,25 @@ export interface HostLifecycleOptions {
   /** Whether a local server should be running (false in Expo Go). */
   usesLocalServer: boolean
   send: (event: HostEventName, payload: unknown) => void
+  /** Spec 023: the app went to the background (false) or came back (true); the ad service hides / may show again. */
+  onActiveChange?: (active: boolean) => void
 }
 
-export function useHostLifecycle({ enabled, usesLocalServer, send }: HostLifecycleOptions) {
+export function useHostLifecycle({ enabled, usesLocalServer, send, onActiveChange }: HostLifecycleOptions) {
   const canGoBack = useRef(false)
+  const activeChange = useRef(onActiveChange)
+  useEffect(() => {
+    activeChange.current = onActiveChange
+  }, [onActiveChange])
 
   useEffect(() => {
     if (!enabled) return
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'background') {
+        activeChange.current?.(false)
         send('lifecycle', { state: 'background' })
       } else if (state === 'active') {
+        activeChange.current?.(true)
         void (async () => {
           if (usesLocalServer) {
             try {
@@ -43,6 +51,12 @@ export function useHostLifecycle({ enabled, usesLocalServer, send }: HostLifecyc
       }
     })
     return () => subscription.remove()
+  }, [enabled, usesLocalServer, send])
+
+  // Spec 020-5 (research R10): low memory in the foreground stops the WebView's book indexer after its running part.
+  useEffect(() => {
+    if (!enabled || !usesLocalServer) return
+    return addMemoryLowListener(() => send('lifecycle', { state: 'memoryLow' }))
   }, [enabled, usesLocalServer, send])
 
   useEffect(() => {

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFileService } from '../host/file-service'
 import { HostServiceError } from '../host/protocol'
 import { prepareMobileStorage } from '../bridge'
+import { MOBILE_MIGRATIONS_WITHOUT_FTS } from './migrate-without-fts'
 import { count, createFakeHost, MemoryFs, testUuid, type FakeHost } from './fake-host'
 
 let host: FakeHost
@@ -53,7 +54,7 @@ describe('removeBook', () => {
     expect(await host.api.library.removeBook(bookId)).toEqual({ ok: true })
     expect(count(host, 'books')).toBe(0)
     host.fs.remove = realRemove
-    await prepareMobileStorage(host.ctx)
+    await prepareMobileStorage(host.ctx, MOBILE_MIGRATIONS_WITHOUT_FTS)
     expect(host.fs.paths()).toEqual([])
   })
 

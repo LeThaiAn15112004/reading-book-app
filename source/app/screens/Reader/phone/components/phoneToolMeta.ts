@@ -8,7 +8,8 @@ import type { MobileReaderIconName } from './MobileReaderIcons'
 export const TOOL_LABEL: Record<PhoneToolId, MessageKey> = {
   edit: 'reader.chrome.tools.edit',
   search: 'reader.chrome.tools.search',
-  speech: 'reader.chrome.tools.speech',
+  // Spec 020-6: the phone names the action itself ("Read aloud"); the computer's toolbar button is "Audio".
+  speech: 'reader.phone.readAloud.start',
   translate: 'reader.chrome.tools.translate',
   highlight: 'reader.chrome.tools.highlight',
   underline: 'reader.chrome.tools.underline',
@@ -53,6 +54,8 @@ export function toolIcon(id: PhoneToolId): MobileReaderIconName {
       return 'shape'
     case 'typewriter':
       return 'typewriter'
+    case 'speech':
+      return 'speech'
     default:
       return 'tools'
   }

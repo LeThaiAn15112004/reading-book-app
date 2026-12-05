@@ -3,6 +3,8 @@
  * (spec 009 T032, contracts/sql-drivers.md). Pure: no driver, no I/O.
  */
 import type { AudioChapterRecord } from '../../audio/audio-book-layout.js'
+import { formatPlaybackTime } from '../../audio/audio-playback.js'
+import { parseAudioProgress } from '../../audio/audio-progress.js'
 import { Book } from '../../domain/book/book.js'
 import { signatureInfoFromMetadata } from '../../domain/book/book-signature.js'
 import { parseDocumentFormat } from '../../domain/book/document-format.js'
@@ -158,6 +160,20 @@ export function sessionSummaryFromState(state: ReadingStateJson): ReadingSession
   const percent =
     typeof state.percent === 'number' && Number.isFinite(state.percent) ? Math.min(100, Math.max(0, state.percent)) : undefined
   return { lastReadLocation: label, lastReadAt: state.updatedAt ?? undefined, progressPercent: percent }
+}
+
+/**
+ * Spec 022 (research R13): the Library summary of an AUDIO book, from its listening progress — an audio progress save
+ * never writes `lastReadLocation`, so `sessionSummaryFromState` would leave a listened audiobook out of "recent" and
+ * Continue Reading. `lastReadAt` = when the progress was saved, `progressPercent` = the mirrored `percent` (0–100), the
+ * label = the position (`1:02:03`). `undefined` without progress. Used by the phone only (Desktop's mapping is unchanged).
+ */
+export function audioSessionSummaryFromState(state: ReadingStateJson): ReadingSessionSummary | undefined {
+  const progress = parseAudioProgress(state)
+  if (!progress) return undefined
+  const percent =
+    typeof state.percent === 'number' && Number.isFinite(state.percent) ? Math.min(100, Math.max(0, state.percent)) : undefined
+  return { lastReadLocation: formatPlaybackTime(progress.positionSeconds), lastReadAt: progress.updatedAt, progressPercent: percent }
 }
 
 export function bookListItemFromRow(row: BookRow, authorNames: string): BookListItem {

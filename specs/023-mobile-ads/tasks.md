@@ -65,14 +65,14 @@ Within each phase the test tasks come before the code they cover and must fail f
 
 **Purpose**: packages, configuration, constants and the empty catalogue area that everything else plugs into.
 
-- [ ] T001 Install the three host packages from the repository root with `npx expo install
+- [X] T001 Install the three host packages from the repository root with `npx expo install
   react-native-google-mobile-ads expo-tracking-transparency expo-network`, so that `package.json` gets
   `react-native-google-mobile-ads` 17.5.x, `expo-tracking-transparency` ~58.1 and `expo-network` ~58.
   - Then run `npm run check:single-install` and `npm run check:package-deps`. Both must pass unchanged: the packages
     are not Main externals, so `electron-builder.json5` is untouched.
   - Commit only the lines this task adds to `package.json` / `package-lock.json`. The user's pending version bumps in
     the same files are theirs.
-- [ ] T002 [P] Create `NATIVE/ads/ads.config.json` exactly as in contracts/ads-config.md:
+- [X] T002 [P] Create `NATIVE/ads/ads.config.json` exactly as in contracts/ads-config.md:
   - `"enabled": false`;
   - `android` / `ios` each `{ "appId": "", "bannerId": "", "interstitialId": "" }`;
   - `"policy": {}`, `"debug": {}`.
@@ -80,7 +80,7 @@ Within each phase the test tasks come before the code they cover and must fail f
   Create `NATIVE/ads/locales/vi.json` = `{ "NSUserTrackingUsageDescription": "<Vietnamese purpose string>" }`. Wording:
   "Readmate dùng mã quảng cáo của thiết bị để hiển thị quảng cáo phù hợp hơn. Sách, ghi chú và việc đọc không bao giờ
   được gửi đi." (glossary: no "bạn").
-- [ ] T003 [P] Create `CORE/config/ads.ts` with `DEFAULT_AD_POLICY` (data-model.md "AdPolicy"):
+- [X] T003 [P] Create `CORE/config/ads.ts` with `DEFAULT_AD_POLICY` (data-model.md "AdPolicy"):
   - `thresholdUsedDays: 3`, `thresholdElapsedDays: 3`, `interstitialWaitDays: 7`;
   - `interstitialMinGapForegroundMs: 20 * 60_000`, `interstitialMaxPerDay: 4`;
   - `naturalBreakMinForegroundMs: 5 * 60_000`;
@@ -88,7 +88,7 @@ Within each phase the test tasks come before the code they cover and must fail f
   - `bannerWidthDp: 320`, `bannerHeightDp: 50`, `slotGapDp: 8`.
 
   Export the `AdPolicy` type and the constant from `CORE/config/index.ts`. No provider name or id in this file.
-- [ ] T004 [P] Create the catalogue area `ads`:
+- [X] T004 [P] Create the catalogue area `ads`:
   - add `I18N/ads.ts` with `privacyChoices.title` ("Privacy & ad choices" / "Quyền riêng tư và lựa chọn quảng cáo")
     and `privacyChoices.hint` ("Change how ads use your data" / "Đổi cách quảng cáo dùng dữ liệu của thiết bị");
   - register it as `ads` in `source/core/src/i18n/catalogue/en/index.ts` and `.../vi/index.ts`, beside the user's
@@ -110,7 +110,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
 
 ### Tests (write first, must fail)
 
-- [ ] T005 [P] Write `CORE_TESTS/ads/ad-policy.test.ts` for `resolveAdPolicy(overrides)`:
+- [X] T005 [P] Write `CORE_TESTS/ads/ad-policy.test.ts` for `resolveAdPolicy(overrides)`:
   - an empty or undefined input → `DEFAULT_AD_POLICY`;
   - each field accepted inside its range and replaced by its default outside it. Ranges, from data-model.md:
     - `thresholdUsedDays` 1–30, `thresholdElapsedDays` 0–30, `interstitialWaitDays` 0–60;
@@ -120,7 +120,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - a wrong type → default;
   - `bannerWidthDp` / `bannerHeightDp` / `slotGapDp` are never overridable;
   - it never throws.
-- [ ] T006 [P] Write `CORE_TESTS/ads/usage-record.test.ts`:
+- [X] T006 [P] Write `CORE_TESTS/ads/usage-record.test.ts`:
   - `createUsageRecord(now, today)`;
   - `onForeground`, which counts one day per distinct local day. If `now < maxSeenAt` it keeps only `maxSeenAt` and
     changes nothing else: no day counted, nothing shortened;
@@ -132,18 +132,18 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - `parseUsageRecord`: an unknown `v`, wrong types, negative numbers or dates after `maxSeenAt` → the safest value,
     which only ever delays ads;
   - round trip through `serializeUsageRecord`.
-- [ ] T007 [P] Write `CORE_TESTS/ads/entitlement.test.ts`: `currentEntitlement()` is `'free'`. The table of what
+- [X] T007 [P] Write `CORE_TESTS/ads/entitlement.test.ts`: `currentEntitlement()` is `'free'`. The table of what
   `free` / `premium` / `special` allow (banner, interstitial, consent) matches data-model.md "Entitlement".
-- [ ] T008 [P] Write `CORE_TESTS/ads/banner-visibility.test.ts`:
+- [X] T008 [P] Write `CORE_TESTS/ads/banner-visibility.test.ts`:
   - `bannerSlotReserved({ available, thresholdPassed, entitlement })`;
   - `bannerVisible({ reserved, canRequestAds, screen, selecting, layersOpen, blockers, opening })`: true only for
     `screen ∈ { libraryHub, collectionsList, collectionPage }` with `!selecting`, `layersOpen === 0`, `blockers ===
     0`, `!opening`, `reserved`, `canRequestAds`. Each other screen and each blocking flag → false.
-- [ ] T009 [P] Write `NATIVE/tests/ads-config.test.ts`:
+- [X] T009 [P] Write `NATIVE/tests/ads-config.test.ts`:
   - the committed `NATIVE/ads/ads.config.json` parses, has `enabled === false` (the gate, research R18) and has every
     key of contracts/ads-config.md;
   - message: "ads stay off until the release gate in specs/023-mobile-ads/quickstart.md".
-- [ ] T010 [P] Write `NATIVE/tests/app-config.test.ts`. Load the root `app.config.js` and call it with the real
+- [X] T010 [P] Write `NATIVE/tests/app-config.test.ts`. Load the root `app.config.js` and call it with the real
   `app.json` `expo` object as `config`, then check:
   - every existing plugin is still present and in order;
   - the `react-native-google-mobile-ads` plugin is added with `delayAppMeasurementInit: true`;
@@ -155,7 +155,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - the top-level `locales.vi` points at `./source/app/platforms/native/ads/locales/vi.json` (NOT `ios.locales`; check
     the key and the file shape against the installed SDK 58 docs first);
   - `extra.ads` holds `enabled`, `android`, `ios`, `policy`, `debug`, `appIdIsSample`.
-- [ ] T011 [P] Write `NATIVE/tests/ads-service.test.ts` against a fake `AdsSdk` (T016). Cover:
+- [X] T011 [P] Write `NATIVE/tests/ads-service.test.ts` against a fake `AdsSdk` (T016). Cover:
   - **`status`**:
     - `reason` is `switch_off` / `no_ids` / `platform` / `ok`, per format;
     - in development (`development: true`) only the test unit ids are passed to the SDK, whatever the config holds;
@@ -178,7 +178,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
 
 ### Implementation
 
-- [ ] T012 Create the root `app.config.js` (CommonJS, `module.exports = ({ config }) => …`) per contracts/ads-config.md
+- [X] T012 Create the root `app.config.js` (CommonJS, `module.exports = ({ config }) => …`) per contracts/ads-config.md
   so that T010 passes:
   - it reads and validates `NATIVE/ads/ads.config.json` and appends the two plugins;
   - it sets the top-level `locales = { vi: './source/app/platforms/native/ads/locales/vi.json' }` (merged with any
@@ -186,7 +186,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - it leaves every other key of `app.json` untouched.
 
   Then run `npx expo config --type public` and check that the output has the plugin and `extra.ads`.
-- [ ] T013 Create the pure rules so that T005–T008 pass, and re-export `CORE/ads/index.ts` from
+- [X] T013 Create the pure rules so that T005–T008 pass, and re-export `CORE/ads/index.ts` from
   `source/core/src/index.ts`:
   - `CORE/ads/ad-policy.ts`: `resolveAdPolicy`;
   - `CORE/ads/usage-record.ts`: `AdUsageRecord` with the fields of data-model.md (`v: 1`, `firstLaunchDay`,
@@ -197,7 +197,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - `CORE/ads/entitlement.ts`;
   - `CORE/ads/banner-visibility.ts`;
   - `CORE/ads/index.ts`.
-- [ ] T014 [P] Add the Desktop exclusion and import rule (research R16, contracts/ads-config.md "Desktop exclusion"):
+- [X] T014 [P] Add the Desktop exclusion and import rule (research R16, contracts/ads-config.md "Desktop exclusion"):
   - **forbidden list** in `source/scripts/check-build-split.mjs` (Desktop renderer bundle) and
     `source/scripts/check-desktop-package.mjs` (`app.asar`): `google-mobile-ads`, `ca-app-pub-`, `googleads`,
     `AdsConsent`, `tracking-transparency`, `expo-network`. Add a negative case to
@@ -206,14 +206,14 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
     packages may be imported only from `source/app/platforms/native/host/**` and `source/app/platforms/native/routes/**`;
     add a negative test that imports one from `source/app/hooks`;
   - `npm run check:boundaries` and `npm run check:build-split` pass.
-- [ ] T015 [P] Extend the host protocol:
+- [X] T015 [P] Extend the host protocol:
   - in `NATIVE/host/protocol.ts`, add `'ads'` to `HostEventName`;
   - create `NATIVE/host/ads-types.ts` (plain TypeScript, no React Native import, so the WebView bridge can import its
     types) with these types from contracts/host-ads-service.md and data-model.md: `AdsStatus`, `ConsentState` (`status:
     'unknown' | 'required' | 'not_required' | 'obtained'`, `canRequestAds`, `personalised: boolean | null`,
     `privacyOptionsRequired`, `tracking: 'not_applicable' | 'not_determined' | 'granted' | 'denied'`), `Rect`,
     `BannerPlacement`, `PreloadState`, `ShowResult`, `AdsEvent`, and the raw `AdsExtra` shape of `extra.ads`.
-- [ ] T016 Create `NATIVE/host/ads-sdk.ts`, the ONLY file that loads `react-native-google-mobile-ads` and
+- [X] T016 Create `NATIVE/host/ads-sdk.ts`, the ONLY file that loads `react-native-google-mobile-ads` and
   `expo-network` (and, from US2, `expo-tracking-transparency`). `react-native-google-mobile-ads` is loaded with a
   guarded `require` inside `createAdsSdk()`, NEVER a static `import`: in Expo Go the import itself throws and would
   crash the app. A type-only `import type` is fine.
@@ -225,7 +225,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
     yet") counts as online (research R12).
   - It exports `createAdsSdk(): AdsSdk | null`. It returns `null` when the native module cannot be loaded (Expo Go): the
     `require` is wrapped in try / catch.
-- [ ] T017 Create `NATIVE/host/ads-service.ts` (`createAdsService({ sdk, extra, platform, development, isAppActive,
+- [X] T017 Create `NATIVE/host/ads-service.ts` (`createAdsService({ sdk, extra, platform, development, isAppActive,
   isAudioPlaying, emit, now })`) so that T011 passes.
   - Implement `status`, `prepare` (without the ATT step, added in T035), `setBanner` and the retry state of data-model.md
     "Host retry state".
@@ -234,14 +234,14 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - Expose `hideForNavigation()`, `setKeyboardShown(shown)`, `setAppActive(active)` and `reportBanner('loaded' |
     'failed')`.
   - Every hide unmounts at once and raises `minSeq` to the last `seq` seen.
-- [ ] T018 Register the service in `NATIVE/host/host-runtime.ts`:
+- [X] T018 Register the service in `NATIVE/host/host-runtime.ts`:
   - `ads: { status, prepare, setBanner, preloadInterstitial, showInterstitial, showPrivacyOptions }`.
     `preloadInterstitial` and `showInterstitial` answer `{ state: 'unavailable' }` / `{ shown: false, reason:
     'unavailable' }` until US3; `showPrivacyOptions` returns the state until US2;
   - wire `emit` to `send('ads', payload)`;
   - read `extra.ads` from `Constants.expoConfig?.extra?.ads`;
   - add the service handle to `HostRuntime` (`ads: AdsServiceHandle`) so `routes/index.tsx` can drive the overlay.
-- [ ] T019 [P] Create the WebView side and the UI adapters:
+- [X] T019 [P] Create the WebView side and the UI adapters:
   - `NATIVE/bridge/ads.ts`: `setAdsHost(client)` + typed calls `ads.*` + `onEvent('ads', …)`, installed in
     `NATIVE/bridge/index.ts` next to `setNativeAudioHost(client)`;
   - `APP/platforms/ads-types.ts`: the `AdsAdapter` interface of contracts/ad-placement-ui.md;
@@ -250,7 +250,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
     'platform', … }`, every other method a no-op. It imports nothing ad-related.
 
   `npm run check:platform-adapters` and `npm run check:build-split` must pass (both files export the same names).
-- [ ] T020 Create `APP/hooks/app/adsStore.ts` (zustand, per the project preference):
+- [X] T020 Create `APP/hooks/app/adsStore.ts` (zustand, per the project preference):
   - **state**: `status`, `consent`, `record`, `policy`, `slotReserved`, `seq`, `blockers`, `screen` (`'libraryHub' |
     'collectionsList' | 'collectionPage' | 'other'`) and `slotRect`;
   - **at module load (phone)**: read the record synchronously from the storage adapter key `readmate.adUsage.v1`
@@ -263,9 +263,9 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - **actions**: `setScreen`, `setSlotRect`, `addBlocker` / `removeBlocker`, `requestBannerUpdate()`, which recomputes
     core `bannerVisible` and sends `setBanner`;
   - every record change is saved at once. The key is NOT added to `APP_SETTINGS_RESETTERS` (research R10).
-- [ ] T021 Start the store from `APP/App.tsx`: call `useAdsStore.getState().start()` once after `announceUiReady()`, so
+- [X] T021 Start the store from `APP/App.tsx`: call `useAdsStore.getState().start()` once after `announceUiReady()`, so
   that nothing awaits ads on the Library's first paint (SC-003).
-- [ ] T022 [P] Add a development-only M0 harness in `NATIVE/routes/index.tsx`. It is behind `__DEV__ &&
+- [X] T022 [P] Add a development-only M0 harness in `NATIVE/routes/index.tsx`. It is behind `__DEV__ &&
   process.env.EXPO_PUBLIC_ADS_M0 === '1'`, the same pattern as `EXPO_PUBLIC_FEASIBILITY`. It runs:
   - `prepare` with test ids;
   - a fixed banner at the bottom, rendered with the `BannerAd` / `BannerAdSize` and test ids that `createAdsSdk()`
@@ -273,7 +273,7 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - one test interstitial loaded and shown 10 s after start.
 
   It is never compiled into a release path.
-- [ ] T023 [P] Write `specs/023-mobile-ads/m0-results.md` (template): device, Android / WebView version, build type,
+- [X] T023 [P] Write `specs/023-mobile-ads/m0-results.md` (template): device, Android / WebView version, build type,
   and for each check (banner loads, interstitial loads + shows + closes, Back closes it, app does not crash at start with
   the sample app id, new architecture) pass / fail + notes.
 - [ ] T024 **M0 device gate** (quickstart M0): on the reference Android phone, run a development build (`npm run
@@ -298,7 +298,7 @@ the content.
 
 ### Tests
 
-- [ ] T025 [P] [US1] Extend `NATIVE/tests/ads-service.test.ts`:
+- [X] T025 [P] [US1] Extend `NATIVE/tests/ads-service.test.ts`:
   - `hideForNavigation()` unmounts and makes an older pending `visible` message (`seq` lower) be ignored;
   - `setKeyboardShown(true)` / `setAppActive(false)` unmount, and their release re-mounts only the latest visible
     request;
@@ -307,7 +307,7 @@ the content.
 
 ### Implementation
 
-- [ ] T026 [US1] Create `NATIVE/host/AdBannerOverlay.tsx`:
+- [X] T026 [US1] Create `NATIVE/host/AdBannerOverlay.tsx`:
   - it subscribes to `runtime.ads.subscribeBanner` and, while `mounted`, renders an absolutely positioned `View` at
     `left = origin.x + rect.x`, `top = origin.y + rect.y`, `width = rect.width`, `height = 50`, with `pointerEvents
     'box-none'` and a centred `<BannerAd unitId size={BannerAdSize.BANNER} requestOptions={{
@@ -320,13 +320,13 @@ the content.
 
   `AdBannerOverlay.tsx` imports nothing from `react-native-google-mobile-ads`: every use goes through `ads-sdk.ts`
   (T016), so Expo Go keeps working.
-- [ ] T027 [US1] Wire the overlay in `NATIVE/routes/index.tsx` and `NATIVE/host/lifecycle.ts`:
+- [X] T027 [US1] Wire the overlay in `NATIVE/routes/index.tsx` and `NATIVE/host/lifecycle.ts`:
   - render `<AdBannerOverlay origin={{ x: insets.left, y: insets.top }} />` after the WebView, inside the root `View`;
   - call `runtime.ads.hideForNavigation()` first thing in `onNavigationStateChange`, and in `onRenderProcessGone` /
     `onContentProcessDidTerminate`;
   - in `useHostLifecycle`, call `setAppActive(false)` on `background` and `setAppActive(true)` on `active`, through an
     `onActiveChange` option.
-- [ ] T028 [US1] Create `APP/components/ads/PhoneAdSlot.tsx`, replacing `APP/screens/Library/phone/AdSlot.tsx`
+- [X] T028 [US1] Create `APP/components/ads/PhoneAdSlot.tsx`, replacing `APP/screens/Library/phone/AdSlot.tsx`
   (delete it). It takes a `screen` prop (`'libraryHub' | 'collectionsList' | 'collectionPage'`).
   - **Not reserved** (`slotReserved` false): user build → `null`; development → the existing dashed placeholder,
     unchanged (`import.meta.env.DEV`, aria-hidden, `// i18n-ignore`). The `grep -c "Banner 320"` release check must
@@ -337,7 +337,7 @@ the content.
     `setSlotRect`.
   - **Mount / unmount**: mounting calls `setScreen(screen)` + `requestBannerUpdate()`; unmounting calls
     `setScreen('other')` (which hides first).
-- [ ] T029 [US1] Place the slot and add the theme token:
+- [X] T029 [US1] Place the slot and add the theme token:
   - `APP/screens/Library/phone/MobileLibraryHub.tsx`: `<PhoneAdSlot screen="libraryHub" />` in place of `<AdSlot />`,
     still in the `selecting ? <PhoneSelectionActions/> : …` branch, so select mode shows the actions and no slot;
   - `APP/screens/Library/components/collections/CollectionsHub.tsx` (phone branch): `<PhoneAdSlot
@@ -347,7 +347,7 @@ the content.
     picker gets none;
   - `APP/styles/phone.css`: `--lib-slot-bg` for every theme (Night / Sepia / Paper; a surface colour one step from the
     page background).
-- [ ] T030 [US1] Add hide-first to `APP/hooks/app/adsStore.ts` (contracts/ad-placement-ui.md "Hide-first"):
+- [X] T030 [US1] Add hide-first to `APP/hooks/app/adsStore.ts` (contracts/ad-placement-ui.md "Hide-first"):
   - **subscriptions outside React**, each sending `setBanner({ seq: ++seq, visible: false })` synchronously:
     - the router location changes (a `popstate` / `hashchange` listener plus a wrapper around `history.pushState` /
       `replaceState`);
@@ -357,13 +357,13 @@ the content.
     - `blockers` rises above 0;
   - **re-show**: after each change, on the next `requestAnimationFrame`, recompute `bannerVisible` and send
     `visible: true` with `slotRect` if allowed.
-- [ ] T031 [US1] Create `APP/hooks/app/useAdBlocker.ts` (`useAdBlocker(active: boolean)` → `addBlocker` /
+- [X] T031 [US1] Create `APP/hooks/app/useAdBlocker.ts` (`useAdBlocker(active: boolean)` → `addBlocker` /
   `removeBlocker`) and call it in the layers that do not register in `useBackCloseStore`:
   - `APP/components/import/ImportToast.tsx` while shown;
   - `APP/components/import/ImportQueueCard.tsx` while expanded;
   - the phone menus that render without `useBackClose`: check each `role="menu"` component under `APP/screens/Library`
     and `APP/components` and add the hook where `useBackClose` is absent.
-- [ ] T032 [US1] Verify the threshold path in `APP/hooks/app/adsStore.ts` for US1: while the threshold has not passed, `slotReserved` is
+- [X] T032 [US1] Verify the threshold path in `APP/hooks/app/adsStore.ts` for US1: while the threshold has not passed, `slotReserved` is
   false. Once it has, and `screen === 'libraryHub'`, the store calls `prepare()` once per app start (T017), then
   `requestBannerUpdate()`. `markBannersStarted` waits for the first banner `loaded` event (T020). No `prepare` from
   any other screen.
@@ -392,7 +392,7 @@ the content.
 
 ### Tests
 
-- [ ] T034 [P] [US2] Extend `NATIVE/tests/ads-service.test.ts`:
+- [X] T034 [P] [US2] Extend `NATIVE/tests/ads-service.test.ts`:
   - **ATT (iOS)**: `requestTracking` is called only when `tracking === 'not_determined'`, only after the consent form
     step, never on Android, and at most once;
   - **personalisation**: `personalised` comes from the user choices, and `false` / `null` → `requestNonPersonalizedAdsOnly:
@@ -404,7 +404,7 @@ the content.
 
 ### Implementation
 
-- [ ] T035 [US2] Complete consent in `NATIVE/host/ads-sdk.ts` + `NATIVE/host/ads-service.ts`:
+- [X] T035 [US2] Complete consent in `NATIVE/host/ads-sdk.ts` + `NATIVE/host/ads-service.ts`:
   - **ATT step**: in `prepare`, after `loadAndShowConsentFormIfRequired`, on iOS, if
     `getTrackingPermissionsAsync().status === 'undetermined'`, call `requestTrackingPermissionsAsync()`
     (`expo-tracking-transparency`, imported only in `ads-sdk.ts`);
@@ -415,14 +415,14 @@ the content.
   - **debug geography**: pass `debugGeography` (`AdsConsentDebugGeography.EEA` / `NOT_EEA`) and `testIdentifiers`
     only when `development`;
   - emit the `consent` event on every change.
-- [ ] T036 [US2] Keep consent in the store and show the More entry:
+- [X] T036 [US2] Keep consent in the store and show the More entry:
   - in `APP/hooks/app/adsStore.ts`, keep `consent` from `prepare()` results and from `{ kind: 'consent' }` events;
   - add `showPrivacyOptions()`, which calls the adapter, stores the result and calls `requestBannerUpdate()`;
   - in `APP/screens/Settings/components/privacy/PrivacySettings.tsx`, add one action row titled
     `t('ads.privacyChoices.title')` with `t('ads.privacyChoices.hint')`. Render it only when `status.reason === 'ok'`
     AND `consent.privacyOptionsRequired`, so it is never on Desktop. Tapping it calls `showPrivacyOptions()`. Use the
     phone action-row styles of `phone.css` (`settings-action`).
-- [ ] T037 [US2] Make sure the consent form is shown only on the Library hub. The store calls `prepare()` only when
+- [X] T037 [US2] Make sure the consent form is shown only on the Library hub. The store calls `prepare()` only when
   `screen === 'libraryHub'`, no back-close layer is open and no opening is running. If `prepare()` is still running when
   the reader starts opening a book, the opening waits for the form's answer: the form is modal and on top.
 
@@ -451,7 +451,7 @@ the content.
 
 ### Tests
 
-- [ ] T039 [P] [US3] Write `CORE_TESTS/ads/interstitial-decision.test.ts` for `interstitialDecision(record, policy,
+- [X] T039 [P] [US3] Write `CORE_TESTS/ads/interstitial-decision.test.ts` for `interstitialDecision(record, policy,
   now, today, entitlement, canRequestAds, ctx)`. Reasons are checked in this exact order (data-model.md):
   1. `entitlement`
   2. `no_consent`
@@ -469,7 +469,7 @@ the content.
   Add the SC-005 simulation: with `DEFAULT_AD_POLICY`, drive 2 hours of foreground time in 30 s ticks with a natural
   break every 5 min (and a local-day change in the middle). Assert no two shows less than 20 min of foreground time
   apart, at most 4 per local day, and none while `audioPlaying` is true or on a break with `leftBy !== 'back'`.
-- [ ] T040 [P] [US3] Extend `NATIVE/tests/ads-service.test.ts`:
+- [X] T040 [P] [US3] Extend `NATIVE/tests/ads-service.test.ts`:
   - **`preloadInterstitial`** answers `ready` / `loading` / `waiting` (retry wait) / `offline` / `unavailable`; it keeps
     a loaded ad, and an ad loaded more than 55 min ago is dropped and loaded again;
   - **`showInterstitial`**:
@@ -480,17 +480,17 @@ the content.
 
 ### Implementation
 
-- [ ] T041 [US3] Create `CORE/ads/interstitial-decision.ts` (`interstitialDecision`, `shouldPreload`,
+- [X] T041 [US3] Create `CORE/ads/interstitial-decision.ts` (`interstitialDecision`, `shouldPreload`,
   `onInterstitialShown` — the last may live in `usage-record.ts`), export it from `CORE/ads/index.ts`, and make T039
   pass.
-- [ ] T042 [US3] Implement the interstitial in `NATIVE/host/ads-sdk.ts` + `NATIVE/host/ads-service.ts` so that T040
+- [X] T042 [US3] Implement the interstitial in `NATIVE/host/ads-sdk.ts` + `NATIVE/host/ads-service.ts` so that T040
   passes:
   - load with `InterstitialAd.createForAdRequest(unitId, { requestNonPersonalizedAdsOnly })`, listening to LOADED,
     ERROR and CLOSED;
   - apply the retry wait on errors;
   - wire `isAudioPlaying` in `NATIVE/host/host-runtime.ts` to the native audio player's state of spec 022 (the `audio`
     service's current session: `playing`).
-- [ ] T043 [US3] Create `APP/hooks/app/adBreakTracker.ts` (contracts/ad-placement-ui.md "Natural break"):
+- [X] T043 [US3] Create `APP/hooks/app/adBreakTracker.ts` (contracts/ad-placement-ui.md "Natural break"):
   - **start**: on `useReaderOpeningStore` reaching `firstPage`, start a foreground-ms counter for that book. On the
     phone audiobook player screen of spec 022, start it on mount. Pause it while `document.visibilityState !==
     'visible'` / on the `readmate:foreground` hidden event;
@@ -510,7 +510,7 @@ the content.
        (`useBackCloseStore` stack length > 0);
     5. on `show`, call `showInterstitial()`, and on `{ shown: true }` apply `onInterstitialShown` and save the record;
   - **never on launch or return from background**: the tracker acts only on a route change away from `/reader/`.
-- [ ] T044 [US3] Preload on the Library. In `APP/hooks/app/adsStore.ts`, when `screen === 'libraryHub' |
+- [X] T044 [US3] Preload on the Library. In `APP/hooks/app/adsStore.ts`, when `screen === 'libraryHub' |
   'collectionsList' | 'collectionPage'` and `shouldPreload(...)` is true, call `preloadInterstitial()` at most once per
   Library visit. Start `adBreakTracker` from the store's `start()` (phone only).
 - [ ] T045 [US3] Run quickstart M9, M10 and M11 on the reference phone. Note the results under "US3".
@@ -530,7 +530,7 @@ clock back → still nothing early. After the threshold → US2, then US1.
 
 ### Tests
 
-- [ ] T046 [P] [US4] Extend `CORE_TESTS/ads/usage-record.test.ts` with whole-scenario tables:
+- [X] T046 [P] [US4] Extend `CORE_TESTS/ads/usage-record.test.ts` with whole-scenario tables:
   - fresh install + 2 days used + 5 days elapsed → not passed;
   - 3 days used on 3 consecutive days → passed on day 3 only if 3 days have elapsed since `firstLaunchDay` (day 4
     local);
@@ -540,7 +540,7 @@ clock back → still nothing early. After the threshold → US2, then US1.
 
 ### Implementation
 
-- [ ] T047 [US4] Make sure the threshold gates everything, in `APP/hooks/app/adsStore.ts`:
+- [X] T047 [US4] Make sure the threshold gates everything, in `APP/hooks/app/adsStore.ts`:
   - while `!thresholdPassed`, no adapter call other than `status()` (no `prepare`, `setBanner` visible,
     `preloadInterstitial` or `showInterstitial`);
   - call `onForeground` + save on every `readmate:foreground` visible event and every `lifecycle active`;
@@ -561,11 +561,11 @@ to `ads.config.json` later is enough. Android is never blocked.
 - iOS build with empty ids → runs, no request in release, test ads in development, ATT once after consent;
 - an Android release build with only Android ids → succeeds with live Android ads.
 
-- [ ] T049 [P] [US5] Extend `NATIVE/tests/ads-service.test.ts` and `NATIVE/tests/app-config.test.ts`:
+- [X] T049 [P] [US5] Extend `NATIVE/tests/ads-service.test.ts` and `NATIVE/tests/app-config.test.ts`:
   - `platform: 'ios'` with empty iOS ids → `reason: 'no_ids'` in release and test ids in development;
   - Android availability is unaffected by empty iOS ids;
   - the iOS plugin values are present: the sample app id, the default SKAdNetwork list, `delayAppMeasurementInit`.
-- [ ] T050 [US5] Check `NATIVE/host/ads-sdk.ts` and `NATIVE/host/AdBannerOverlay.tsx` for platform branches:
+- [X] T050 [US5] Check `NATIVE/host/ads-sdk.ts` and `NATIVE/host/AdBannerOverlay.tsx` for platform branches:
   - keyboard events (`keyboardWillShow` on iOS);
   - ATT only on iOS;
   - no Android-only API on iOS.
@@ -581,14 +581,14 @@ to `ads.config.json` later is enough. Android is never blocked.
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T052 [P] Write the map `docs/implementation_plan/mobile_ads.md`:
+- [X] T052 [P] Write the map `docs/implementation_plan/mobile_ads.md`:
   - layers (core rules → `adsStore` / `adBreakTracker` → adapter → host `ads-service` → `ads-sdk` /
     `AdBannerOverlay`);
   - hide-first;
   - configuration and build ids;
   - release gate;
   - the files of each concern.
-- [ ] T053 [P] Add a section "Phone ads (spec 023)" to `CLAUDE.md` (Mobile app part), in the style of the other
+- [X] T053 [P] Add a section "Phone ads (spec 023)" to `CLAUDE.md` (Mobile app part), in the style of the other
   sections. It names the files, the switch, the rules that must not be "simplified":
   - hide-first + `seq`;
   - unmount when hidden;
@@ -596,14 +596,14 @@ to `ads.config.json` later is enough. Android is never blocked.
   - the host never imports core;
 
   and the checks (`mobile:test`, the build checks, quickstart M0–M14).
-- [ ] T054 [P] Update `APP/platforms/native/README.md`: development builds are required for ads (not Expo Go), how to
+- [X] T054 [P] Update `APP/platforms/native/README.md`: development builds are required for ads (not Expo Go), how to
   run with test ids and a local `enabled: true`, and that `EXPO_PUBLIC_ADS_M0=1` turns on the M0 harness.
-- [ ] T055 Supersede note in `specs/013-mobile-library-screen/spec.md`: under FR-023, one line saying "superseded by
+- [X] T055 Supersede note in `specs/013-mobile-library-screen/spec.md`: under FR-023, one line saying "superseded by
   spec 023 while the ad switch is on (spec 023 FR-001)". Do not change FR-022.
-- [ ] T056 Run `npm run check` (typecheck, lint with `--max-warnings 0`, tests, boundaries, platform adapters, builds,
+- [X] T056 Run `npm run check` (typecheck, lint with `--max-warnings 0`, tests, boundaries, platform adapters, builds,
   build-split) and `npm run mobile:test`; fix anything red. Confirm that `grep -c "Banner 320"
   source/app/platforms/native/web-dist/assets/*.js` = 0 after `npm run build:web`.
-- [ ] T057 Write the release gate checklist into `specs/023-mobile-ads/quickstart.md` "Release gate" as checkboxes:
+- [X] T057 Write the release gate checklist into `specs/023-mobile-ads/quickstart.md` "Release gate" as checkboxes:
   - privacy policy text for the external GitHub Pages site;
   - Play data safety (advertising ID, `AD_ID` permission);
   - App Store privacy details;

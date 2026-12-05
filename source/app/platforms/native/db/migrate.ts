@@ -7,6 +7,7 @@
  * host's `sql.run` rule), so a migration file is split by `splitSqlStatements`.
  */
 import baseline001 from '../../../../core/src/db/mobile/migrations/001_baseline.sql?raw'
+import bookIndex002 from '../../../../core/src/db/mobile/migrations/002_book_index.sql?raw'
 import { planMigrations, splitSqlStatements, type Migration } from '@core'
 import type { SqlDriver, SqlStatement } from './sql-driver'
 
@@ -14,7 +15,10 @@ import type { SqlDriver, SqlStatement } from './sql-driver'
 export { splitSqlStatements }
 export type { Migration }
 
-export const MOBILE_MIGRATIONS: readonly Migration[] = [{ name: '001_baseline.sql', sql: baseline001 }]
+export const MOBILE_MIGRATIONS: readonly Migration[] = [
+  { name: '001_baseline.sql', sql: baseline001 },
+  { name: '002_book_index.sql', sql: bookIndex002 },
+]
 
 const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

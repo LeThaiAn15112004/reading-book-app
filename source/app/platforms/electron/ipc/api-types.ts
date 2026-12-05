@@ -182,6 +182,8 @@ export interface BookSummaryDto {
   fileStorage: BookFileStorageDto
   /** Multi-chapter audiobook: number of chapter files (absent for every other book). */
   chapterCount?: number
+  /** Spec 022: audiobook length in seconds, sent by the phone only (Desktop never sets it). */
+  durationSeconds?: number
 }
 
 export type BookFileStorageDto = 'managed' | 'referenced'
@@ -482,7 +484,8 @@ export type PickFilesResultDto =
 export type CancelImportJobResultDto = { ok: boolean; reason?: 'saving' | 'unknown' }
 
 /** Spec 016: steps of one import job, in order (`downloading` for URL / cloud, `copying` on the phone). */
-export type ImportStepDto = 'downloading' | 'copying' | 'checking' | 'reading' | 'saving'
+/** `verifying` is sent by the phone only (spec 022: an audiobook's native probe); Desktop never sends it. */
+export type ImportStepDto = 'downloading' | 'copying' | 'checking' | 'verifying' | 'reading' | 'saving'
 
 export interface ImportResult {
   ok: boolean
@@ -951,6 +954,10 @@ export interface BookIndexStatusDto {
   state: 'indexing' | 'done' | 'error'
   chunkCount?: number
   errorMessage?: string
+  /** Spec 020-5: sent with `indexing` after each part is written or skipped. */
+  progress?: { partsDone: number; partsTotal: number | null }
+  /** Spec 020-5 (R11, phone only): indexing stopped after its part because memory runs low; it resumes later. */
+  paused?: 'memoryLow'
 }
 
 /** Reading order (Foxit-style list) or FTS5 bm25 relevance of the containing chunk. */

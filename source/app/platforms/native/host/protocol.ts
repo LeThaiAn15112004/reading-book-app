@@ -23,13 +23,22 @@ export type RpcResponse =
   | { v: 1; id: string; ok: true; result: unknown }
   | { v: 1; id: string; ok: false; error: RpcError }
 
-export type HostEventName = 'lifecycle' | 'back' | 'importProgress' | 'audio'
+export type HostEventName = 'lifecycle' | 'back' | 'importProgress' | 'audio' | 'readAloud' | 'ads'
 
 /**
  * `audio` payload (spec 022, `specs/022-mobile-audiobooks/contracts/host-audio-service.md`): an event of the native
  * audiobook player, always with the `sessionId` it belongs to. Types live with the service (`host/audio-service.ts`).
  */
 export type { AudioNativeEvent as AudioEventPayload } from './audio-service'
+
+/**
+ * `readAloud` payload (spec 020-6, `specs/020-phone-reader-tools/020-6-read-aloud/contracts/host-read-aloud.md`): an event
+ * of the native speech queue, always with its `sessionId`. Types live with the service (`host/read-aloud-service.ts`).
+ */
+export type { ReadAloudNativeEvent as ReadAloudEventPayload } from './read-aloud-service'
+
+/** `ads` payload (spec 023, `specs/023-mobile-ads/contracts/host-ads-service.md`): banner / interstitial / consent states. */
+export type { AdsEvent as AdsEventPayload } from './ads-types'
 
 export interface HostEvent {
   v: 1
@@ -39,7 +48,8 @@ export interface HostEvent {
 
 /** `lifecycle` payload. */
 export interface LifecyclePayload {
-  state: 'background' | 'active'
+  /** `memoryLow` (spec 020-5, R10): the OS says memory is running low while the app is in the foreground. */
+  state: 'background' | 'active' | 'memoryLow'
 }
 
 /** `importProgress` payload, sent while `files.stage` copies and `files.hashStaged` reads. */
@@ -88,6 +98,8 @@ export type HostErrorCode =
   | 'NO_SESSION'
   /** Spec 022: the native module is not on this platform / in this build (iOS stub, Expo Go). */
   | 'NOT_AVAILABLE_ON_PLATFORM'
+  /** Spec 020-6: no text-to-speech engine is installed / initialised on the phone. */
+  | 'ENGINE_UNAVAILABLE'
 
 /** Thrown by a service method; the dispatcher turns it into `{ ok: false, error }`. */
 export class HostServiceError extends Error {

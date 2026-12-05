@@ -6,7 +6,9 @@
 // Without an argument, every `resources/app.asar` under the newest `source/app/platforms/electron/release/<version>/`
 // is checked (win-unpacked, linux-unpacked, mac/*.app). The asar index (and `app.asar.unpacked`) is listed and the
 // check fails when any path is React Native / Expo code or comes from `source/app/platforms/native`, or when what Main
-// needs at run time (its entry, the renderer, the externals of vite.config.ts) is missing. `npm run package` runs it
+// needs at run time (its entry, the renderer, the externals of vite.config.ts) is missing.
+// Spec 023 (FR-002, SC-007, research R16): no ad package folder, and no ad reference in the text of any packaged
+// JavaScript / HTML file of the app's own code (AD_REFERENCES, the same list as check-build-split). `npm run package` runs it
 // after electron-builder.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -20,6 +22,23 @@ const HOST = 'source/app/platforms/electron'
 
 /** Package names (any `node_modules/<name>` segment) that belong to Mobile only. */
 const FORBIDDEN_PACKAGE = [/^react-native(-|$)/, /^expo(-|$)/, /^@expo$/, /^@react-native(-|$)/, /^@react-native-community$/]
+
+/** Spec 023: text that only the phone's ad code may contain (same list as check-build-split.mjs). */
+export const AD_REFERENCES = ['google-mobile-ads', 'ca-app-pub-', 'googleads', 'AdsConsent', 'tracking-transparency', 'expo-network']
+
+/** Ad packages that must never be packaged (also covered by FORBIDDEN_PACKAGE; named for the message). */
+const AD_PACKAGES = ['react-native-google-mobile-ads', 'expo-tracking-transparency', 'expo-network']
+
+/** The ad references found in a packaged file's text. */
+export function adReferencesIn(text) {
+  return AD_REFERENCES.filter((ref) => text.includes(ref))
+}
+
+/** Packaged files whose text is scanned for ad references: the app's own code, not third-party node_modules. */
+export function scannedForAds(file) {
+  const p = file.replaceAll('\\', '/').replace(/^\/+/, '')
+  return !p.split('/').includes('node_modules') && /\.(m?js|cjs|html)$/.test(p)
+}
 
 /** Paths every Desktop package must contain. */
 export const REQUIRED = [
@@ -43,6 +62,7 @@ export function forbiddenReason(file) {
   for (let i = 0; i < segments.length - 1; i++) {
     if (segments[i] !== 'node_modules') continue
     const name = segments[i + 1]
+    if (AD_PACKAGES.includes(name)) return `ad package "${name}" (spec 023: the phone only)`
     if (FORBIDDEN_PACKAGE.some((re) => re.test(name))) return `Mobile-only package "${name}"`
   }
   return null
@@ -97,6 +117,37 @@ export function listAsar(file) {
   return out
 }
 
+/** The bytes of one file stored inside an asar archive (unpacked files are read from `<asar>.unpacked`). */
+export function readAsarFile(file, inner) {
+  const buf = readFileSync(file)
+  const headerSize = buf.readUInt32LE(4)
+  const jsonLength = buf.readUInt32LE(12)
+  const header = JSON.parse(buf.subarray(16, 16 + jsonLength).toString('utf8'))
+  let node = header
+  for (const part of inner.split('/')) {
+    node = node?.files?.[part]
+    if (!node) return null
+  }
+  if (node.unpacked) {
+    const unpacked = path.join(`${file}.unpacked`, ...inner.split('/'))
+    return existsSync(unpacked) ? readFileSync(unpacked) : null
+  }
+  if (node.files || node.offset === undefined) return null
+  const start = 8 + headerSize + Number(node.offset)
+  return buf.subarray(start, start + node.size)
+}
+
+/** Spec 023: every ad reference in the app's own packaged code, as "path: reference". */
+export function adReferencesInAsar(asar) {
+  const found = []
+  for (const inner of listAsar(asar).filter(scannedForAds)) {
+    const bytes = readAsarFile(asar, inner)
+    if (!bytes) continue
+    for (const ref of adReferencesIn(bytes.toString('utf8'))) found.push(`${inner}: "${ref}"`)
+  }
+  return found
+}
+
 function listDir(dir, prefix = '') {
   const out = []
   if (!existsSync(dir)) return out
@@ -142,6 +193,7 @@ function checkAsar(asar, packages) {
     const reason = forbiddenReason(p)
     if (reason) result.forbidden.push({ path: p, reason })
   }
+  for (const hit of adReferencesInAsar(asar)) result.forbidden.push({ path: hit, reason: 'ad reference in Desktop code (spec 023)' })
   return result
 }
 

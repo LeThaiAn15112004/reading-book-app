@@ -127,6 +127,7 @@ export const vi = {
       copying: 'Đang chép tệp',
       checking: 'Đang kiểm tra trùng lặp',
       reading: 'Đang đọc thông tin sách',
+      verifying: 'Đang kiểm tra phát được',
       saving: 'Đang lưu',
     },
     waiting: { other: '{count} đang chờ' },

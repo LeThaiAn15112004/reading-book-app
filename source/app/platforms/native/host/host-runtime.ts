@@ -1,16 +1,22 @@
 /**
- * The host's service table (spec 008, M4; spec 022 `audio`): `sql`, `files`, `app`, `audio`, behind one RPC dispatcher whose only accepted
- * origin is the UI page's (`resolveUiSource()`, T091). `files.readChunk` / `files.readCover` exist only in Expo Go.
+ * The host's service table (spec 008, M4; spec 022 `audio`; spec 020-6 `readAloud`): `sql`, `files`, `app`, `audio`,
+ * `readAloud`, `ads` (spec 023), behind one RPC dispatcher whose only accepted origin is the UI page's (`resolveUiSource()`, T091).
+ * `files.readChunk` / `files.readCover` exist only in Expo Go.
  */
 import Constants from 'expo-constants'
 import { Linking, Platform } from 'react-native'
 
+import { createAdsSdk } from './ads-sdk'
+import { createAdsService, type AdsServiceHandle } from './ads-service'
+import type { AdsEvent } from './ads-types'
 import { createAppService, type SystemBarColors } from './app-service'
 import { createNativeAudioPlayerPort } from './audio-player-port'
 import { createAudioService } from './audio-service'
 import { createExpoHostFs } from './expo-host-fs'
 import { openExpoSqliteEngine } from './expo-sqlite-engine'
 import { createFileService } from './file-service'
+import { createNativeReadAloudPort } from './read-aloud-port'
+import { createReadAloudService } from './read-aloud-service'
 import { createReaderOpeningGate } from './reader-opening-gate'
 import { createImportQueueService, createPickStore, snapshotPickIds } from './import-queue-file'
 import { RPC_VERSION, type BootValues, type HostEvent, type HostEventName, type RpcResponse } from './protocol'
@@ -21,6 +27,8 @@ import type { UiSource } from './ui-source'
 export interface HostRuntime {
   boot: BootValues
   handleMessage(raw: string, pageUrl: string | undefined): Promise<RpcResponse | null>
+  /** Spec 023: the banner overlay and the hide-first hooks of `routes/index.tsx`. */
+  ads: AdsServiceHandle
 }
 
 const nextTick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -76,10 +84,47 @@ export function createHostRuntime(
   const openingGate = createReaderOpeningGate()
   // Spec 022: the native audiobook player; its events reach the WebView as the host event `audio`.
   const audioPort = createNativeAudioPlayerPort()
+  // Spec 023 (research R13): the host refuses an interstitial while native audio plays — the audiobook player
+  // (spec 022) or the read-aloud queue (spec 020-6) — whatever the page decided. Kept from their own events.
+  let audiobookPlaying = false
+  let readAloudPlaying = false
+  const ads = createAdsService({
+    sdk: createAdsSdk(platform),
+    extra: Constants.expoConfig?.extra?.ads,
+    platform,
+    development: __DEV__,
+    isAudioPlaying: () => audiobookPlaying || readAloudPlaying,
+    emit: (payload: AdsEvent) => send('ads', payload),
+  })
 
   const services: ServiceTable = {
     sql: createSqlService(lazySql),
-    audio: createAudioService({ port: audioPort, emit: (payload) => send('audio', payload) }),
+    audio: createAudioService({
+      port: audioPort,
+      emit: (payload) => {
+        if (payload.type === 'state') audiobookPlaying = payload.state === 'playing'
+        else if (payload.type === 'ended' || payload.type === 'error' || payload.type === 'sessionEnded') audiobookPlaying = false
+        send('audio', payload)
+      },
+    }),
+    // Spec 020-6: the native speech queue; its events reach the WebView as the host event `readAloud`.
+    readAloud: createReadAloudService({
+      port: createNativeReadAloudPort(),
+      emit: (payload) => {
+        if (payload.type === 'state') readAloudPlaying = payload.status === 'playing'
+        else if (payload.type === 'ended') readAloudPlaying = false
+        send('readAloud', payload)
+      },
+    }),
+    // Spec 023: the phone's ads; every hard limit is the service's (contracts/host-ads-service.md).
+    ads: {
+      status: () => ads.service.status(),
+      prepare: () => ads.service.prepare(),
+      setBanner: (args) => ads.service.setBanner(args),
+      preloadInterstitial: () => ads.service.preloadInterstitial(),
+      showInterstitial: () => ads.service.showInterstitial(),
+      showPrivacyOptions: () => ads.service.showPrivacyOptions(),
+    },
     importQueue: { load: () => importQueue.load(), save: (args) => importQueue.save(args) },
     files: createFileService({
       fs: hostFs,
@@ -107,7 +152,7 @@ export function createHostRuntime(
     allowedOrigin: source.origin,
     onInternalError: (error, at) => console.warn(`[host] ${at.service}.${at.method} failed`, error),
   })
-  return { boot, handleMessage: dispatcher.handle }
+  return { boot, handleMessage: dispatcher.handle, ads: ads.handle }
 }
 
 /** JavaScript that hands one JSON message to the bridge's receiver; the JSON travels as a string literal. */

@@ -17,6 +17,7 @@ import { useFormat, useT } from '../../i18n'
 import { useOpenReading } from '../../hooks/app/OpenReadingContext'
 import { useBackClose } from '../../hooks/app/useBackClose'
 import { useAutoHide } from '../../hooks/app/useAutoHide'
+import { useAdBlocker } from '../../hooks/app/useAdBlocker'
 import { useImportQueueStore } from '../../hooks/library/importQueueStore'
 import { useLibraryBooksStore } from '../../hooks/library/libraryBooksStore'
 import { libraryApi } from '../../bridge/library'
@@ -71,6 +72,8 @@ export function ImportQueueCard() {
   const { openBook } = useOpenReading()
   const queue = useImportQueueStore((s) => s.queue)
   const expanded = useImportQueueStore((s) => s.expanded)
+  // Spec 023: the expanded card covers the phone screen; the banner hides while it is open.
+  useAdBlocker(expanded)
   const notice = useImportQueueStore((s) => s.notice)
   const store = useImportQueueStore.getState
   const books = useLibraryBooksStore((s) => s.books)

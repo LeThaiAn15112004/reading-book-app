@@ -27,7 +27,11 @@ export const vi = {
     busy: 'Một lượt nhập khác vẫn đang chạy.',
     notOffline: 'Tệp chưa có sẵn ngoại tuyến. Hãy tải tệp về thiết bị này rồi thử lại.',
     noSpace: 'Thiết bị không đủ dung lượng trống cho sách này. Chưa có gì được thêm.',
-    unsupportedHere: '“{name}” không phải định dạng sách Readmate mở được ở đây (EPUB, PDF, TXT hoặc Markdown).',
+    unsupportedHere: '“{name}” không phải định dạng sách Readmate mở được ở đây (EPUB, PDF, TXT, Markdown hoặc sách nói).',
+    audioAiff: 'Readmate không phát được tệp âm thanh AIFF. Không có gì được thêm.',
+    audioNotAccepted: '“{name}” không phải tệp âm thanh {format} đọc được. Không có gì được thêm.',
+    audioNotPlayable: 'Thiết bị này không phát được “{name}”. Không có gì được thêm.',
+    audioNotVerified: 'Sách nói {format} chưa được hỗ trợ trên thiết bị này. Không có gì được thêm.',
     tooLargeForDev: 'Sách lớn hơn 20 MB chỉ mở được trong ứng dụng đã cài, không mở được trong Expo Go.',
     quitConfirm: {
       title: 'Vẫn đang nhập sách',

@@ -1,5 +1,7 @@
 package expo.modules.readmate.localserver
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -13,6 +15,27 @@ import java.io.InputStream
 class LocalServerModule : Module() {
   private var server: LoopbackServer? = null
 
+  /**
+   * Spec 020-5 (research R10): the OS says memory is running low while the app is in the foreground
+   * (`onTrimMemory` at RUNNING_LOW or RUNNING_CRITICAL — the levels from UI_HIDDEN up mean the app is in the
+   * background), or memory is exhausted (`onLowMemory`). The host forwards it to the WebView, whose book indexer
+   * stops after the part in progress.
+   */
+  @Suppress("DEPRECATION")
+  private val memoryCallbacks = object : ComponentCallbacks2 {
+    override fun onTrimMemory(level: Int) {
+      if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        sendEvent("memoryLow", mapOf("level" to level))
+      }
+    }
+
+    override fun onLowMemory() {
+      sendEvent("memoryLow", mapOf("level" to -1))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {}
+  }
+
   /** Per launch: kept across a restart after the app returns to the foreground, so the WebView's URLs stay valid. */
   private val token: String by lazy {
     val bytes = ByteArray(32)
@@ -22,6 +45,12 @@ class LocalServerModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("LocalServer")
+
+    Events("memoryLow")
+
+    OnCreate {
+      appContext.reactContext?.registerComponentCallbacks(memoryCallbacks)
+    }
 
     AsyncFunction("start") { port: Int, documentDirUri: String ->
       val documents = try { File(URI(documentDirUri)) } catch (_: Exception) {
@@ -64,6 +93,7 @@ class LocalServerModule : Module() {
     Function("isRunning") { server?.isRunning == true }
 
     OnDestroy {
+      appContext.reactContext?.unregisterComponentCallbacks(memoryCallbacks)
       server?.stop()
       server = null
     }

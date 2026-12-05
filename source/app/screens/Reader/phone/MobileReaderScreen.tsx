@@ -44,6 +44,8 @@ import { MobileMarkSheet } from './components/MobileMarkSheet'
 import { MobileMarkTextBar } from './components/MobileMarkTextBar'
 import { MobileMarksSheet } from './components/MobileMarksSheet'
 import { MobileReaderBottomBar, MobileReaderTopBar } from './components/MobileReaderBars'
+import { MobileReadAloudStrip, READ_ALOUD_STRIP_INSET_PX } from './components/MobileReadAloudStrip'
+import { MobileReadAloudVoiceDialog } from './components/MobileReadAloudVoiceDialog'
 import { MobileSelectionBar } from './components/MobileSelectionBar'
 import { MobileSheet } from './components/MobileSheet'
 import { MobileTocSheet } from './components/MobileTocSheet'
@@ -52,11 +54,13 @@ import { MobileToolsSheet } from './components/MobileToolsSheet'
 import { MobileTypewriterFormatRow } from './components/MobileTypewriterFormatRow'
 import { MobileTypewriterSessionSheet, type TypewriterSessionSheet } from './components/MobileTypewriterSheets'
 import { MobileTypewriterTextField } from './components/MobileTypewriterTextField'
+import { useBookIndexing } from '../logic/hooks/useBookIndexing'
 import { useTypewriterEditorStore } from '../logic/pdfTypewriter/typewriterEditorStore'
 import { typewriterFormatValues } from '../logic/pdfTypewriter/typewriterFormatValues'
 import { TOOL_LABEL } from './components/phoneToolMeta'
 import { ToolOptions } from './components/toolOptions'
 import { phoneChrome, usePhoneReaderChromeStore } from './logic/phoneReaderChromeStore'
+import { usePhoneReadAloudStore } from './logic/phoneReadAloudStore'
 import { TYPEWRITER_INPUT_MODE } from './logic/typewriterInputMode'
 import { usePhonePageGestures } from './logic/usePhonePageGestures'
 import { useReadingSurface, type SurfacePageEvents } from './logic/useReadingSurface'
@@ -187,6 +191,8 @@ export default function MobileReaderScreen() {
   const { surface, opening } = reader
   surfaceNowRef.current = surface
   bookIdRef.current = reader.bookId
+  // Spec 020-5 (FR-006a): the open book goes first in the phone's indexer — after its first page, like the computer.
+  useBookIndexing({ bookId: reader.bookId, ready: surface !== null })
   const view: SurfaceView = surface?.view ?? 'scroll'
   viewRef.current = view
 
@@ -195,6 +201,16 @@ export default function MobileReaderScreen() {
     resetFor(reader.bookId ?? null)
     return () => resetFor(null)
   }, [reader.bookId, resetFor])
+
+  // Spec 020-6: the Read Aloud strip while reading aloud; the "no voice" dialog is its own layer (Back closes it).
+  const readAloudStatus = surface?.readAloud?.status ?? 'idle'
+  const readAloudStripShown = readAloudStatus === 'starting' || readAloudStatus === 'playing' || readAloudStatus === 'paused'
+  const readAloudAskingLang = usePhoneReadAloudStore((s) => (s.status === 'askingVoice' ? s.askingLang : null))
+  useEffect(() => {
+    const chrome = usePhoneReaderChromeStore.getState()
+    if (readAloudAskingLang) chrome.openLayer('readAloudVoice')
+    else if (chrome.layers.includes('readAloudVoice')) chrome.closeLayer('readAloudVoice')
+  }, [readAloudAskingLang])
 
   // Any touch / click anywhere restarts the bars' idle countdown.
   useEffect(() => {
@@ -474,7 +490,12 @@ export default function MobileReaderScreen() {
   return (
     <div
       className="relative h-full overflow-hidden bg-lib-bg-deep text-lib-text [--reader-text:var(--lib-text)]"
-      style={{ ...reader.readingStyle, ['--phone-reader-top-inset' as string]: `${barsVisible ? topInsetPx : 0}px` }}
+      style={{
+        ...reader.readingStyle,
+        ['--phone-reader-top-inset' as string]: `${barsVisible ? topInsetPx : 0}px`,
+        // Spec 020-6: the reading area keeps the Read Aloud strip's height clear at the bottom while it shows.
+        ['--phone-read-aloud-inset' as string]: `${readAloudStripShown ? READ_ALOUD_STRIP_INSET_PX : 0}px`,
+      }}
       data-mobile-reader=""
     >
       {/* FR-017: first in the reading order while the bars are hidden. */}
@@ -487,7 +508,10 @@ export default function MobileReaderScreen() {
       <div
         ref={surfaceRef}
         className="absolute inset-0"
-        style={{ paddingTop: 'var(--app-safe-top, env(safe-area-inset-top))', paddingBottom: 'var(--app-safe-bottom, env(safe-area-inset-bottom))' }}
+        style={{
+          paddingTop: 'var(--app-safe-top, env(safe-area-inset-top))',
+          paddingBottom: 'calc(var(--app-safe-bottom, env(safe-area-inset-bottom)) + var(--phone-read-aloud-inset, 0px))',
+        }}
       >
         {/* A flex column, so the zoom viewport (`flex-1`) and the renderer under it get the full screen height: as a
             plain block it took its content's height and the page ended part-way down the screen. */}
@@ -504,6 +528,17 @@ export default function MobileReaderScreen() {
         surface={surface}
         onOpen={(layer) => (layer === 'tools' ? openTools() : openLayer(layer))}
       />
+
+      {readAloudStripShown && surface.readAloud ? <MobileReadAloudStrip readAloud={surface.readAloud} barsVisible={barsVisible} /> : null}
+
+      {has('readAloudVoice') && readAloudAskingLang ? (
+        <MobileReadAloudVoiceDialog
+          lang={readAloudAskingLang}
+          onOpenSettings={() => usePhoneReadAloudStore.getState().openVoiceSettings()}
+          onDefaultVoice={() => usePhoneReadAloudStore.getState().chooseDefaultVoice()}
+          onCancel={() => usePhoneReadAloudStore.getState().cancelVoice()}
+        />
+      ) : null}
 
       {activeTool && !covered ? (
         <MobileActiveToolChip

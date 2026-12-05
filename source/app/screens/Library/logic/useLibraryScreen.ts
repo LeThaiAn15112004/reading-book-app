@@ -34,6 +34,7 @@ import { useLibraryBrowseStore } from './libraryBrowseStore'
 import { useLibrarySelectionStore } from './librarySelectionStore'
 import { useCloudSources } from './useCloudSources'
 import { audioSessionBookId, endAudioSession } from '../../AudioBook/logic/audioPlayerStore'
+import { noteAdBookRemoved } from '../../../hooks/app/adsStore'
 
 type LibraryLocationState = BootLocationState & {
   openNav?: AppStubNavId
@@ -541,6 +542,7 @@ export function useLibraryScreen() {
       try {
         // Spec 018 (edge case): the playing audiobook's session ends (progress saved) before the book goes.
         if (audioSessionBookId() === id) await endAudioSession()
+        noteAdBookRemoved(id)
         const result =
           removalKindOf(book) === 'remove-audiobook' ? await libraryApi.removeAudiobook(id) : await libraryApi.removeBook(id)
         if (result.ok) done += 1
@@ -560,6 +562,7 @@ export function useLibraryScreen() {
     const action = pendingRemoval
     // Spec 018 (edge case): end the listening session of the book first, so nothing keeps playing a removed file.
     if (audioSessionBookId() === action.bookId) await endAudioSession()
+    noteAdBookRemoved(action.bookId)
     const removed = await runBookMutation(
       () =>
         action.kind === 'remove'

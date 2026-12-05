@@ -88,7 +88,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
 ### Tests first (they must fail before their implementation)
 
-- [ ] T003 [P] Create `source/core/tests/text/words/word-rule.test.ts` with every row of contracts/book-index.md §1
+- [X] T003 [P] Create `source/core/tests/text/words/word-rule.test.ts` with every row of contracts/book-index.md §1
   "Word rule guarantees":
   - `countWords('học sinh đi học', { bookLang: 'vi' }, dict)` gives total 3, where `dict` is a test dictionary
     containing `học sinh`;
@@ -98,7 +98,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - a run in an unsupported script (Ol Chiki sample) gives 1 per character;
   - `byLang` values add up to `total`;
   - `wordBoundaries` contains both ends of every span, and inside a `vi` run it also contains every syllable boundary.
-- [ ] T004 [P] Create `source/core/tests/text/words/passage-language.test.ts` for research R4:
+- [X] T004 [P] Create `source/core/tests/text/words/passage-language.test.ts` for research R4:
   - a declared span wins over the book language;
   - the book language wins over recognition;
   - a Han run inside declared `vi` becomes `zh` (or `ja` when it contains kana);
@@ -106,10 +106,10 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
     becomes `und-Latn`;
   - Thai / Lao / Khmer / Myanmar map to `th` / `lo` / `km` / `my`;
   - Hangul maps to `ko`.
-- [ ] T005 [P] Create `source/core/tests/text/words/reference-passages.test.ts` (SC-502). For each fixture of T002,
+- [X] T005 [P] Create `source/core/tests/text/words/reference-passages.test.ts` (SC-502). For each fixture of T002,
   `|countWords(text) − handCount| / handCount ≤ 0.05`. In the `vi` passage, every two-syllable entry of the hand split
   that is in the dictionary counts once.
-- [ ] T006 [P] Create `source/core/tests/search/text-search.test.ts` (or extend the existing matcher tests if `grep -rl createTextMatcher source/core/tests` finds them):
+- [X] T006 [P] Create `source/core/tests/search/text-search.test.ts` (or extend the existing matcher tests if `grep -rl createTextMatcher source/core/tests` finds them):
   - `foldForSearch('ＡＢＣ ﬁ é')` folds to `abc fi é` under NFKC + lowercasing, and its `map` points each
     folded position at its original position;
   - `toTrigramMatchExpression` returns `null` for `学生` and `ở`, and a quoted phrase for `hoc sinh`;
@@ -119,7 +119,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - `あ` never matches `ア`; `书` never matches `書`;
   - matchCase / matchDiacritics off by default: `hoc sinh` finds `Học sinh`;
   - an NFD text finds an NFC query and the reverse.
-- [ ] T007 [P] Create `source/core/tests/text/html-to-text.test.ts`:
+- [X] T007 [P] Create `source/core/tests/text/html-to-text.test.ts`:
   - `<p lang="en">` inside `<body xml:lang="vi">` yields a paragraph whose lang span is `en`;
   - `<span hidden>`, `style="display:none"` and `style="visibility:hidden"` content is dropped;
   - `<ruby>漢<rt>かん</rt></ruby>` yields `漢`;
@@ -128,14 +128,14 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   And create `source/core/tests/epub/reading-order.test.ts` for T013 (d): an OPF whose spine has a `linear="no"` item,
   whose manifest has a `properties="nav"` item that is ALSO in the spine and an NCX, gives a reading order without
   those three; a linear title page stays in it.
-- [ ] T008 [P] Create `source/core/tests/app-models/book-index-queue.test.ts` for data-model "BookIndexQueue":
+- [X] T008 [P] Create `source/core/tests/app-models/book-index-queue.test.ts` for data-model "BookIndexQueue":
   - `enqueue` orders by `importedAt`, newest first;
   - `openBook(id)` puts it first, and takes over only at `partDone` of the running book, which keeps its `next_part`;
   - `pause('background' | 'memoryLow' | 'opening')` stops after the running part;
   - `resume` continues;
   - two `partStarted` without a `partDone` give `skip`;
   - a removed book leaves the queue and cancels the running job.
-- [ ] T009 [P] Create `source/app/platforms/native/tests/book-index-store.test.ts` on `createNodeSqliteDriver()` with
+- [X] T009 [P] Create `source/app/platforms/native/tests/book-index-store.test.ts` on `createNodeSqliteDriver()` with
   migrations 001 + 002 applied through the test helper `source/app/platforms/native/tests/migrate-without-fts.ts`
   (strips the `fts5` table, its trigger and the `app_meta` flag row — node:sqlite has no FTS5):
   - `beginPart` raises `attempts` and `attempt_part`;
@@ -149,14 +149,14 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
 ### Implementation — word rule, extraction, matcher, queue (core)
 
-- [ ] T010 [P] Create `source/core/src/text/words/script-runs.ts`: `scriptRuns(text)` returns runs of one Unicode
+- [X] T010 [P] Create `source/core/src/text/words/script-runs.ts`: `scriptRuns(text)` returns runs of one Unicode
   script, using `\p{Script=…}` regexes for Latin, Han, Hiragana, Katakana, Hangul, Thai, Lao, Khmer, Myanmar,
   Cyrillic, Greek, Arabic, Hebrew, Devanagari, else `Other`. Common / Inherited characters join the previous run (the
   next one at the start). Then create `source/core/src/text/words/passage-language.ts`:
   `resolveRunLanguage(run, { declared?, book? })` implementing research R4 exactly (declared → book → recognised;
   recognised also when the run's script differs from the declared / book language's script), plus the Vietnamese
   letter test (`ăâđêôơư` or a stacked tone mark, at least 20 % of syllables).
-- [ ] T011 Create `source/core/src/text/words/vietnamese-compounds.ts`:
+- [X] T011 Create `source/core/src/text/words/vietnamese-compounds.ts`:
   - `type VietnameseDictionary = { has(entry: string): boolean; maxSyllables: number }`;
   - `groupSyllables(syllables, dict)`: forward longest match of up to 4 syllables on lowercase NFC; consecutive
     capitalised syllables inside a sentence form one word;
@@ -166,7 +166,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   `export const VI_COMPOUNDS: readonly string[]` (lowercase NFC, multi-syllable entries only, sorted, header comment
   with source + licence). Add the generator script `source/scripts/build-vi-compounds.mjs` (input file path as its
   argument).
-- [ ] T012 Create `source/core/src/text/words/word-rule.ts` per research R2 and contracts §1:
+- [X] T012 Create `source/core/src/text/words/word-rule.ts` per research R2 and contracts §1:
   - `WORD_RULE_VERSION = 1`;
   - `wordSpans` / `countWords` / `wordBoundaries`;
   - protected tokens first (URL, e-mail, numbers with `,` / `.` / leading sign);
@@ -177,7 +177,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - `\p{P}`, `\p{S}` and `\p{Extended_Pictographic}` alone never count.
 
   Export it from `source/core/src/text/index.ts` / `source/core/src/index.ts`. T003 and T004 pass.
-- [ ] T013 Extraction, the same on both hosts (research R5):
+- [X] T013 Extraction, the same on both hosts (research R5):
   - (a) `source/core/src/text/html-to-text.ts`: add `htmlToLangParagraphs(html, bookLang?)` returning
     `{ text, langs: LangSpan[] }[]`. It tracks `lang` / `xml:lang` on an element stack, drops `hidden`, inline
     `display:none` / `visibility:hidden`, `<rt>` and `<rp>`, and never emits attribute text. Keep `htmlToParagraphs`
@@ -194,7 +194,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - (d) Create `source/core/src/epub/reading-order.ts`: `epubReadingOrder(opf)` returns the spine hrefs in order,
     without spine items marked `linear="no"`, the manifest item with `properties="nav"` and the NCX (FR-006d); a linear
     title page stays. Both hosts read EPUB text only through it. T007's `reading-order.test.ts` passes.
-- [ ] T014 `source/core/src/text/chunk-text.ts` (update `source/core/tests/text/chunk-text.test.ts` and
+- [X] T014 `source/core/src/text/chunk-text.ts` (update `source/core/tests/text/chunk-text.test.ts` and
   `text-stats.test.ts` to the new counts first):
   - `chunkParagraphs` takes paragraphs with `langs` and a `context` and fills, per chunk, `wordCount` and `wordLangs`
     (via `countWords`, plus the dictionary when given). `wordLangs` adds up to `wordCount`;
@@ -204,7 +204,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - remove the private space-split `countWords`.
 
   In `source/core/src/text/text-stats.ts`, words come from `countWords`; characters and lines are unchanged.
-- [ ] T015 `source/core/src/search/text-search.ts`:
+- [X] T015 `source/core/src/search/text-search.ts`:
   - add `foldForSearch(text)`: NFKC per code point plus a `Uint32Array` map back to original offsets;
   - add `toTrigramMatchExpression(query)`: `null` when the folded query is under 3 characters, else a quoted FTS5
     phrase with `"` doubled;
@@ -212,13 +212,13 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
     the `\p{L}` look-around). It runs the existing case / diacritic regex on the folded text and maps match offsets
     back through `map`.
   - Delete `toFts5MatchExpression` and `countSearchWords` once their callers (T020, T031) move. T006 passes.
-- [ ] T016 [P] Create `source/core/src/app-models/book-index-queue.ts`: the pure reducer of data-model
+- [X] T016 [P] Create `source/core/src/app-models/book-index-queue.ts`: the pure reducer of data-model
   "BookIndexQueue" with actions `enqueue`, `openBook`, `partStarted`, `partDone`, `partFailed`, `pause`, `resume`,
   `remove`, and a `next()` selector. Export it from `app-models/index.ts`. T008 passes.
 
 ### Implementation — storage (both hosts)
 
-- [ ] T017 Create `source/core/src/db/book-index/statements.ts` (and its `index.ts`, exported like `db/txt/`): the
+- [X] T017 Create `source/core/src/db/book-index/statements.ts` (and its `index.ts`, exported like `db/txt/`): the
   statements of data-model.md for:
   - `book_index_state`: get / upsert / `beginPart` / `commitPart` / `skipPart` / reset;
   - `book_chunks`: insert with `part_index`, `word_start`, `word_count`, `word_langs`; select a page by `chunk_index`
@@ -246,7 +246,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   fails when `app.json`'s `expo-sqlite` plugin sets `enableFTS: false`, when
   `node_modules/expo-sqlite/android/build.gradle` lacks `-DSQLITE_ENABLE_FTS5`, or when `031_book_index_v2.sql` /
   `002_book_index.sql` lack the `fts5` table or the flag row. Include a negative test like `check:boundaries` does.
-- [ ] T018 Create `source/app/platforms/native/stores/book-index-store.ts` on the Mobile `SqlDriver`, using T017's
+- [X] T018 Create `source/app/platforms/native/stores/book-index-store.ts` on the Mobile `SqlDriver`, using T017's
   statements:
   - `getState`;
   - `beginPart(bookId, part)` as its own write;
@@ -259,7 +259,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
 ### Implementation — the computer's indexer moves to the rule
 
-- [ ] T019 Desktop chunking, `source/app/platforms/electron/chunking/*`:
+- [X] T019 Desktop chunking, `source/app/platforms/electron/chunking/*`:
   - `extract-book-text.ts` uses `epubReadingOrder` + `htmlToLangParagraphs` (EPUB; book language from the OPF
     `dc:language`), core `pdfPageText` (PDF; book language = catalog `/Lang` from `getMetadata()`),
     `mdVisibleParagraphs` (Markdown) and the TXT decoder on the book's **latest edited copy** when `txt_documents` has
@@ -274,7 +274,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
     `progress` to them.
 
   Add the changed files to `source/scripts/desktop-main-changes.json` ("spec 020-5: one word rule + trigram index").
-- [ ] T020 Add the Desktop spikes `source/app/platforms/electron/spikes/book-index/run-search-index.mjs` and
+- [X] T020 Add the Desktop spikes `source/app/platforms/electron/spikes/book-index/run-search-index.mjs` and
   `run-wordcount-rule.mjs`. Like `spike:audio:migration`, they re-launch with the app's Electron binary under
   `ELECTRON_RUN_AS_NODE` because better-sqlite3 is built for Electron.
   - `spike:search:index`: migration 031 on a populated 030 database removes old chunks; a fixture EPUB / PDF / TXT /
@@ -287,7 +287,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
 ### Implementation — device trial (parent FR-023; gates the indexed path)
 
-- [ ] T021 Create the dev-only trial page `source/app/screens/Reader/phone/debug/BookIndexTrialPage.tsx` and register it
+- [X] T021 Create the dev-only trial page `source/app/screens/Reader/phone/debug/BookIndexTrialPage.tsx` and register it
   as `/spike/book-index` in `source/app/App.tsx` next to `/spike/typewriter`, only when `import.meta.env.DEV`. It runs
   research R1 (1) – (2) through the real Mobile SQL driver and the WebView:
   - `PRAGMA compile_options`;
@@ -304,7 +304,7 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
 
 ### Implementation — the phone indexer (WebView side)
 
-- [ ] T023 Create `source/app/platforms/native/indexing/book-text-source.ts`. It streams one book's parts without
+- [X] T023 Create `source/app/platforms/native/indexing/book-text-source.ts`. It streams one book's parts without
   holding the whole file (research R8, R9):
   - **EPUB**: `openBookZip(ctx, bookId)` from `bridge/ranged-book.ts`; the reading order from core
     `epubReadingOrder` (T013 d); one entry inflated at a time; `htmlToLangParagraphs`; book language from
@@ -319,11 +319,22 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - **Markdown**: `mdVisibleParagraphs` on the decoded source.
 
   Each yields `{ part, chapterIndex, paragraphs }` from core `planParts`, plus `partsTotal`.
-- [ ] T024 Create `source/app/platforms/native/indexing/book-index.worker.ts` (a Vite `?worker` module). Its message
+  - **Done (2026-12-05)**: `indexing/book-text-source.ts`. Parts are numbered by core `createPartPlanner` (the
+    streaming form of `planParts`, same parts) so EPUB / TXT / MD match the computer's numbering; a PDF part is one page
+    (`partsTotal` = page count). TXT paragraphs come from core `plainTextParagraphs` / `createPlainTextSplitter`, now
+    also used by Desktop's `extract-book-text.ts`; the blank-line decision is made in a first pass over the ranges
+    (stops at the first blank line). The PDF source raises the attempt counter BEFORE extracting a page
+    (`hooks.begin`). Tests: `tests/book-text-source.test.ts` (1 MB boundary inside `
+` and inside a character).
+- [X] T024 Create `source/app/platforms/native/indexing/book-index.worker.ts` (a Vite `?worker` module). Its message
   in is `{ paragraphs, context, partIndex, firstChunkIndex, wordStart }`; its message out is
   `{ chunks, ftsRows, words }`, using `chunkParagraphs` + `foldForSearch`. It loads the Vietnamese dictionary on the
   first `vi` run. It is created per book and terminated when the book ends or is paused.
-- [ ] T025 Create `source/app/platforms/native/indexing/book-indexer.ts`, the runner. It owns a
+  - **Done (2026-12-05)**: `indexing/count-part.ts` (shared counting) + `book-index.worker.ts` (module worker; the
+    WebView build now sets `worker.format: 'es'` so the word lists stay lazy chunks). The message in is
+    `{ paragraphs, context, partIndex }`: `firstChunkIndex` / `wordStart` are not needed, because the store assigns
+    the book-wide `chunk_index`, `word_start` and the chunk id (`indexing/chunk-id.ts`) inside `commitPart`.
+- [X] T025 Create `source/app/platforms/native/indexing/book-indexer.ts`, the runner. It owns a
   `book-index-queue.ts` state and loops while not paused:
   - pick `next()`;
   - wait for the reader-opening gate (the `readerOpeningStore` signal the 016 gate uses, at most 10 s);
@@ -340,7 +351,11 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
     `skipPart` at once.
 
   It exposes `ensure(bookId)` (= `openBook`), `enqueue(bookId, importedAt)`, `remove(bookId)`, `onStatus`.
-- [ ] T026 Low-memory signal (research R10):
+  - **Done (2026-12-05)**: `indexing/book-indexer.ts`. A part started twice without being done is skipped as the
+    contract and the computer do (`attempts` reaches 2): after one kill, the next launch resumes at `next_part` and
+    skips that part. A part that throws inside the app is retried once from `next_part`, then skipped. An extraction
+    error stops the book until the next launch. `BookIndexStatusDto` gained `paused?: 'memoryLow'` (type only).
+- [X] T026 Low-memory signal (research R10):
   - (a) In `source/app/platforms/native/modules/local-server/android/src/main/java/expo/modules/readmate/localserver/LocalServerModule.kt`
     register a `ComponentCallbacks2` on `appContext.reactContext` in `OnCreate` (unregister in `OnDestroy`). On
     `onTrimMemory(level >= TRIM_MEMORY_RUNNING_LOW)` while foreground, or on `onLowMemory()`, send the module event
@@ -352,7 +367,9 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
     flush handlers).
   - Add a test in `source/app/platforms/native/tests/bridge.test.ts` (memoryLow event → DOM event; background still
     flushes).
-- [ ] T027 Wire the indexer into the bridge:
+  - **Done**: already in the working copy (Kotlin `ComponentCallbacks2`, `addMemoryLowListener`, lifecycle
+    `memoryLow`, `readmate:memory-low`, bridge test).
+- [X] T027 Wire the indexer into the bridge:
   - (a) `source/app/platforms/native/bridge/book-index.ts` implements `bookIndex.ensure` (→ `indexer.ensure`, answers
     like Desktop's `EnsureBookIndexResult`) and `bookIndex.onStatus` (with `progress`);
   - (b) in `bridge/index.ts` replace `unavailableGroup('bookIndex')`, create the indexer in `startMobileBridge`, and
@@ -373,6 +390,11 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - two kills → skipped;
   - remove during a run → no rows left;
   - at start-up a book with no state row is not enqueued, a `building` one is.
+  - **Done (2026-12-05)**: `bridge/book-index.ts`; `BridgeContext.bookIndexer`; start-up `resumeAtStartup()`; import
+    enqueues after the row is saved; `removeBook` cancels first and `deleteCascade` now deletes `book_chunks` +
+    `book_index_state` explicitly (the host transaction has no `foreign_keys`); `MobileReaderScreen` calls
+    `useBookIndexing`. The bridge test suite builds the API with `autoIndex: false`. Tests:
+    `tests/book-indexer.test.ts` (10).
 - [ ] T028 Checkpoint: `npm run sdk:test`, `npm run sdk:typecheck:tests`, `npm run mobile:test`, `npm run typecheck`,
   `npm run check:sqlite-fts`, `npm run build`, then `npm run dev` once and open an EPUB, a PDF and a Markdown book
   (Main must load its bundle with `mdVisibleText`), `npm run spike:search:index`, `npm run spike:wordcount:rule`. T003 – T009
@@ -391,6 +413,10 @@ the spec's Independent Test (a word that appears several times in each format).
 
 ### Tests first
 
+  - **Partial (2026-12-05)**: `sdk:test` 1638 / 1638, `mobile:test` 422 / 422, `sdk:typecheck:tests`, `typecheck`,
+    `lint`, `check:sqlite-fts`, `check:boundaries`, `check:platform-adapters`, `build`, `build:web`,
+    `check:build-split`, `spike:search:index` 28 / 28 and `spike:wordcount:rule` 12 / 12 pass. Left: `npm run dev`
+    and opening an EPUB, a PDF and a Markdown book by hand (Main loading `mdVisibleText`).
 - [ ] T029 [P] [US1] Create `source/core/tests/search/book-search.test.ts` for the shared search core of T030, with an
   in-memory row source:
   - the total is exact;

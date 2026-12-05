@@ -128,6 +128,8 @@ export const en = {
       copying: 'Copying the file',
       checking: 'Checking for duplicates',
       reading: 'Reading book details',
+      /** Spec 022: an audiobook is played briefly on the phone to prove it plays. */
+      verifying: 'Checking that it plays',
       saving: 'Saving',
     },
     waiting: { one: '{count} waiting', other: '{count} waiting' },

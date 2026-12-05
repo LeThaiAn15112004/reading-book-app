@@ -2,6 +2,7 @@ import { continueAction, formatRelativeLastRead, type LibraryBook } from '@core'
 import { useT, useUiLanguage } from '../../../i18n'
 import { withLongPress } from '../../../platforms/longPress'
 import { BookCover, BookMenuButton, type BookMenuPoint } from '../components'
+import { AudiobookMarker } from '../components/book/AudiobookMarker'
 
 export type PhoneContinueCarouselProps = {
   /** `pickPhoneContinueReading` (≤ 10, newest first). The carousel renders nothing when empty (FR-001). */
@@ -63,6 +64,8 @@ export function PhoneContinueCarousel({ books, onResume, onReadAgain, onBookMenu
                     {book.title}
                   </p>
                   <p className="m-0 truncate text-[12px] text-lib-faint">{book.author}</p>
+                  {/* Spec 022: an audiobook's place is its listening position (h:mm:ss, T034). */}
+                  <AudiobookMarker book={book} />
                   <p className="m-0 truncate text-[12px] text-lib-muted">
                     {[book.lastReadLocation, relative].filter(Boolean).join(' · ')}
                   </p>

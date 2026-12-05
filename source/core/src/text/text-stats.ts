@@ -4,7 +4,11 @@
  * — a plain reducer over strings, so it can run against any source of chunk text.
  */
 
+import { countWords, type WordDictionaries } from './words/word-rule.js'
+
 export interface TextStats {
+  /** Words by THE word rule (spec 020-5, `words/word-rule.ts`), counted per paragraph. */
+  words: number
   charactersWithSpaces: number
   charactersNoSpaces: number
   /** Paragraph count — the closest stable, index-derived analog of "lines" for reflowable text;
@@ -28,6 +32,7 @@ const WHITESPACE_REGEX = /\s+/g
 
 export function createTextStats(): TextStats {
   return {
+    words: 0,
     charactersWithSpaces: 0,
     charactersNoSpaces: 0,
     lines: 0,
@@ -37,7 +42,15 @@ export function createTextStats(): TextStats {
 }
 
 /** Folds one chunk's `content` into a running `TextStats` total. */
-export function accumulateTextStats(stats: TextStats, content: string): void {
+export function accumulateTextStats(
+  stats: TextStats,
+  content: string,
+  options: { bookLang?: string; dicts?: WordDictionaries } = {},
+): void {
+  const context = options.bookLang ? { bookLang: options.bookLang } : {}
+  for (const paragraph of content.split('\n\n')) {
+    if (paragraph.trim()) stats.words += countWords(paragraph, context, options.dicts).total
+  }
   stats.charactersWithSpaces += content.length
   stats.charactersNoSpaces += content.replace(WHITESPACE_REGEX, '').length
   stats.lines += content.split('\n\n').filter((paragraph) => paragraph.trim().length > 0).length

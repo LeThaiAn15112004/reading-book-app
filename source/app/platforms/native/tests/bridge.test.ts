@@ -4,9 +4,10 @@
  * services (`fake-host.ts`).
  */
 import { defaultTypewriterStyle, emptyTypewriterDoc } from '@core'
-import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { DEV_BOOK_MAX_BYTES } from '../host/protocol'
 import type { DesktopApi } from '../bridge'
+import { FOREGROUND_EVENT, MEMORY_LOW_EVENT } from '../bridge/app'
 import { createBookContentSource } from '../bridge/book-content'
 import { createWriteQueue, type HostClient } from '../bridge/host-client'
 import { NotAvailableOnPlatformError } from '../bridge/unavailable'
@@ -307,6 +308,31 @@ describe('library, overlay and txt over the bridge', () => {
     host.emit('lifecycle', { state: 'background' })
     await host.settle()
     expect(flushed).toBe(1)
+  })
+
+  it('spec 020-5: memoryLow becomes readmate:memory-low and does not flush; background still flushes', async () => {
+    host = await createFakeHost()
+    const target = new EventTarget()
+    vi.stubGlobal('window', target)
+    try {
+      const seen: string[] = []
+      target.addEventListener(MEMORY_LOW_EVENT, () => seen.push('memoryLow'))
+      target.addEventListener(FOREGROUND_EVENT, (e) => seen.push((e as CustomEvent<{ active: boolean }>).detail.active ? 'active' : 'background'))
+      let flushed = 0
+      host.api.onRequestFlushSession(() => {
+        flushed++
+      })
+      host.emit('lifecycle', { state: 'memoryLow' })
+      await host.settle()
+      expect(seen).toEqual(['memoryLow'])
+      expect(flushed).toBe(0)
+      host.emit('lifecycle', { state: 'background' })
+      await host.settle()
+      expect(seen).toEqual(['memoryLow', 'background'])
+      expect(flushed).toBe(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

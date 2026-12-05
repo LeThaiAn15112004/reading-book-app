@@ -50,6 +50,17 @@ export type UseReadingSessionAutosaveOptions = {
   bindBackgroundFlush?: (flush: () => Promise<void>) => () => void
 }
 
+/** The save started by the last Reader unmount / book switch (spec 023: awaited before an interstitial). */
+let lastUnmountFlush: Promise<void> = Promise.resolve()
+
+/**
+ * Spec 023 (`contracts/ad-placement-ui.md` "Natural break"): the save that runs when the Reader leaves a book — Android
+ * Back and every route change save on unmount. It never rejects; what is saved is unchanged.
+ */
+export function lastSessionFlush(): Promise<void> {
+  return lastUnmountFlush
+}
+
 /**
  * T4.2 — debounce + serialize session saves; flush on background / leave / quit.
  * Platform injects persistence client and optional lifecycle hooks.
@@ -222,7 +233,7 @@ export function useReadingSessionAutosave({
     lastSavedLocationRef.current = null
     return () => {
       clearTimers()
-      void ensureWriteChain()
+      lastUnmountFlush = ensureWriteChain().catch(() => {})
     }
   }, [bookId, clearTimers, ensureWriteChain])
 

@@ -8,7 +8,7 @@ import type { BookIndexStatusDto, EnsureBookIndexResult } from '../ipc/api-types
 import { getDatabase } from '../persistence/db'
 import { getLibraryStore } from '../persistence/sqlite-library-store'
 import { currentTxtIndexSource } from '../txt/txt-storage'
-import { hasBookChunks } from './book-chunk-writer'
+import { hasBookChunks, resetBookIndexRows } from './book-chunk-writer'
 import type { BookChunkControlMessage, BookChunkJob, BookChunkWorkerMessage } from './book-chunk-job'
 import { isOpening, onReaderOpeningChange } from '../perf/reader-opening-gate'
 import { isChunkableFormat } from './extract-book-text'
@@ -75,6 +75,12 @@ function spawnWorker(job: BookChunkJob): boolean {
   }
 
   worker.on('message', (message: BookChunkWorkerMessage) => {
+    if (message.type === 'progress') {
+      if (!settled) {
+        broadcast({ bookId, state: 'indexing', progress: { partsDone: message.partsDone, partsTotal: message.partsTotal } })
+      }
+      return
+    }
     if (message.type === 'done') {
       if (message.chunkCount === 0) yieldedNoText.add(bookId)
       settle({ bookId, state: 'done', chunkCount: message.chunkCount })
@@ -97,9 +103,11 @@ function spawnWorker(job: BookChunkJob): boolean {
 /**
  * Make sure a book has rows in `book_chunks`, without ever blocking the caller on the work.
  *
- * - Already chunked -> `ready` (one indexed `SELECT 1`, no CPU spent).
- * - Not yet chunked -> a worker thread is started and `indexing` is returned immediately; the
- *   outcome arrives later as a `bookIndex:status` broadcast (`done` / `error`).
+ * - Already indexed under the current word rule (`book_index_state` `ready` / `no_text`) -> `ready`
+ *   (one primary-key read, no CPU spent).
+ * - Not yet, or only partly (spec 020-5: a run resumes at `next_part`), or under another rule -> a
+ *   worker thread is started and `indexing` is returned immediately; progress after each part and
+ *   the outcome arrive later as `bookIndex:status` broadcasts (`indexing` + `progress`, `done` / `error`).
  *
  * Safe to call repeatedly / concurrently (e.g. React StrictMode double effects): the slot is
  * claimed synchronously, before the first `await`.
@@ -140,10 +148,11 @@ export async function ensureBookChunks(bookId: string): Promise<EnsureBookIndexR
 }
 
 /**
- * A TXT book's text changed: its chunks describe the old text. Stop a run that may be reading it,
- * drop the rows (the FTS5 index follows through its delete trigger) and let the next open rebuild.
+ * Spec 020-5 (FR-006b): a TXT book's text changed, so its chunks describe the old text. Stop a run
+ * that may be reading it, delete the book's chunks (the FTS trigger follows), reset
+ * `book_index_state` to `building` from part 0, and start chunking again from the new text.
  */
-export function invalidateBookChunks(bookId: string): void {
+export function resetBookIndex(bookId: string): void {
   const id = bookId.trim()
   if (!id) return
   const worker = running.get(id)
@@ -152,7 +161,8 @@ export function invalidateBookChunks(bookId: string): void {
     void worker.terminate()
   }
   yieldedNoText.delete(id)
-  getDatabase().prepare('DELETE FROM book_chunks WHERE book_id = ?').run(id)
+  resetBookIndexRows(getDatabase(), id)
+  void ensureBookChunks(id).catch((err) => console.warn('[book-index] restarting the index failed', err))
 }
 
 /** Whether any book is being chunked right now (Clear Cache must wait for it). */
@@ -169,7 +179,11 @@ export function isBookChunkingActive(): boolean {
 export function clearBookChunkCache(): boolean {
   if (isBookChunkingActive()) return false
   const db = getDatabase()
-  db.prepare('DELETE FROM book_chunks').run()
+  // Spec 020-5: the state rows go too, so every book is indexed again (and is not taken as `ready`).
+  db.transaction(() => {
+    db.prepare('DELETE FROM book_chunks').run()
+    db.prepare('DELETE FROM book_index_state').run()
+  }).immediate()
   db.prepare("INSERT INTO book_chunks_fts(book_chunks_fts) VALUES ('optimize')").run()
   yieldedNoText.clear()
   return true

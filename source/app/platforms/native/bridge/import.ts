@@ -6,7 +6,8 @@
  * The picked file is always copied (never referenced): into `staging/{uuid}/`, hashed there in chunks, checked for a
  * duplicate, then moved to `books/{id}/` just before the row is written. A failed row write removes the moved file;
  * the startup sweep catches anything a killed process left. `duplicate` is a result, not an error, and leaves nothing
- * behind. Metadata is read in the WebView: EPUB through the SDK's OPF reader, everything else from the file name.
+ * behind. Metadata is read in the WebView: EPUB through the SDK's OPF reader, an audiobook through `import-audio.ts`
+ * (spec 022), everything else from the file name.
  * Covers are not made here: the Library renders one for each book that has none (`generateBookCover.ts`).
  */
 import { Book, parseDocumentFormat, readEpubImportMetadata, type DocumentFormat } from '@core'
@@ -18,6 +19,7 @@ import type { ImportProgressPayload } from '../host/protocol'
 import { bookFilePath } from '../stores/library-store'
 import type { BridgeContext } from './context'
 import { HostCallError } from './host-client'
+import { importAudioFile, isAudioExtension, phoneAudioImportFormats } from './import-audio'
 import { noEvents, notAvailableResult } from './unavailable'
 
 type ImportGroup = Window['api']['import']
@@ -25,6 +27,11 @@ type ImportResult = Awaited<ReturnType<ImportGroup['fromFile']>>
 type ImportProgressDto = Parameters<Parameters<ImportGroup['onProgress']>[0]>[0]
 
 export const MOBILE_IMPORT_EXTENSIONS = ['epub', 'pdf', 'txt', 'md'] as const
+
+/** What the picker is asked for now: the text formats + the audio formats this build offers (spec 022, research R8). */
+export function mobileImportExtensions(): string[] {
+  return [...MOBILE_IMPORT_EXTENSIONS, ...phoneAudioImportFormats()]
+}
 
 // Spec 017 (US4, R10, FR-023): messages in the interface language, from the same keys Main uses (`tMain`).
 const failure = (errorCode: NonNullable<ImportResult['errorCode']>, errorMessage: string, bookId: string | null = null): ImportResult => ({
@@ -108,12 +115,16 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
     if (running) return failure('save_failed', getT()('main.messages.import.busy'))
     let picked: PickResult
     try {
-      picked = await ctx.client.call<PickResult>('files', 'pick', { extensions: MOBILE_IMPORT_EXTENSIONS }, { timeoutMs: 0 })
+      picked = await ctx.client.call<PickResult>('files', 'pick', { extensions: mobileImportExtensions() }, { timeoutMs: 0 })
     } catch {
       return { ok: false, bookId: null, errorMessage: getT()('main.messages.import.pickerFailed') }
     }
     if (picked.status === 'cancelled') return failure('cancelled', getT()('main.messages.import.cancelled'))
-    if (picked.status === 'unsupported') return failure('unsupported_format', getT()('main.messages.import.unsupportedHere', { name: picked.name }))
+    if (picked.status === 'unsupported') {
+      // Spec 022: an AIFF file gets its own reason (the phone never offers it).
+      if (/\.aiff?$/i.test(picked.name)) return failure('unsupported_format', getT()('main.messages.import.audioAiff'))
+      return failure('unsupported_format', getT()('main.messages.import.unsupportedHere', { name: picked.name }))
+    }
     return runPicked(picked)
   }
 
@@ -159,6 +170,11 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
       if (job.cancelled) {
         await discard(stagingId)
         return failure('cancelled', getT()('main.messages.import.cancelled'))
+      }
+
+      // Spec 022: an audiobook is probed and read by ranges outside the write queue (`import-audio.ts`).
+      if (isAudioExtension(picked.extension)) {
+        return await importAudioFile(ctx, { picked, job, sha256, size, emit, discard, failure, titleFromFilename })
       }
 
       // checking + storing, in the write queue: no other write can slip between the duplicate check and the row.
@@ -214,6 +230,8 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
           }
           return failure('save_failed', getT()('main.messages.import.saveFailed'))
         }
+        // Spec 020-5: the new book joins the index queue (newest first); its parts are written after this write.
+        ctx.bookIndexer.enqueue(bookId, Date.parse(now))
         return { ok: true, bookId }
       })
     } finally {
@@ -225,7 +243,7 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
   async function pickFiles(): Promise<Awaited<ReturnType<ImportGroup['pickFiles']>>> {
     let picked: MultiPickResult
     try {
-      picked = await ctx.client.call<MultiPickResult>('files', 'pick', { extensions: MOBILE_IMPORT_EXTENSIONS, multiple: true }, { timeoutMs: 0 })
+      picked = await ctx.client.call<MultiPickResult>('files', 'pick', { extensions: mobileImportExtensions(), multiple: true }, { timeoutMs: 0 })
     } catch {
       return { status: 'failed', errorMessage: getT()('main.messages.import.pickerFailed') }
     }
@@ -251,7 +269,7 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
     } catch {
       info = { readable: false }
     }
-    if (!info.readable || !info.name || !(MOBILE_IMPORT_EXTENSIONS as readonly string[]).includes(info.extension ?? '')) {
+    if (!info.readable || !info.name || !mobileImportExtensions().includes(info.extension ?? '')) {
       return failure('missing_file', getT()('main.messages.import.selectedUnreadable'))
     }
     return runPicked({ pickId, name: info.name, size: info.size ?? 0, extension: info.extension as ImportableExtension }, jobId)

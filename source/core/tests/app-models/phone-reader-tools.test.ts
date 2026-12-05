@@ -34,8 +34,9 @@ describe('phone tool catalogue (spec 020-1)', () => {
     for (const tool of PHONE_TOOLS) expect(PHONE_TOOL_GROUPS).toContain(tool.group)
   })
 
-  it('ships the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
+  it('ships Read Aloud (spec 020-6), the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
     expect(PHONE_TOOLS.filter((t) => t.shippedOnPhone).map((t) => t.id)).toEqual([
+      'speech',
       'highlight',
       'underline',
       'squiggly',
@@ -63,13 +64,24 @@ describe('phone tool catalogue (spec 020-1)', () => {
 })
 
 describe('toolsForFormat', () => {
-  it('lists the Mark text group in every format, and on PDF the shipped Draw tools (spec 020-3 / 020-4), with today’s flags', () => {
+  it('lists the Mark text group in every format, Read Aloud on EPUB (spec 020-6) and on PDF the shipped Draw tools (spec 020-3 / 020-4), with today’s flags', () => {
     const mark = { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] }
     for (const format of FORMATS) {
+      const navigate = format === 'epub' ? [{ group: 'navigate', tools: ['speech'] }] : []
       const draw = format === 'pdf' ? [{ group: 'draw', tools: ['pen', 'shape', 'eraser', 'typewriter'] }] : []
-      expect(ids(toolsForFormat(format))).toEqual([mark, ...draw])
-      for (const group of toolsForFormat(format)) for (const tool of group.tools) expect(tool.def.hasOptions).toBe(true)
+      expect(ids(toolsForFormat(format))).toEqual([...navigate, mark, ...draw])
+      for (const group of toolsForFormat(format)) for (const tool of group.tools) expect(tool.def.hasOptions).toBe(tool.def.id !== 'speech')
     }
+  })
+
+  it('offers Read Aloud on EPUB only, as an action without options that never becomes the active tool (FR-019a, FR-019e)', () => {
+    for (const format of ['pdf', 'txt', 'md'] as const) {
+      expect(toolsForFormat(format).flatMap((g) => g.tools.map((t) => t.def.id))).not.toContain('speech')
+    }
+    expect(phoneTool('speech').kind).toBe('action')
+    expect(phoneTool('speech').hasOptions).toBe(false)
+    expect(isMarkTool('speech')).toBe(false)
+    expect(isDrawTool('speech')).toBe(false)
   })
 
   it('never lists a PDF-only tool for EPUB, TXT or Markdown (scenario 2)', () => {
@@ -104,7 +116,7 @@ describe('toolsForFormat', () => {
       fix: { labelKey: 'reader.phone.tools.open', run: async () => true },
     }
     const groups = toolsForFormat('epub', { underline: unavailable })
-    const tools = groups[0]!.tools
+    const tools = groups.find((g) => g.group === 'mark')!.tools
     expect(tools.map((t) => t.def.id)).toEqual(['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'])
     expect(tools[0]!.availability).toEqual({ status: 'ready' })
     expect(tools[1]!.availability).toBe(unavailable)

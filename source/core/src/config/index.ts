@@ -32,3 +32,22 @@ export {
 } from './oauth-redirect.js';
 
 export { PRIVACY_POLICY_URL, PLAY_STORE_URL, APP_STORE_URL, storePageUrl } from './app-links.js';
+
+// Spec 021: working without a network connection
+export {
+  CONNECTIVITY_CHECK_URLS,
+  MAX_DOWNLOAD_ATTEMPTS,
+  MAX_KEPT_NETWORK_JOBS,
+  NO_DATA_LIMIT_MS,
+  NO_RESPONSE_LIMIT_MS,
+  NOTICE_DISMISS_MS,
+  OS_POLL_MS,
+  REACHABILITY_START_AFTER_MS,
+  REACHABILITY_TIMEOUT_MS,
+  RECHECK_INTERVAL_MS,
+  STEADY_MS,
+} from './network.js';
+
+// Spec 023: ads on the phone app (default policy numbers; no provider name, no id)
+export { DEFAULT_AD_POLICY } from './ads.js';
+export type { AdPolicy } from './ads.js';

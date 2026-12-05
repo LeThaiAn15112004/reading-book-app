@@ -106,3 +106,23 @@ Lists checked and rejected (no permissive licence, 2026-12-04):
 - `vntk/dictionary` (repository MIT): ships the same GPL Viet*K files.
 - `minhqnd/dictionary`: data CC BY-SA 4.0, built partly from the GPL list.
 - Wikidata lexemes (CC0): 91 Vietnamese lexemes, 25 of them multi-syllable — too few.
+
+## Thai word list and measured accuracy (research R2 update)
+
+**Chosen (owner decision, 2026-12-04): the Thai entries of English Wiktionary, CC BY-SA 4.0** — plain ICU segments
+gave +14.1 % on `th.txt`.
+
+- Source: <https://kaikki.org/dictionary/Thai/kaikki.org-dictionary-Thai.jsonl> (file of 2026-10-30). Same licence
+  and terms as the Vietnamese list (`text/words/data/th-words.ts`, attribution in `THIRD_PARTY_NOTICES.md`).
+- Entry count: **16 068** Thai headwords of two or more characters (names, characters, romanisations, abbreviations
+  and affixes left out). Adjacent ICU segments are joined when the joined text is in the list.
+
+Word rule against the hand split (`reference-passages.test.ts`, Node ICU 76.1):
+
+| Language | Counted | Hand | Difference | ICU alone |
+|---|---|---|---|---|
+| `vi` | 1 379 | 1 320 | +4.5 % | — |
+| `en` | 1 080 | 1 080 | 0.0 % | — |
+| `zh` | 1 294 | 1 331 | −2.8 % | −6.8 % |
+| `ja` | 1 180 | 1 138 | +3.7 % | +17.2 % |
+| `th` | 1 181 | 1 137 | +3.9 % | +14.1 % |

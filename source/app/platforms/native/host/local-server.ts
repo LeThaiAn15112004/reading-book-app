@@ -39,3 +39,12 @@ export async function startLocalServer(): Promise<LocalServerInfo> {
 export function isLocalServerRunning(): boolean {
   return localServer().isRunning()
 }
+
+/**
+ * Spec 020-5 (research R10): the OS reports low memory while the app is in the foreground (Android). Returns the
+ * unsubscribe; a binary without the module (Expo Go) never reports it.
+ */
+export function addMemoryLowListener(listener: () => void): () => void {
+  const subscription = optionalLocalServer()?.addListener('memoryLow', () => listener())
+  return () => subscription?.remove()
+}

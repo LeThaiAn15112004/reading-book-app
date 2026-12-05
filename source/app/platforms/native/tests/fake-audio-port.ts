@@ -38,6 +38,21 @@ export class FakeAudioPort implements AudioPlayerPort {
   addBook(bookId: string, durationSeconds: number | null = 3600) {
     this.books.set(bookId, durationSeconds)
   }
+  /**
+   * Books not added by hand: the fake host points this at its file system, so an imported copy can be probed. Returns
+   * the bytes of `books/{id}/file` or undefined.
+   */
+  fileOf: ((bookId: string) => Uint8Array | undefined) | null = null
+  /** How long a file found through `fileOf` plays; `null` = it does not play. Scriptable. */
+  durationOfFile: (bytes: Uint8Array) => number | null = () => 3600
+  /** Called at the start of every probe (tests use it to cancel an import mid-way). */
+  onProbe: ((bookId: string) => void) | null = null
+
+  private durationOf(bookId: string): number | null | undefined {
+    if (this.books.has(bookId)) return this.books.get(bookId)
+    const bytes = this.fileOf?.(bookId)
+    return bytes ? this.durationOfFile(bytes) : undefined
+  }
 
   private send(event: AudioNativeEvent) {
     for (const l of this.listeners) l(event)
@@ -72,17 +87,18 @@ export class FakeAudioPort implements AudioPlayerPort {
 
   async probe(bookId: string) {
     this.calls.push(`probe ${bookId}`)
-    if (!this.books.has(bookId)) throw coded('NOT_FOUND', 'No such book file')
-    const duration = this.books.get(bookId)
-    if (duration === null || duration === undefined) throw coded('NOT_PLAYABLE', 'The file does not play')
+    this.onProbe?.(bookId)
+    const duration = this.durationOf(bookId)
+    if (duration === undefined) throw coded('NOT_FOUND', 'No such book file')
+    if (duration === null) throw coded('NOT_PLAYABLE', 'The file does not play')
     return { durationSeconds: duration }
   }
 
   async open(args: AudioOpenArgs): Promise<AudioOpenResult> {
     this.calls.push(`open ${args.bookId}`)
-    if (!this.books.has(args.bookId)) throw coded('NOT_FOUND', 'No such book file')
-    const duration = this.books.get(args.bookId)
-    if (duration === null || duration === undefined) throw coded('NOT_PLAYABLE', 'The file does not play')
+    const duration = this.durationOf(args.bookId)
+    if (duration === undefined) throw coded('NOT_FOUND', 'No such book file')
+    if (duration === null) throw coded('NOT_PLAYABLE', 'The file does not play')
     if (this.session && this.session.bookId === args.bookId) {
       return { sessionId: this.session.sessionId, durationSeconds: this.session.durationSeconds, attached: true, snapshot: this.snapshot(this.session) }
     }

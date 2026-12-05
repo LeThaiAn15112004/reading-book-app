@@ -26,6 +26,11 @@
 import {
   Location,
   ReadingSessionState,
+  audioProgressPatch,
+  isAudioFormat,
+  parseAudioProgress,
+  type AudioProgress,
+  type AudioProgressInput,
   isConsistentMdHighlight,
   isConsistentPdfHighlight,
   isShapeStyleKind,
@@ -174,6 +179,28 @@ export class MobileOverlayStore implements OverlayStore {
     }
     const patch = overlayCodec.preferencesPatch(record, packedLocation, nowIso())
     const result = await runOne(this.db, q.patchSessionPreferences(record.bookId, JSON.stringify(patch), nowIso()))
+    return result.changes > 0
+  }
+
+  /** Spec 022: Desktop's `getAudioProgress` — the listening progress of an AUDIO book, else undefined. */
+  async getAudioProgress(bookId: string): Promise<AudioProgress | undefined> {
+    const id = bookId.trim()
+    if (!id) return undefined
+    const row = await queryOne<{ file_format: string; reading_state_json: string }>(this.db, q.selectFormatAndReadingState(id))
+    if (!row || !isAudioFormat(row.file_format)) return undefined
+    return parseAudioProgress(parseReadingState(row.reading_state_json))
+  }
+
+  /**
+   * Spec 022: Desktop's `saveAudioProgress` — a `json_patch` of `audioProgress` + `percent` (core `audioProgressPatch`),
+   * restricted to audio books in SQL itself. The phone has no multi-track books, so a `trackId` is always refused (Desktop
+   * refuses one for a single-file book too).
+   */
+  async saveAudioProgress(bookId: string, input: AudioProgressInput): Promise<boolean> {
+    const id = bookId.trim()
+    if (!id || input.trackId !== undefined) return false
+    const now = nowIso()
+    const result = await runOne(this.db, q.updateAudioProgress(id, JSON.stringify(audioProgressPatch(input, now)), now))
     return result.changes > 0
   }
 

@@ -88,6 +88,7 @@ export type EpubRendererApi = Pick<
   | 'onTextSelected'
   | 'getCurrentSelectionInfo'
   | 'getReadAloudSegments'
+  | 'getReadAloudSectionAt'
   | 'setReadAloudCursor'
 > & {
   /**
@@ -451,6 +452,7 @@ function toApi(
       }
       return handle.getReadAloudSegments(mode)
     },
+    getReadAloudSectionAt: (spineIndex) => handle.getReadAloudSectionAt?.(spineIndex) ?? Promise.resolve(null),
     setReadAloudCursor: async (cursor) => {
       if (cursor) cover.hide()
       await handle.setReadAloudCursor(cursor)

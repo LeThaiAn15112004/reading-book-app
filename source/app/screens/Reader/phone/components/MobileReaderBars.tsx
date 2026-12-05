@@ -179,6 +179,7 @@ export function MobileReaderBottomBar({
   const toolsOpen = usePhoneReaderChromeStore((s) => s.layers.includes('tools'))
   return (
     <footer
+      data-phone-bottom-bar=""
       aria-hidden={!visible}
       className={`fixed inset-x-0 bottom-0 z-[300] border-t border-lib-border bg-lib-topbar/95 backdrop-blur ${fade} ${fadeState(visible)}`}
       style={{ paddingBottom: 'var(--app-safe-bottom, env(safe-area-inset-bottom))' }}

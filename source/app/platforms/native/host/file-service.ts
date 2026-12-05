@@ -106,8 +106,13 @@ export const FILE_LIMITS = {
   progressEveryBytes: 4 * 1024 * 1024,
 } as const
 
-/** The four first-release formats (FR-017g); the picker result is checked against them by name. */
-export const IMPORTABLE_EXTENSIONS = ['epub', 'pdf', 'txt', 'md'] as const
+/**
+ * The formats the picker may return (FR-017g; spec 022 audio). The picker result is checked against them by name, and
+ * the WebView narrows them further per request (release builds offer no audio format still `pending` on the phone). The
+ * audio list mirrors `source/core/src/audio/audio-formats.ts` literally (the host imports no core, OD-1); AIFF / `.aif`
+ * is never offered.
+ */
+export const IMPORTABLE_EXTENSIONS = ['epub', 'pdf', 'txt', 'md', 'mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac', 'ogg', 'opus'] as const
 export type ImportableExtension = (typeof IMPORTABLE_EXTENSIONS)[number]
 
 export type PickResult =

@@ -38,6 +38,35 @@ unproven until M6.
 | I11 | iOS 18.2 minimum: `Promise.try` / `Uint8Array.fromBase64` present (audit §14); nothing newer is used | Startup on the oldest supported iOS | Run on iOS 18.2 simulator or device |
 | I12 | Text input in the WebView with the iOS keyboard (Settings fields, note sheet), and no zoom on focus (inputs are ≥ 16 px in the Mobile Reader sheets; other screens not audited) | Usability | Type in each field |
 
+## Ads (spec 023)
+
+What follows the iOS rules by reading the code (T050), and what M12 must still confirm on a Mac.
+
+By reading the code:
+
+- `app.config.js` always passes an `iosAppId` to the `react-native-google-mobile-ads` plugin: the real one when
+  `ads.config.json` has a valid iOS app id, otherwise Google's sample iOS app id, so the native SDK never crashes at
+  launch for a missing `GADApplicationIdentifier`. It also passes `delayAppMeasurementInit: true` and the default
+  SKAdNetwork list, and the `expo-tracking-transparency` plugin gets the English `NSUserTrackingUsageDescription`;
+  the Vietnamese one comes from the top-level `locales.vi` file (`ads/locales/vi.json`, under its `ios` key).
+- `host/ads-service.ts` decides availability per platform: empty / invalid iOS ids → `reason: 'no_ids'` in a
+  release build (nothing requested, nothing shown); Android availability does not depend on the iOS ids.
+- App Tracking Transparency is asked only when `platform === 'ios'`, once, after the consent answer, and only while
+  its status is `undetermined`. Android never calls it.
+- `host/AdBannerOverlay.tsx` listens to `keyboardWillShow` / `keyboardWillHide` on iOS and
+  `keyboardDidShow` / `keyboardDidHide` on Android; nothing else in the ad code is platform-specific.
+- No Android-only API is called on iOS: the SDK port (`host/ads-sdk.ts`) uses only the cross-platform API of
+  `react-native-google-mobile-ads`, `expo-network` and `expo-tracking-transparency`.
+
+M12 must confirm on a Mac (iOS build):
+
+| # | What | How |
+|---|---|---|
+| A1 | A release build with empty iOS ids builds, starts and makes no ad request | Build with Xcode, Library open 2 min, network log |
+| A2 | A development build shows Google's test banner and test interstitial | `enabled: true` locally, shortened threshold |
+| A3 | The ATT prompt appears once, after the consent answer, with the purpose text in the language iOS uses for the app (English / Vietnamese) | Fresh install; switch the device language |
+| A4 | The banner overlay sits exactly on the slot with the notch / home indicator insets, and hides while the keyboard is up | Visual check on a notched device |
+
 ## Not iOS-specific, but still open
 
 - T094 / T095 (risk checks on a device) and T104 (Mobile Reader journey) have not run; the Mobile Reader was built

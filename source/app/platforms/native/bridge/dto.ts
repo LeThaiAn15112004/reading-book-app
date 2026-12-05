@@ -45,6 +45,8 @@ export function toSummaryDto(item: BookListItem, coverUrl: string | undefined): 
   if (book.description) dto.description = book.description
   if (genreNames.length > 0) dto.genres = genreNames
   if (book.pageCount != null) dto.pageCount = book.pageCount
+  // Spec 022 T037: the audiobook's length (from the import probe) for the Library.
+  if (book.durationSeconds != null && book.durationSeconds > 0) dto.durationSeconds = book.durationSeconds
   if (session?.lastReadLocation) {
     dto.lastReadLocation = session.lastReadLocation
     if (session.lastReadAt) dto.lastReadAt = session.lastReadAt

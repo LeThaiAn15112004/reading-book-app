@@ -83,6 +83,12 @@ export const en = {
     openAria: 'Open {title}',
     syncedFrom: 'Synced from {provider}',
     favorite: 'Favorite',
+    /** Spec 022 (phone): the audiobook marker — a text label next to the headphones icon, never colour only. */
+    audiobook: 'Audiobook',
+    /** `duration` = the length as h:mm:ss. */
+    audiobookWithDuration: 'Audiobook · {duration}',
+    /** Screen readers: the marker with its length. */
+    audiobookAria: 'Audiobook, {duration} long',
   },
   shelf: {
     region: '{title} shelf',

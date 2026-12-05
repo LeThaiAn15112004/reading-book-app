@@ -14,6 +14,7 @@ import { RPC_VERSION, type BootValues, type HostEvent, type ImportProgressPayloa
 import { createRpcDispatcher } from '../host/rpc'
 import { createSqlService, type SqlEngine, type SqlEngineConnection, type SqlParam } from '../host/sql-service'
 import { createMobileApi, prepareMobileStorage, type DesktopApi } from '../bridge'
+import { MOBILE_MIGRATIONS_WITHOUT_FTS } from './migrate-without-fts'
 import type { BridgeContext } from '../bridge/context'
 import { createHostClient, type HostTransport } from '../bridge/host-client'
 
@@ -225,6 +226,7 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
     setTimeout(() => receive(json), 0)
   }
   const audio = new FakeAudioPort()
+  audio.fileOf = (bookId) => fs.files.get(`books/${bookId}/file`)
   const dispatcher = createRpcDispatcher({
     allowedOrigin: UI_ORIGIN,
     services: {
@@ -258,8 +260,8 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
   }
   const boot: BootValues = { v: 1, platform: 'android', osVersion: '15', appVersion: '1.0.0', baseUrl: null, token: null, devChunks }
   const client = createHostClient(transport, testUuid)
-  const { api, ctx } = createMobileApi({ client, boot, newId: testUuid })
-  await prepareMobileStorage(ctx)
+  const { api, ctx } = createMobileApi({ client, boot, newId: testUuid, autoIndex: false })
+  await prepareMobileStorage(ctx, MOBILE_MIGRATIONS_WITHOUT_FTS)
   return {
     api,
     ctx,

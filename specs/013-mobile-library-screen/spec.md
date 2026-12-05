@@ -278,6 +278,7 @@ of books is fully visible above it.
   show advertising, load an ad provider, or ask for ad-related consent or permissions. Development builds MAY show a
   dashed "Ad · Banner 320 × 50" placeholder in the slot (fixed above the tab bar) to check the layout; it MUST never
   appear in a release build.
+  *Superseded by spec 023 while the ad switch is on (spec 023 FR-001).*
 - **FR-024**: The scrolling content MUST end above the fixed bars so the last book is fully visible, and no control may
   sit under the phone's system areas (notch, status bar, gesture bar).
 

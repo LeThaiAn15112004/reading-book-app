@@ -1,0 +1,7 @@
+{
+  "enabled": false,
+  "android": { "appId": "xxx", "bannerId": "xxx", "interstitialId": "xxx" },
+  "ios": { "appId": "xxx", "bannerId": "xxx", "interstitialId": "xxx" },
+  "policy": {},
+  "debug": {}
+}

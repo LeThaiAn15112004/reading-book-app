@@ -1,7 +1,11 @@
 /**
  * Pure paragraph → chunk packer for the `book_chunks` table (FTS / RAG input).
  * No I/O, so it runs anywhere (Electron worker thread, React Native, Node).
+ *
+ * Words are counted by THE word rule (`words/word-rule.ts`, spec 020-5): each chunk carries its `wordCount` and the
+ * same count per language (`wordLangs`). A chunk never crosses a chapter or a part (`planParts`, research R9).
  */
+import { countWords, type LangSpan, type WordContext, type WordDictionaries } from './words/word-rule.js'
 
 /** A chunk closes as soon as it reaches this many words. */
 export const CHUNK_TARGET_WORDS = 400
@@ -16,6 +20,10 @@ export interface TextParagraph {
   /** Char offset of the paragraph inside the chapter's normalised text. */
   offset: number
   text: string
+  /** Declared languages over `text` (EPUB `lang` / `xml:lang`, PDF `/Lang`); offsets into `text`. */
+  langs?: readonly LangSpan[]
+  /** The part that holds this paragraph (`planParts`); a chunk never crosses a part. Default 0. */
+  partIndex?: number
 }
 
 export interface TextChunk {
@@ -24,7 +32,29 @@ export interface TextChunk {
   /** `Location.toString()`-compatible JSON (`kind: 'text-offset'`). */
   locationStart: string
   locationEnd: string
+  /** Words of `content` by the word rule. */
+  wordCount: number
+  /** `wordCount` per language (BCP 47 primary tag or `und-<Script>`); the values add up to `wordCount`. */
+  wordLangs: Record<string, number>
+  partIndex: number
 }
+
+export interface ChunkOptions {
+  /** The book's language (`bookLang` of the word rule). */
+  bookLang?: string
+  /** Word lists, when loaded (the Vietnamese / Thai rule needs them). */
+  dicts?: WordDictionaries
+}
+
+/** One part of a book's text (research R9): a chapter, or a piece of it, of at most `maxChars` characters. */
+export interface TextPart {
+  partIndex: number
+  chapterIndex: number
+  paragraphs: TextParagraph[]
+}
+
+/** A part never holds more characters than this (R9); a PDF part is one page. */
+export const PART_MAX_CHARS = 200_000
 
 interface Unit {
   start: number
@@ -32,7 +62,39 @@ interface Unit {
   words: number
 }
 
-function countWords(text: string): number {
+/** Language spans of `[start, end)` of a paragraph, re-based to that slice. */
+function sliceLangs(langs: readonly LangSpan[] | undefined, start: number, end: number): LangSpan[] | undefined {
+  if (!langs) return undefined
+  const out: LangSpan[] = []
+  for (const span of langs) {
+    const s = Math.max(span.start, start)
+    const e = Math.min(span.end, end)
+    if (e > s) out.push({ start: s - start, end: e - start, lang: span.lang })
+  }
+  return out
+}
+
+function slicedParagraph(paragraph: TextParagraph, start: number, end: number): TextParagraph | null {
+  const raw = paragraph.text.slice(start, end)
+  const lead = raw.length - raw.trimStart().length
+  const text = raw.trim()
+  if (!text) return null
+  const piece: TextParagraph = { chapterIndex: paragraph.chapterIndex, offset: paragraph.offset + start + lead, text }
+  const langs = sliceLangs(paragraph.langs, start + lead, start + lead + text.length)
+  if (langs) piece.langs = langs
+  if (paragraph.partIndex !== undefined) piece.partIndex = paragraph.partIndex
+  return piece
+}
+
+function paragraphWords(paragraph: TextParagraph, options: ChunkOptions): { total: number; byLang: Record<string, number> } {
+  const context: WordContext = {}
+  if (paragraph.langs) context.declaredLangs = paragraph.langs
+  if (options.bookLang) context.bookLang = options.bookLang
+  return countWords(paragraph.text, context, options.dicts)
+}
+
+/** Words for sizing a sentence-ish unit (sizing only: the stored count is always the word rule's). */
+function roughWords(text: string): number {
   const trimmed = text.trim()
   return trimmed ? trimmed.split(/\s+/).length : 0
 }
@@ -58,7 +120,7 @@ function splitOversized(text: string): Unit[] {
   for (const match of text.matchAll(/[^.!?…。！？]+[.!?…。！？]*\s*/g)) {
     const start = match.index ?? 0
     const end = start + match[0].length
-    const words = countWords(match[0])
+    const words = roughWords(match[0])
     if (words <= CHUNK_MAX_WORDS && match[0].length <= CHUNK_MAX_CHARS) {
       units.push({ start, end, words })
       continue
@@ -93,20 +155,15 @@ function splitParagraph(paragraph: TextParagraph): TextParagraph[] {
 
   const flush = () => {
     if (pieceStart < 0) return
-    const text = paragraph.text.slice(pieceStart, pieceEnd).trim()
-    if (text) {
-      pieces.push({
-        chapterIndex: paragraph.chapterIndex,
-        offset: paragraph.offset + pieceStart,
-        text,
-      })
-    }
+    const piece = slicedParagraph(paragraph, pieceStart, pieceEnd)
+    if (piece) pieces.push(piece)
     pieceStart = -1
     pieceWords = 0
   }
 
   for (const unit of splitOversized(paragraph.text)) {
-    if (pieceStart >= 0 && pieceWords + unit.words > CHUNK_TARGET_WORDS) flush()
+    const tooLong = pieceStart >= 0 && unit.end - pieceStart > CHUNK_MAX_CHARS
+    if (pieceStart >= 0 && (pieceWords + unit.words > CHUNK_TARGET_WORDS || tooLong)) flush()
     if (pieceStart < 0) pieceStart = unit.start
     pieceEnd = unit.end
     pieceWords += unit.words
@@ -118,12 +175,13 @@ function splitParagraph(paragraph: TextParagraph): TextParagraph[] {
 
 /**
  * Pack paragraphs into ~300–500 word chunks along paragraph boundaries.
- * A chunk never crosses a chapter boundary, so `chapterIndex` in its location is exact.
+ * A chunk never crosses a chapter boundary or a part, so `chapterIndex` in its location is exact.
  */
-export function* chunkParagraphs(paragraphs: Iterable<TextParagraph>): Generator<TextChunk> {
+export function* chunkParagraphs(paragraphs: Iterable<TextParagraph>, options: ChunkOptions = {}): Generator<TextChunk> {
   let chunkIndex = 0
   let parts: TextParagraph[] = []
   let words = 0
+  let wordLangs: Record<string, number> = {}
 
   const flush = (): TextChunk | null => {
     if (parts.length === 0) return null
@@ -134,9 +192,13 @@ export function* chunkParagraphs(paragraphs: Iterable<TextParagraph>): Generator
       content: parts.map((p) => p.text).join('\n\n'),
       locationStart: textOffsetLocationJson(first.chapterIndex, first.offset),
       locationEnd: textOffsetLocationJson(last.chapterIndex, last.offset + last.text.length),
+      wordCount: words,
+      wordLangs,
+      partIndex: first.partIndex ?? 0,
     }
     parts = []
     words = 0
+    wordLangs = {}
     return chunk
   }
 
@@ -144,25 +206,25 @@ export function* chunkParagraphs(paragraphs: Iterable<TextParagraph>): Generator
     const text = raw.text.trim()
     if (!text) continue
 
-    const paragraph: TextParagraph = { ...raw, text }
-    const paragraphWords = countWords(text)
+    const lead = raw.text.length - raw.text.trimStart().length
+    const paragraph = lead > 0 || text.length !== raw.text.length ? slicedParagraph(raw, 0, raw.text.length)! : raw
     const candidates =
-      paragraphWords > CHUNK_MAX_WORDS || text.length > CHUNK_MAX_CHARS
-        ? splitParagraph(paragraph)
-        : [paragraph]
+      roughWords(text) > CHUNK_MAX_WORDS || text.length > CHUNK_MAX_CHARS ? splitParagraph(paragraph) : [paragraph]
 
     for (const candidate of candidates) {
-      const candidateWords = countWords(candidate.text)
-      const chapterChanged =
-        parts.length > 0 && parts[0]!.chapterIndex !== candidate.chapterIndex
+      const counted = paragraphWords(candidate, options)
+      const boundary =
+        parts.length > 0 &&
+        (parts[0]!.chapterIndex !== candidate.chapterIndex || (parts[0]!.partIndex ?? 0) !== (candidate.partIndex ?? 0))
 
-      if (chapterChanged || (parts.length > 0 && words + candidateWords > CHUNK_MAX_WORDS)) {
+      if (boundary || (parts.length > 0 && words + counted.total > CHUNK_MAX_WORDS)) {
         const chunk = flush()
         if (chunk) yield chunk
       }
 
       parts.push(candidate)
-      words += candidateWords
+      words += counted.total
+      for (const [lang, n] of Object.entries(counted.byLang)) wordLangs[lang] = (wordLangs[lang] ?? 0) + n
 
       if (words >= CHUNK_TARGET_WORDS) {
         const chunk = flush()
@@ -173,4 +235,98 @@ export function* chunkParagraphs(paragraphs: Iterable<TextParagraph>): Generator
 
   const tail = flush()
   if (tail) yield tail
+}
+
+/** Split one paragraph larger than `maxChars` at sentence boundaries (a longer sentence is cut at `maxChars`). */
+function splitForPart(paragraph: TextParagraph, maxChars: number): TextParagraph[] {
+  const pieces: TextParagraph[] = []
+  let start = -1
+  let end = 0
+  const flush = () => {
+    if (start < 0) return
+    const piece = slicedParagraph(paragraph, start, end)
+    if (piece) pieces.push(piece)
+    start = -1
+  }
+  for (const match of paragraph.text.matchAll(/[^.!?…。！？]+[.!?…。！？]*\s*/g)) {
+    const s = match.index ?? 0
+    const e = s + match[0].length
+    if (start >= 0 && e - start > maxChars) flush()
+    if (e - s > maxChars) {
+      for (let cut = s; cut < e; cut += maxChars) {
+        const piece = slicedParagraph(paragraph, cut, Math.min(cut + maxChars, e))
+        if (piece) pieces.push(piece)
+      }
+      continue
+    }
+    if (start < 0) start = s
+    end = e
+  }
+  flush()
+  return pieces
+}
+
+/**
+ * The parts of a book's text (research R9), numbered from `firstPartIndex`: one part per `chapterIndex`, split at
+ * paragraph boundaries when it holds more than `maxChars` characters, and a single larger paragraph at sentence
+ * boundaries. Each paragraph gets its `partIndex`.
+ */
+export function planParts(paragraphs: Iterable<TextParagraph>, maxChars = PART_MAX_CHARS, firstPartIndex = 0): TextPart[] {
+  const planner = createPartPlanner(maxChars, firstPartIndex)
+  const parts: TextPart[] = []
+  for (const paragraph of paragraphs) parts.push(...planner.push(paragraph))
+  parts.push(...planner.finish())
+  return parts
+}
+
+/** `planParts` fed one paragraph at a time: the same parts, each handed out as soon as it can no longer grow. */
+export interface PartPlanner {
+  /** The parts this paragraph closed (none, usually). */
+  push(paragraph: TextParagraph): TextPart[]
+  /** The last part, if any. */
+  finish(): TextPart[]
+  /** Parts opened so far (closed + the one still open). */
+  readonly partsOpened: number
+}
+
+/**
+ * The streaming form of `planParts` (the phone reads a book one chapter / range at a time and never holds it whole,
+ * research R9). Fed the same paragraphs in the same order, it yields exactly the parts `planParts` returns.
+ */
+export function createPartPlanner(maxChars = PART_MAX_CHARS, firstPartIndex = 0): PartPlanner {
+  let opened = 0
+  let current: TextPart | null = null
+  let size = 0
+  return {
+    get partsOpened() {
+      return opened
+    },
+    push(raw) {
+      if (!raw.text.trim()) return []
+      const closed: TextPart[] = []
+      const pieces = raw.text.length > maxChars ? splitForPart(raw, maxChars) : [raw]
+      for (const piece of pieces) {
+        if (
+          current &&
+          (current.chapterIndex !== piece.chapterIndex || (current.paragraphs.length > 0 && size + piece.text.length > maxChars))
+        ) {
+          closed.push(current)
+          current = null
+        }
+        if (!current) {
+          current = { partIndex: firstPartIndex + opened, chapterIndex: piece.chapterIndex, paragraphs: [] }
+          opened += 1
+          size = 0
+        }
+        current.paragraphs.push({ ...piece, partIndex: current.partIndex })
+        size += piece.text.length
+      }
+      return closed
+    },
+    finish() {
+      const last = current
+      current = null
+      return last ? [last] : []
+    },
+  }
 }

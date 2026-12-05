@@ -48,6 +48,9 @@ export default defineConfig({
     ],
   },
   plugins: [scanDesktopUiForTailwind(), tailwindcss(), react()],
+  // Spec 020-5: the book index worker is a module worker, so the Vietnamese / Thai word lists stay lazy chunks
+  // (the default `iife` would inline them into the worker).
+  worker: { format: 'es' },
   build: {
     outDir: 'web-dist',
     emptyOutDir: true,

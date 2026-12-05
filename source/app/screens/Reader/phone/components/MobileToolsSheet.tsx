@@ -1,4 +1,4 @@
-import { longPressAction, rowTapAction, toolsForFormat, type PhoneToolId, type ToolListing } from '@core'
+import { longPressAction, rowTapAction, toolsForFormat, type MessageKey, type PhoneToolId, type ToolListing } from '@core'
 import { useT } from '../../../../i18n'
 import { withLongPress } from '../../../../platforms/longPress'
 import { usePhoneReaderChromeStore } from '../logic/phoneReaderChromeStore'
@@ -12,6 +12,9 @@ import { GROUP_LABEL, TOOL_LABEL, toolIcon } from './phoneToolMeta'
  * like the computer's toolbar; an empty group is left out. A tap picks a tool (the panel closes at once); a long-press
  * picks it AND opens its options (when it has some). A tool that cannot run now is listed with its reason: with a fix,
  * a tap asks to fix it; without one, a tap does nothing.
+ *
+ * Spec 020-6: Read Aloud is an ACTION, not a tool — its row starts reading (or stops it while on) and closes the panel;
+ * it never becomes the active tool, so no chip shows and the other tools keep working (FR-019e).
  */
 export function MobileToolsSheet({
   surface,
@@ -26,6 +29,9 @@ export function MobileToolsSheet({
   const t = useT()
   const activeTool = usePhoneReaderChromeStore((s) => s.activeTool)
   const pickTool = usePhoneReaderChromeStore((s) => s.pickTool)
+  const closeLayer = usePhoneReaderChromeStore((s) => s.closeLayer)
+  const readAloud = surface.readAloud
+  const readAloudOn = readAloud !== undefined && readAloud.status !== 'idle'
   const groups = toolsForFormat(surface.format, surface.tools.availability)
 
   return (
@@ -37,15 +43,31 @@ export function MobileToolsSheet({
               {t(GROUP_LABEL[group])}
             </h3>
             <div role="radiogroup" aria-labelledby={`phone-tools-${group}`} className="flex flex-col">
-              {tools.map((listing) => (
-                <ToolRow
-                  key={listing.def.id}
-                  listing={listing}
-                  active={activeTool === listing.def.id}
-                  onPick={(withOptions) => pickTool(listing.def.id, withOptions)}
-                  onFix={() => onFix(listing.def.id)}
-                />
-              ))}
+              {tools.map((listing) =>
+                listing.def.id === 'speech' && readAloud ? (
+                  <ToolRow
+                    key="speech"
+                    listing={listing}
+                    active={readAloudOn}
+                    label={readAloudOn ? 'reader.phone.readAloud.stopRow' : 'reader.phone.readAloud.start'}
+                    onPick={() => {
+                      closeLayer('tools')
+                      if (readAloudOn) readAloud.stop()
+                      else readAloud.start()
+                    }}
+                    action
+                    onFix={() => onFix('speech')}
+                  />
+                ) : (
+                  <ToolRow
+                    key={listing.def.id}
+                    listing={listing}
+                    active={activeTool === listing.def.id}
+                    onPick={(withOptions) => pickTool(listing.def.id, withOptions)}
+                    onFix={() => onFix(listing.def.id)}
+                  />
+                ),
+              )}
             </div>
           </section>
         ))}
@@ -57,11 +79,17 @@ export function MobileToolsSheet({
 function ToolRow({
   listing,
   active,
+  label,
+  action = false,
   onPick,
   onFix,
 }: {
   listing: ToolListing
   active: boolean
+  /** Overrides the tool's name (Read Aloud: "Read aloud" / "Stop reading aloud"). */
+  label?: MessageKey
+  /** An action row (Read Aloud): a long-press does the same as a tap. */
+  action?: boolean
   onPick: (withOptions: boolean) => void
   onFix: () => void
 }) {
@@ -77,8 +105,12 @@ function ToolRow({
   }
   const longPress = withLongPress<HTMLButtonElement>((event) => {
     event.preventDefault()
-    const action = longPressAction('row', def.id, availability)
-    if (action === 'pick' || action === 'pick-with-options') onPick(action === 'pick-with-options')
+    if (action) {
+      if (tap === 'pick') onPick(false)
+      return
+    }
+    const longPressed = longPressAction('row', def.id, availability)
+    if (longPressed === 'pick' || longPressed === 'pick-with-options') onPick(longPressed === 'pick-with-options')
   })
 
   return (
@@ -101,7 +133,7 @@ function ToolRow({
         <MobileReaderIcon name={toolIcon(def.id)} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[15px] font-semibold">{t(TOOL_LABEL[def.id])}</span>
+        <span className="truncate text-[15px] font-semibold">{t(label ?? TOOL_LABEL[def.id])}</span>
         {reason ? <span className="text-[12px] leading-snug text-lib-muted">{reason}</span> : null}
       </span>
       {active ? <MobileReaderIcon name="check" size={20} className="shrink-0 text-lib-accent" /> : null}

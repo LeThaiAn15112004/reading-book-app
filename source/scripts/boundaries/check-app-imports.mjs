@@ -9,6 +9,9 @@
 //       check-mobile-ui-graph.
 //   R11 Node-only host adapters (`platforms/electron/host-adapters`) are imported only from the Desktop side.
 //   R12 UI code imports an adapter without its suffix: no `*.electron` / `*.native` import outside `source/app/platforms`.
+//   R13 (spec 023) The ad packages (`react-native-google-mobile-ads`, `expo-tracking-transparency`, `expo-network`) are
+//       imported only by the React Native host: `platforms/native/host/**` and `platforms/native/routes/**`. The shared
+//       UI and the WebView bridge reach ads only through `@app/platforms/ads`.
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import {
@@ -20,6 +23,14 @@ const MOBILE_SKIP = new Set(['node_modules', 'dist', 'web-dist', '.expo', 'andro
 const SUFFIXED = /\.(electron|native)(\.[cm]?[jt]sx?)?$/
 const MOBILE_FORBIDDEN_PACKAGES = ['electron', 'better-sqlite3']
 const MOBILE_HOST_FORBIDDEN_PACKAGES = ['react-dom']
+/** Spec 023 (R13): packages only the React Native host's ad code may import. */
+export const AD_PACKAGES = ['react-native-google-mobile-ads', 'expo-tracking-transparency', 'expo-network']
+
+/** Whether a file may import an ad package: inside `platforms/native/host` or `platforms/native/routes`. */
+export function mayImportAdPackages(file, native = mobileDir) {
+  if (!isInside(file, native)) return false
+  return /^(host|routes)\//.test(path.relative(native, file).replaceAll('\\', '/'))
+}
 
 /** The two SQL driver adapters and the core port each one implements (R6). */
 export const DRIVER_ADAPTERS = [
@@ -82,6 +93,9 @@ export function checkAppImports({
         if (MOBILE_FORBIDDEN_PACKAGES.includes(pkg) || (area === 'host' && MOBILE_HOST_FORBIDDEN_PACKAGES.includes(pkg))) {
           violations.push(violation('R8', file, line, specifier, 'Mobile code imports no electron, no better-sqlite3 and (host) no DOM library'))
         }
+      }
+      if (pkg && AD_PACKAGES.includes(pkg) && !mayImportAdPackages(file, native)) {
+        violations.push(violation('R13', file, line, specifier, 'ad packages are imported only by platforms/native/host or platforms/native/routes (spec 023); use @app/platforms/ads'))
       }
       const intoHostAdapters = (target && isInside(target, hostAdapters)) || specifier.startsWith('@core/host-adapters')
       if (intoHostAdapters && side !== 'electron' && !allowedHostAdapterUsers.has(rel(file))) {

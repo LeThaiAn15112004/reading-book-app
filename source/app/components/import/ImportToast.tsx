@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { isMobileHost } from '../../platforms/host'
+import { useAdBlocker } from '../../hooks/app/useAdBlocker'
 
 export type ImportToastVariant = 'success' | 'error' | 'info'
 
@@ -46,6 +47,8 @@ export function ImportToast({
   onClose,
 }: ImportToastProps) {
   const hideAfterMs = durationMs ?? (action ? 6000 : 2800)
+  // Spec 023: a toast over the phone screen hides the banner while shown.
+  useAdBlocker(open)
   useEffect(() => {
     if (!open) return
     const id = window.setTimeout(onClose, hideAfterMs)

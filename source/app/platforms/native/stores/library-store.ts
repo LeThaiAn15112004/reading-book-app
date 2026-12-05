@@ -8,12 +8,17 @@
  *   - `sha256` is unique, lowercase hex, the same SHA-256 of the file bytes Desktop uses;
  *   - `file_path` is relative, `books/{id}/file`, never absolute (absolute paths change after iOS app updates);
  *   - `cover_path` is relative, `covers/{id}.png`, or absent;
- *   - `file_format` is `epub`, `pdf`, `txt` or `md`;
+ *   - `file_format` is `epub`, `pdf`, `txt`, `md` or (spec 022) one of the audio formats of the shared schema;
  *   - `signatureStatus` stays absent (not checked; Mobile never verifies signatures).
  */
 import {
   Book,
   STARTED_LOCATION_LABEL,
+  audioProgressPatch,
+  bookIndexStatements,
+  isAudioFormat,
+  overlayStatements,
+  parseAudioProgress,
   isDocumentFormat,
   isPersistedLocationJson,
   libraryCodec,
@@ -37,7 +42,8 @@ export type CollectionListItem = libraryCodec.CollectionListItem
 const queryOne = async <Row>(db: SqlDriver, statement: SqlStatement): Promise<Row | undefined> =>
   (await db.query<Row>(statement.sql, statement.params))[0]
 
-export const MOBILE_BOOK_FORMATS = ['epub', 'pdf', 'txt', 'md'] as const
+/** Spec 022: audiobooks too — one copied file (`books/{id}/file`), never a multi-track book. */
+export const MOBILE_BOOK_FORMATS = ['epub', 'pdf', 'txt', 'md', 'mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac', 'ogg', 'opus'] as const
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const SHA256 = /^[0-9a-f]{64}$/
@@ -62,6 +68,16 @@ export function assertMobileBookRules(book: Book): void {
   if (book.coverPath !== undefined && book.coverPath !== bookCoverPath(book.id)) fail('cover_path', `cover_path must be "${bookCoverPath(book.id)}" or absent`)
   if (!(MOBILE_BOOK_FORMATS as readonly string[]).includes(book.format)) fail('file_format', `Mobile stores only ${MOBILE_BOOK_FORMATS.join(', ')}, not ${book.format}`)
   if (book.signature !== undefined) fail('signatureStatus', 'Mobile never checks signatures, so signatureStatus stays absent')
+}
+
+/**
+ * A list row; an audiobook's summary comes from its listening progress (spec 022, research R13: core
+ * `audioSessionSummaryFromState`), so a listened audiobook reaches "recent" and Continue Reading. Phone only.
+ */
+function listItemOf(row: BookRow, authorNames: string): BookListItem {
+  const item = libraryCodec.bookListItemFromRow(row, authorNames)
+  if (!isAudioFormat(row.file_format)) return item
+  return { ...item, session: libraryCodec.audioSessionSummaryFromState(parseReadingState(row.reading_state_json)) }
 }
 
 export class MobileLibraryStore implements LibraryStore {
@@ -108,6 +124,9 @@ export class MobileLibraryStore implements LibraryStore {
    */
   async deleteCascade(bookId: string): Promise<void> {
     await this.db.transaction([
+      // Spec 020-5: the book's text index (its FTS rows follow by trigger) and index state.
+      bookIndexStatements.deleteBookChunks(bookId),
+      bookIndexStatements.deleteBookIndexState(bookId),
       q.deleteNotesOfBook(bookId),
       q.deleteCollectionLinksOfBook(bookId),
       q.deleteBookAuthors(bookId),
@@ -130,13 +149,13 @@ export class MobileLibraryStore implements LibraryStore {
     const statement = q.selectAllBooksNewestFirst()
     const rows = await this.db.query<BookRow>(statement.sql, statement.params)
     const authors = await this.allAuthorNames()
-    return rows.filter((row) => isDocumentFormat(row.file_format)).map((row) => libraryCodec.bookListItemFromRow(row, authors.get(row.id) ?? ''))
+    return rows.filter((row) => isDocumentFormat(row.file_format)).map((row) => listItemOf(row, authors.get(row.id) ?? ''))
   }
 
   async getItem(id: string): Promise<BookListItem | undefined> {
     const row = await queryOne<BookRow>(this.db, q.selectBookById(id))
     if (!row || !isDocumentFormat(row.file_format)) return undefined
-    return libraryCodec.bookListItemFromRow(row, await this.authorNamesForBook(id))
+    return listItemOf(row, await this.authorNamesForBook(id))
   }
 
   async authorNamesForBook(bookId: string): Promise<string> {
@@ -157,6 +176,15 @@ export class MobileLibraryStore implements LibraryStore {
 
   /** "Read again" (spec 013): status `reading`, the `Started` label and 0 %, other reading-state keys kept — ONE transaction. */
   async restartBook(bookId: string, now = new Date().toISOString()): Promise<void> {
+    const row = await queryOne<{ file_format: string; reading_state_json: string }>(this.db, overlayStatements.selectFormatAndReadingState(bookId))
+    if (row && isAudioFormat(row.file_format)) {
+      // Spec 022 (research R13): an audiobook also starts again from 0 s (speed kept), in the SAME transaction; core
+      // `restartReading` itself is unchanged.
+      const rate = parseAudioProgress(parseReadingState(row.reading_state_json))?.playbackRate ?? 1
+      const patch = audioProgressPatch({ positionSeconds: 0, playbackRate: rate, chapterId: null }, now)
+      await this.db.transaction([...q.restartReading(bookId, now), overlayStatements.updateAudioProgress(bookId, JSON.stringify(patch), now)])
+      return
+    }
     await this.db.transaction(q.restartReading(bookId, now))
   }
 

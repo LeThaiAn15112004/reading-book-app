@@ -14,5 +14,7 @@ export interface BookChunkJob {
 export type BookChunkControlMessage = { type: 'opening'; opening: boolean }
 
 export type BookChunkWorkerMessage =
+  /** Spec 020-5: a part is written or skipped; `partsDone` of `partsTotal`. */
+  | { type: 'progress'; partsDone: number; partsTotal: number }
   | { type: 'done'; chunkCount: number }
   | { type: 'error'; message: string }

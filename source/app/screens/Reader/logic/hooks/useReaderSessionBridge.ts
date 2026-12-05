@@ -11,6 +11,12 @@ import {
 } from '../session/useReadingSessionAutosave'
 import { getT } from '../../../../i18n'
 
+/**
+ * Spec 023: the save that ran when the Reader left its book by any way other than `leaveToLibrary` (Android Back,
+ * another route): the natural-break tracker awaits it before an interstitial, never showing one before the save.
+ */
+export { lastSessionFlush } from '../../../../hooks/reader/useReadingSessionAutosave'
+
 /** Footer label + Library progress for a PDF page (percent = pages read, 0–100). */
 function pdfSessionMeta(state: PdfNavState) {
   return {

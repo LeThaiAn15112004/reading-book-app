@@ -17,7 +17,7 @@ import { MobileLibraryHeader } from './MobileLibraryHeader'
 import { PhoneBrowseToolbar } from './PhoneBrowseToolbar'
 import { PhoneFilterChips } from './PhoneFilterChips'
 import { PhoneContinueCarousel } from './PhoneContinueCarousel'
-import { AdSlot } from './AdSlot'
+import { PhoneAdSlot } from '../../../components/ads/PhoneAdSlot'
 
 export type MobileLibraryHubProps = LibraryHubProps & {
   /** "Read again" on a finished book (spec 013 US1): restart it at the beginning, then open it. */
@@ -205,7 +205,7 @@ export default function MobileLibraryHub({
           onRemove={() => onBulkRemove(selectedIds.slice())}
         />
       ) : (
-        <AdSlot />
+        <PhoneAdSlot screen="libraryHub" />
       )}
       {chooserOpen && selecting ? (
         <BulkCollectionChooser

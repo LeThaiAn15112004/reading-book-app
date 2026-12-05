@@ -4,6 +4,7 @@ import { useT } from '../../../i18n'
 import { withLongPress } from '../../../platforms/longPress'
 import { BookCover, BookMenuButton, type BookMenuPoint, type BookSelection } from '../components'
 import { SelectionMark } from '../components/book/LibraryIcons'
+import { AudiobookMarker } from '../components/book/AudiobookMarker'
 
 export type MobileBookListProps = {
   books: LibraryBook[]
@@ -63,6 +64,7 @@ export function MobileBookList({ books, onOpen, onBookMenu, inserted, leadCount 
                   {book.title}
                 </span>
                 <span className="truncate text-[12px] text-lib-faint">{book.author}</span>
+                <AudiobookMarker book={book} />
                 {progress !== undefined ? (
                   <span
                     className="mt-1 block h-1 w-full max-w-40 overflow-hidden rounded-full bg-lib-chip"

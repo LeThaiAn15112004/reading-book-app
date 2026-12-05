@@ -76,6 +76,20 @@ for Chinese, Japanese and Thai, and on R3 for Vietnamese.
 ship our own CJK / Thai dictionaries (megabytes of data, while ICU already has them); an ML segmenter (memory, model
 size, licences).
 
+**Update 2026-12-04 (owner decision, T005)**: measured against the reference passages, plain ICU segments gave
+zh −6.8 %, ja +17.2 %, th +14.1 % (SC-502 asks ≤ 5 %). ICU's units are finer or coarser than the dictionary unit of
+the hand-split conventions, so the rule brings them to that unit:
+- `ja`: kana that continues a Han stem, and a て / た / たり ending after kana, join the word before them; particles never
+  do (convention "a verb with its inflection ending is one word") → +3.7 %;
+- `zh`: 的 / 了 / 着 at the end of a segment, and a measure word after a one-character numeral, split off, except a
+  short list of dictionary words ending in them (convention "measure words and aspect particles are separate") → −2.8 %;
+- `th`: adjacent ICU segments are joined by forward longest match (≤ 4) against a Thai word list, `ๆ` joins the word
+  it repeats, an abbreviation (`พ.ศ.`) is one word → +3.9 %. The list is the Thai headwords of English Wiktionary
+  (Wiktextract extract, CC BY-SA 4.0 like R3's list; the owner chose it): `text/words/data/th-words.ts`, 16 068
+  entries, built by `source/scripts/build-th-words.mjs`, lazily imported only when a Thai run appears. Every headword is
+  kept, not only those ICU splits today, so the list does not depend on the ICU version.
+These are part of `WORD_RULE_VERSION` 1.
+
 ## R3 — Vietnamese compounds
 
 **Decision**: forward longest match over syllables, up to 4 syllables, against a list of multi-syllable Vietnamese

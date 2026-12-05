@@ -96,13 +96,14 @@ function tool(
 
 /**
  * The parent spec's tool inventory, rows with a ✓ in its "020" column; order inside a group = the computer's toolbar
- * order. Shipped today: the six Mark text tools (spec 019 + 020-2), Freehand, Shapes and the Eraser (020-3) and the
- * Typewriter (020-4).
+ * order. Shipped today: Read Aloud (020-6, EPUB), the six Mark text tools (spec 019 + 020-2), Freehand, Shapes and the
+ * Eraser (020-3) and the Typewriter (020-4).
  */
 export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('edit', 'navigate', ['txt'], 'action'),
   tool('search', 'navigate', ALL, 'action'),
-  tool('speech', 'navigate', ['epub'], 'action'),
+  // Spec 020-6: Read Aloud is an action — a tap starts / stops reading; it never becomes the active tool (FR-019e).
+  tool('speech', 'navigate', ['epub'], 'action', true),
   tool('translate', 'navigate', ALL, 'action'),
   tool('highlight', 'mark', ALL, 'mark', true),
   tool('underline', 'mark', ALL, 'mark', true),

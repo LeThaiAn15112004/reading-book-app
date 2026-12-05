@@ -24,6 +24,27 @@ const option = (name) => {
   return i >= 0 ? args[i + 1] : undefined
 }
 
+/** The migration text without its FTS5 tables, the triggers that write them and the `app_meta` FTS flag row. */
+function withoutFts5(sql) {
+  return sql
+    .replace(/CREATE VIRTUAL TABLE\s+(\w+)\s+USING\s+fts5\s*\([\s\S]*?\);/gi, '')
+    .replace(/CREATE TRIGGER\s+\w+[\s\S]*?\bEND;/gi, (trigger) => (/_fts\b/.test(trigger) ? '' : trigger))
+    .replace(/INSERT INTO app_meta[^;]*'book_index\.fts'[^;]*;/gi, '')
+}
+
+function tryApply(db, file, sql) {
+  db.exec('BEGIN')
+  try {
+    db.exec(sql)
+    db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(file, 'dump')
+    db.exec('COMMIT')
+    return true
+  } catch {
+    db.exec('ROLLBACK')
+    return false
+  }
+}
+
 export function migratedDesktopDatabase() {
   const db = new DatabaseSync(':memory:')
   db.exec('CREATE TABLE schema_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, applied_at TEXT NOT NULL)')
@@ -41,6 +62,13 @@ export function migratedDesktopDatabase() {
     } catch (error) {
       db.exec('ROLLBACK')
       const message = String(error?.message ?? error)
+      // An FTS5 migration is applied again without its FTS5 objects (spec 020-5: 021 / 031 also create `book_chunks`
+      // and `book_index_state`, which Mobile's 002 must match); when that fails too, it is skipped.
+      const stripped = /fts5/i.test(message) ? withoutFts5(sql) : null
+      if (stripped !== null && tryApply(db, file, stripped)) {
+        applied.push(`${file} (without FTS5)`)
+        continue
+      }
       // Only an FTS5-only migration, or one that alters what such a migration created, may be skipped.
       if (/fts5|no such table: audio_transcript/i.test(message)) skipped.push(`${file} (${message})`)
       else throw new Error(`${file}: ${message}`)

@@ -134,4 +134,25 @@ export const en = {
     externalLink: 'Links to other sites do not open in this release.',
     formatUnsupported: 'This book’s format does not open on the phone.',
   },
+  /** Spec 020-6: Read Aloud on the phone (`contracts/phone-read-aloud-ui.md` "Strings"). */
+  readAloud: {
+    start: 'Read aloud',
+    stopRow: 'Stop reading aloud',
+    play: 'Play',
+    pause: 'Pause',
+    stop: 'Stop reading aloud',
+    speed: 'Reading speed {rate}',
+    strip: 'Read aloud controls',
+    noVoice: {
+      title: 'No voice for {language} on this phone',
+      settings: 'Open voice settings',
+      default: 'Read with the default voice',
+    },
+    voiceFallback: 'No voice for {language}: reading with the default voice',
+    noEngine: 'This phone has no text-to-speech engine',
+    unavailable: 'Read aloud needs the latest version of the app',
+    endOfBook: 'End of the book',
+    stopped: 'Reading aloud stopped',
+    nothingHere: 'Nothing to read here',
+  },
 } as const

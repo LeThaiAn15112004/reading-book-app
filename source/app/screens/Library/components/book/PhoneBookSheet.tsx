@@ -1,6 +1,7 @@
 import { continueAction } from '@core'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useT } from '../../../../i18n'
+import { useAdBlocker } from '../../../../hooks/app/useAdBlocker'
 import { BookCover } from './BookCover'
 import { CheckIcon, type BookItemMenuProps } from './BookItemMenu'
 
@@ -42,6 +43,8 @@ export function PhoneBookSheet({
   onRemove,
 }: PhoneBookSheetProps) {
   const t = useT()
+  // Spec 023: the sheet is not in the back-close stack; the banner hides while it is mounted.
+  useAdBlocker(true)
   const [collectionsOpen, setCollectionsOpen] = useState(false)
   const [dragY, setDragY] = useState(0)
   const drag = useRef<{ startY: number; startTime: number; pointerId: number } | null>(null)

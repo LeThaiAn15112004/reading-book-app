@@ -137,7 +137,8 @@ into: scripts do it for you.
   `spike:collections:main` (spec 015: the real `SqliteLibraryStore` collection methods on the migrated schema — bulk add order / skips / rollback, remove → sortOrder → add restores the order, 50-book timing),
   `spike:annotations:perf` (SC-001 / SC-004 figures on the real better-sqlite3: re-launches itself with the app's Electron binary in `ELECTRON_RUN_AS_NODE` mode; fails when a figure is over its limit),
   `spike:import:timing` (spec 016: the `READMATE_TIMING=1` log as a per-step table, `--label baseline|after`, fails on any field that could name a book), `spike:import:parity` (new import pipeline vs `spikes/import/fixtures/baseline-rows.json`), `spike:import:queue` (the real `importQueueStore` with a fake host), `spike:import:cleanup` (cancelled / failed imports + startup sweep leave nothing, SC-006),
-  `spike:open:limits` (spec 017: the real `readerOpeningStore` with a fake clock — 20 s per step of foreground time, 3 s saved-position fallback, leaving, stale tokens, one retry, timing lines), `spike:open:content` (spec 017: the real Main read of a book on temp files — PDF-only SHA-256, no extra copy, `file_changed` by size, retryable / offline codes)
+  `spike:open:limits` (spec 017: the real `readerOpeningStore` with a fake clock — 20 s per step of foreground time, 3 s saved-position fallback, leaving, stale tokens, one retry, timing lines), `spike:open:content` (spec 017: the real Main read of a book on temp files — PDF-only SHA-256, no extra copy, `file_changed` by size, retryable / offline codes),
+  `spike:search:index` (spec 020-5: migration 031 on a populated 030 database, the real chunk worker on an EPUB / PDF / TXT / MD on the real better-sqlite3 — trigram candidates + exact matcher, the ordered scan for queries under 3 characters, delete cascade; re-launches itself with the app's Electron binary in `ELECTRON_RUN_AS_NODE` mode), `spike:wordcount:rule` (spec 020-5: words per language and per chapter range from the index on a mixed EPUB, Markdown sections at each heading)
 
 Core (`source/core`): `npm run sdk:typecheck`, `npm run sdk:typecheck:tests`, `npm run sdk:test` (vitest; a single file:
 `cd source/core && npx vitest run tests/text/chunk-text.test.ts`), `npm run sdk:test:watch`. There is no separate core
@@ -145,7 +146,7 @@ build any more: the apps consume its source through the `@core` alias.
 
 Mobile app (`source/app/platforms/native`, see its `README.md`): `npm run build:web` (WebView UI → `web-dist/`, gitignored,
 then copied into the local-server module), `npm run dev:web` (watch), `npm run dev:mobile` (Expo Go, development only),
-`npm run android` (native build with the local server), `mobile:typecheck` (Expo host: root `tsconfig.json`),
+`npm run android` (builds the WebView UI, then the native build with the local server — `expo run:android` alone packages whatever UI is already in `ui-assets/web-ui`), `mobile:typecheck` (Expo host: root `tsconfig.json`),
 `mobile:typecheck:web` (WebView side: `tsconfig.native.json`), `mobile:test` (vitest: host services, bridge, stores,
 contract fixtures), `mobile:lint` (the native folder keeps its own Expo ESLint config).
 
@@ -512,6 +513,33 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   `settings-choice-row`; token `--lib-danger`). Feature `uiDensity` is unavailable on the phone (Density hidden, sizes
   fixed). About shows the installed version (`updatesStore` → `getAppInfo`) and only rows with a real destination
   (`@core/config` `app-links.ts`: Privacy Policy URL); the phone's Updates card opens the store (`storePageUrl(platform)`).
+- **Phone ads (spec 023, `specs/023-mobile-ads/`, map in `docs/implementation_plan/mobile_ads.md`)**: Google AdMob on the
+  phone only — a 320 × 50 banner in a reserved 50 dp slot (`components/ads/PhoneAdSlot.tsx`, 8 dp above and below,
+  `--lib-slot-bg`) on the Library hub, the collections list and a collection's page, and at most one interstitial at a
+  natural break (leaving a book the Back way for the Library, after enough reading). **Switch**:
+  `platforms/native/ads/ads.config.json` `enabled` — `false` in every commit (gate test `native/tests/ads-config.test.ts`);
+  ids `"xxx"` / invalid → the root `app.config.js` uses Google's sample app ids and a release build has no ads
+  (`no_ids`), a development build uses test unit ids. Layers: core pure rules `src/ads/` (usage record
+  `readmate.adUsage.v1` — NOT an app setting, Reset App Settings never touches it; threshold, banner visibility,
+  `interstitialDecision`, entitlement `free`) + `config/ads.ts` → renderer `hooks/app/adsStore.ts` (zustand) +
+  `adBreakTracker.ts` + `useAdBlocker` → adapter `platforms/ads.{native,electron}.ts` (Desktop: no-op, reason
+  `platform`) → bridge `native/bridge/ads.ts` → host service `native/host/ads-service.ts` (`ads.*`, event `ads`) →
+  `host/ads-sdk.ts` (the ONLY file that loads the packages, guarded `require`; `null` in Expo Go) +
+  `host/AdBannerOverlay.tsx` (native banner drawn over the WebView at the slot's rectangle). Rules not to
+  "simplify": **hide-first** — the store hides synchronously (`setBanner({ seq, visible: false })`) on a route change
+  (history wrapper), a new back-close layer, select mode, an opening, a blocker, BEFORE the next screen paints, and
+  declares again on the next frame with a higher `seq`; the host ignores any `seq` ≤ its last hide and also hides on
+  every WebView navigation / remount, background and keyboard; a hidden banner is **unmounted**, never transparent;
+  **threshold first** (3 days of use over ≥ 3 calendar days by default): before it only `status()` is called — no
+  consent form, no request; consent (UMP) only on the Library hub with nothing open; **no targeting** — the only request
+  option is `requestNonPersonalizedAdsOnly`, nothing about books ever reaches the host (`showInterstitial()` takes no
+  argument); the interstitial waits for the Reader's save (`lastSessionFlush()`, ≤ 3 s, else no ad); never on launch /
+  return from background / while audio or Read Aloud plays / after a failed opening or a removed book. The host imports
+  no `@core`; ad packages only in `platforms/native/{host,routes}/**` (boundaries **R13**); `check:build-split` and
+  `check:desktop-package` fail on any ad reference in the Desktop bundle / `app.asar`. More → Privacy shows
+  "Privacy & ad choices" only when the consent tool requires it. Checks: SDK `tests/ads/*`, `mobile:test`
+  (`ads-service`, `ads-config`, `app-config`), the build checks, device runs M0–M14 in
+  `specs/023-mobile-ads/m0-results.md`; `EXPO_PUBLIC_ADS_M0=1` (development build) turns on the M0 harness.
 - **Dependency rules** are enforced by `source/scripts/boundaries/` (`npm run check:boundaries`); `check:build-split`
   proves the two bundles share no host code.
 ### AI port

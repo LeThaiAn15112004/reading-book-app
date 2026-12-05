@@ -39,7 +39,8 @@ describe('NativeAudioElement', () => {
     const el = new NativeAudioElement()
     const seen = record(el)
     el.src = nativeAudioSource(bookId)
-    await host.settle()
+    // The open round-trip crosses several queued messages: wait until it answered (metadata or an error), not a fixed time.
+    for (let i = 0; i < 100 && !seen.includes('loadedmetadata') && !seen.includes('error'); i++) await host.settle()
     return { el, seen }
   }
 
@@ -94,19 +95,27 @@ describe('NativeAudioElement', () => {
   })
 
   it('the position mirror extrapolates by wall clock × rate while playing, and time events correct it', async () => {
+    // Only Date is faked (the host still delivers on real timers), so wall time moves only when the test says so.
+    const start = Date.now()
+    vi.useFakeTimers({ now: start, toFake: ['Date'] })
     const { el } = await opened()
     el.playbackRate = 2
     await el.play()
     await host.settle()
-    const now = Date.now()
-    vi.useFakeTimers({ now, toFake: ['Date'] })
-    vi.setSystemTime(now + 3_000)
-    expect(el.currentTime).toBeCloseTo(6, 1)
-    vi.useRealTimers()
-    host.audio.advance(10)
+    expect(el.currentTime).toBe(0)
+    vi.setSystemTime(start + 3_000)
+    expect(el.currentTime).toBeCloseTo(6, 6)
+    host.audio.advance(10) // the native player says 20 s (10 s × 2)
     await host.settle()
-    expect(el.currentTime).toBeGreaterThanOrEqual(20)
-    expect(el.currentTime).toBeLessThan(20.5)
+    expect(el.currentTime).toBe(20)
+    vi.setSystemTime(start + 3_500)
+    expect(el.currentTime).toBeCloseTo(21, 6)
+    el.pause()
+    await host.settle()
+    // Paused: the position the native player reports (this fake does not move with wall time) and no more extrapolation.
+    expect(el.currentTime).toBe(20)
+    vi.setSystemTime(start + 10_000)
+    expect(el.currentTime).toBe(20)
   })
 
   it('timeupdate on each native time event', async () => {

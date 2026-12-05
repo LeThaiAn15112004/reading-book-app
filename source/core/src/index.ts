@@ -72,6 +72,16 @@ export * as txtCodec from './db/txt/codec.js'
 export * as txtStatements from './db/txt/statements.js'
 export * as overlayCodec from './db/overlay/codec.js'
 export * as overlayStatements from './db/overlay/statements.js'
+export * as bookIndexCodec from './db/book-index/codec.js'
+export * as bookIndexStatements from './db/book-index/statements.js'
+export type {
+  BookChunkRow,
+  BookChunkValues,
+  BookIndexState,
+  BookIndexStateRow,
+  BookIndexStatus,
+  SkippedPart,
+} from './db/book-index/codec.js'
 export { assertMigrationOrder, planMigrations, splitSqlStatements } from './db/migrations.js'
 export type { Migration, MigrationPlan } from './db/migrations.js'
 export * from './persistence/index.js'
@@ -114,6 +124,8 @@ export * from './readers/index.js'
 export * from './audio/index.js'
 export * from './attachments/index.js'
 export * from './transcription/index.js'
+// Phone ads (spec 023): pure rules
+export * from './ads/index.js'
 
 // Reference adapters
 export {

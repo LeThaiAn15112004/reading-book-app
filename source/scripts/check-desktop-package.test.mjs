@@ -4,7 +4,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { checkPackagedPaths, forbiddenReason, listAsar, REQUIRED } from './check-desktop-package.mjs'
+import {
+  adReferencesIn,
+  adReferencesInAsar,
+  checkPackagedPaths,
+  forbiddenReason,
+  listAsar,
+  readAsarFile,
+  REQUIRED,
+} from './check-desktop-package.mjs'
 import { resolvePackaged } from './desktop-package-deps.mjs'
 
 describe('check-desktop-package', () => {
@@ -96,6 +104,55 @@ describe('check-desktop-package', () => {
       const file = path.join(dir, 'app.asar')
       writeFileSync(file, Buffer.concat([head, json, Buffer.from('xy')]))
       assert.deepEqual(listAsar(file).sort(), ['a/b.js', 'c.txt'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  // Spec 023 (FR-002, SC-007): no ad package and no ad reference in the Desktop package.
+  test('ad packages are refused', () => {
+    for (const p of [
+      'node_modules/react-native-google-mobile-ads/package.json',
+      'node_modules/expo-tracking-transparency/package.json',
+      'node_modules/expo-network/build/Network.js',
+    ]) {
+      assert.match(forbiddenReason(p) ?? '', /package/, p)
+    }
+  })
+
+  test('an ad reference in the app code inside app.asar is found; third-party code and clean files pass', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'asar-ads-'))
+    try {
+      const parts = [
+        ['dist/assets/index.js', 'const unit="ca-app-pub-0000000000000000/0000000000";'],
+        ['dist/assets/clean.js', 'console.log("no ads here")'],
+        ['dist/index.html', '<html></html>'],
+        ['node_modules/some-lib/index.js', 'googleads'],
+      ]
+      const files = {}
+      let offset = 0
+      const blobs = []
+      for (const [p, text] of parts) {
+        const bytes = Buffer.from(text)
+        const segs = p.split('/')
+        let node = files
+        for (const seg of segs.slice(0, -1)) node = (node[seg] ??= { files: {} }).files
+        node[segs[segs.length - 1]] = { size: bytes.length, offset: String(offset) }
+        offset += bytes.length
+        blobs.push(bytes)
+      }
+      const json = Buffer.from(JSON.stringify({ files }))
+      const head = Buffer.alloc(16)
+      head.writeUInt32LE(4, 0)
+      head.writeUInt32LE(json.length + 8, 4)
+      head.writeUInt32LE(json.length + 4, 8)
+      head.writeUInt32LE(json.length, 12)
+      const file = path.join(dir, 'app.asar')
+      writeFileSync(file, Buffer.concat([head, json, ...blobs]))
+      assert.equal(readAsarFile(file, 'dist/assets/clean.js')?.toString('utf8'), 'console.log("no ads here")')
+      assert.deepEqual(adReferencesInAsar(file), ['dist/assets/index.js: "ca-app-pub-"'])
+      assert.deepEqual(adReferencesIn('import "react-native-google-mobile-ads"; AdsConsent'), ['google-mobile-ads', 'AdsConsent'])
+      assert.deepEqual(adReferencesIn('nothing to see'), [])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

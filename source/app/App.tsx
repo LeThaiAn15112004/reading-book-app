@@ -28,11 +28,16 @@ import { ReaderRoute } from './screens/ReaderRoute'
 import { SettingsScreen } from './screens/Settings/SettingsScreen'
 import { SplashScreen } from './screens/Splash/SplashScreen'
 import { ShortcutsBridge } from './shortcuts'
+import { useAdsStore } from './hooks/app/adsStore'
 import { SpikeEpubScreen } from './spikes/epub-engine/SpikeEpubScreen'
 
 /** Spec 020-4: the Typewriter keyboard trial page — development builds only (a release build drops the import). */
 const SpikeTypewriterScreen = import.meta.env.DEV
   ? lazy(() => import('./spikes/typewriter-keyboard/SpikeTypewriterScreen').then((m) => ({ default: m.SpikeTypewriterScreen })))
+  : null
+/** Spec 020-5 (T021): the book index device trial page — development builds only. */
+const BookIndexTrialPage = import.meta.env.DEV
+  ? lazy(() => import('./screens/Reader/phone/debug/BookIndexTrialPage').then((m) => ({ default: m.BookIndexTrialPage })))
   : null
 
 function AppChromeFrame({ children }: { children: ReactNode }) {
@@ -91,7 +96,11 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
 function UiReadyBridge() {
   const { pathname } = useLocation()
   useEffect(() => {
-    if (pathname !== '/') announceUiReady()
+    if (pathname !== '/') {
+      announceUiReady()
+      // Spec 023: phone ads start after the first real screen has painted (a no-op on Desktop and when started).
+      void useAdsStore.getState().start()
+    }
   }, [pathname])
   return null
 }
@@ -124,6 +133,16 @@ function App() {
                           element={
                             <Suspense fallback={null}>
                               <SpikeTypewriterScreen />
+                            </Suspense>
+                          }
+                        />
+                      ) : null}
+                      {BookIndexTrialPage ? (
+                        <Route
+                          path="/spike/book-index"
+                          element={
+                            <Suspense fallback={null}>
+                              <BookIndexTrialPage />
                             </Suspense>
                           }
                         />

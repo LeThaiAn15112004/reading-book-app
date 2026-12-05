@@ -5,6 +5,7 @@ import type { MobileLibraryStore } from '../stores/library-store'
 import type { MobileOverlayStore } from '../stores/overlay-store'
 import type { BookContentSource } from './book-content'
 import type { HostClient, WriteQueue } from './host-client'
+import type { BookIndexer } from '../indexing/book-indexer'
 
 export interface BridgeContext {
   client: HostClient
@@ -16,6 +17,8 @@ export interface BridgeContext {
   /** Every write goes through it (`contracts/mobile-bridge.md`, Rules). */
   writes: WriteQueue
   newId: () => string
+  /** Spec 020-5: the WebView's book text indexer (import enqueues, removal cancels, the reader's `ensure`). */
+  bookIndexer: BookIndexer
 }
 
 /** A non-blank trimmed string, or undefined. The renderer is not trusted with types, as on Desktop's Main. */

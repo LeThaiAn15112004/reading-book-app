@@ -1,6 +1,7 @@
 import { useT } from '../../../../i18n'
 import { useState } from 'react'
 import { useSearchHistoryStore } from '../../../../hooks/library/index.js'
+import { useAdsStore } from '../../../../hooks/app/adsStore'
 import { SettingsCard } from '../layout/SettingsCard'
 import { SettingsSwitch } from '../layout/SettingsSwitch'
 import { ClearDataDialog, type ClearDataOption } from './ClearDataDialog'
@@ -18,6 +19,10 @@ export function PrivacySettings() {
   const clear = useSearchHistoryStore((s) => s.clear)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [cleared, setCleared] = useState(false)
+  // Spec 023 US2: the consent tool's privacy options, only where the tool says they are required (never on Desktop).
+  const adsReady = useAdsStore((s) => s.status?.reason === 'ok')
+  const privacyOptionsRequired = useAdsStore((s) => s.consent.privacyOptionsRequired)
+  const showPrivacyOptions = useAdsStore((s) => s.showPrivacyOptions)
 
   const savedLabel =
     entries.length === 0 ? t('settings.privacy.savedNone') : t('settings.privacy.saved', { count: entries.length })
@@ -63,6 +68,18 @@ export function PrivacySettings() {
           />
         </div>
       </SettingsCard>
+
+      {adsReady && privacyOptionsRequired ? (
+        <SettingsCard title={t('ads.privacyChoices.title')} description={t('ads.privacyChoices.hint')}>
+          <button
+            type="button"
+            className="settings-action inline-flex h-9 cursor-pointer items-center rounded-lg border border-lib-border bg-transparent px-4 text-[13px] font-semibold text-lib-text-strong transition-colors hover:border-lib-accent hover:text-lib-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lib-accent"
+            onClick={() => void showPrivacyOptions()}
+          >
+            {t('ads.privacyChoices.title')}
+          </button>
+        </SettingsCard>
+      ) : null}
 
       <SettingsCard
         title={t('settings.privacy.clearData')}

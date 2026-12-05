@@ -7,18 +7,22 @@
  * Start-up order: migrate the database, then sweep `staging/` and orphan book folders, then hand out the API.
  */
 import type { BootValues } from '../host/protocol'
-import { migrate } from '../db/migrate'
+import { MOBILE_MIGRATIONS, migrate, type Migration } from '../db/migrate'
 import { MobileLibraryStore } from '../stores/library-store'
 import { MobileOverlayStore } from '../stores/overlay-store'
 import { createAppGroup } from './app'
 import { createBookContentSource } from './book-content'
+import { createBookIndexGroup, createMobileBookIndexer } from './book-index'
 import type { BridgeContext } from './context'
 import { createHostClient, createWriteQueue, readBootValues, type HostClient, type HostTransport } from './host-client'
 import { createHostSqlDriver } from './host-sql-driver'
 import { createImportGroup } from './import'
 import { createImportQueueGroup } from './import-queue'
+import { createAudioGroup } from './audio'
 import { createLibraryGroup } from './library'
 import { setNativeAudioHost } from './native-audio-element'
+import { setReadAloudHost } from './read-aloud-engine'
+import { setAdsHost } from './ads'
 import { createOverlayGroup } from './overlay'
 import { createTxtGroup } from './txt'
 import { setUnavailableReporter, unavailableGroup } from './unavailable'
@@ -30,23 +34,33 @@ export interface MobileApiOptions {
   boot: BootValues
   newId?: () => string
   fetchImpl?: typeof fetch
+  /** Spec 020-5: false keeps queued books waiting for `bookIndex.ensure` (the bridge test suite). Default true. */
+  autoIndex?: boolean
 }
 
 export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; ctx: BridgeContext } {
   const { client, boot } = options
   const db = createHostSqlDriver(client)
+  const library = new MobileLibraryStore(db)
+  const content = createBookContentSource(client, boot, options.fetchImpl)
+  const writes = createWriteQueue()
   const ctx: BridgeContext = {
     client,
     boot,
     db,
-    library: new MobileLibraryStore(db),
+    library,
     overlay: new MobileOverlayStore(db),
-    content: createBookContentSource(client, boot, options.fetchImpl),
-    writes: createWriteQueue(),
+    content,
+    writes,
     newId: options.newId ?? (() => globalThis.crypto.randomUUID()),
+    bookIndexer: createMobileBookIndexer({ db, library, content, writes }, { autoRun: options.autoIndex ?? true }),
   }
   // Spec 022: the audiobook player's element talks to the native player through this page load's host client.
   setNativeAudioHost(client)
+  // Spec 020-6: the phone's native read-aloud queue, on the same client.
+  setReadAloudHost(client)
+  // Spec 023: the phone's ads (`ads.*` host service), on the same client.
+  setAdsHost(client)
   const api = {
     ...createAppGroup(ctx),
     library: createLibraryGroup(ctx),
@@ -58,8 +72,8 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
     attachments: unavailableGroup<DesktopApi['attachments']>('attachments'),
     annotationTransfer: unavailableGroup<DesktopApi['annotationTransfer']>('annotationTransfer'),
     zipImport: unavailableGroup<DesktopApi['zipImport']>('zipImport'),
-    audio: unavailableGroup<DesktopApi['audio']>('audio'),
-    bookIndex: unavailableGroup<DesktopApi['bookIndex']>('bookIndex'),
+    audio: createAudioGroup(ctx),
+    bookIndex: createBookIndexGroup(ctx.bookIndexer),
     search: unavailableGroup<DesktopApi['search']>('search'),
     wordCount: unavailableGroup<DesktopApi['wordCount']>('wordCount'),
     cloud: unavailableGroup<DesktopApi['cloud']>('cloud'),
@@ -74,9 +88,12 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
   return { api, ctx }
 }
 
-/** Migration + startup sweep (`data-model.md`: staging emptied, book folders without a row removed). */
-export async function prepareMobileStorage(ctx: BridgeContext): Promise<void> {
-  await migrate(ctx.db)
+/**
+ * Migration + startup sweep (`data-model.md`: staging emptied, book folders without a row removed). `migrations` is
+ * for the tests only (`tests/migrate-without-fts.ts`: node:sqlite has no FTS5).
+ */
+export async function prepareMobileStorage(ctx: BridgeContext, migrations: readonly Migration[] = MOBILE_MIGRATIONS): Promise<void> {
+  await migrate(ctx.db, migrations)
   const knownBookIds = await ctx.library.allBookIds()
   await ctx.client.call('files', 'sweep', { knownBookIds })
 }
@@ -122,6 +139,12 @@ export async function startMobileBridge(transport: HostTransport): Promise<{ api
   const boot = await readBootValues(client)
   const { api, ctx } = createMobileApi({ client, boot })
   await prepareMobileStorage(ctx)
+  // Spec 020-5 (contract §4): only books still `building` or built under an old rule are picked up at start-up; a
+  // book never indexed waits until it is first opened (`bookIndex.ensure`).
+  void ctx.bookIndexer.resumeAtStartup().catch((error: unknown) => console.warn('[bridge] book index resume failed', error))
+  // Spec 020-5 (T021): the book index trial page (`/spike/book-index`, development builds only) runs its SQL checks
+  // through the real Mobile SQL driver. Never set in a release build.
+  if (import.meta.env.DEV) (window as Window & { __readmateDevSql?: unknown }).__readmateDevSql = ctx.db
   const log: BridgeCallLog = { calls: {}, notAvailable: {} }
   return { api: withCallLog(api, log), log }
 }

@@ -86,6 +86,9 @@ export const vi = {
     openAria: 'Mở {title}',
     syncedFrom: 'Đồng bộ từ {provider}',
     favorite: 'Yêu thích',
+    audiobook: 'Sách nói',
+    audiobookWithDuration: 'Sách nói · {duration}',
+    audiobookAria: 'Sách nói, dài {duration}',
   },
   shelf: {
     region: 'Kệ {title}',

@@ -45,6 +45,13 @@ random-access `ITokenizer` on top of `ranged-book.ts` is written instead (same c
 Library comes from the native probe (R8), which also proves the file plays; `music-metadata` runs with
 `duration: false` like Desktop.
 
+**T005 outcome** (2026-12-04): `@tokenizer/range` is NOT added. `bridge/audio-details.ts` subclasses `strtok3`'s
+`AbstractTokenizer` (the tokenizer library `music-metadata` is built on, installed with it) over `readRange` with a
+256 KB read-ahead window — about 60 lines. `npm run build:web` bundles `music-metadata`'s browser entry (`lib/core.js`,
+parsers in lazy chunks) with no Node built-in (`fs`, `stream`, `path`, `buffer`). Measured in `tests/bridge-audio.test.ts`:
+a 12.5 MB MP3 is read < 1.3 MB (its ID3 tag and the first frames), an M4B with its `moov` after 16 MB of `mdat` < 1 MB.
+Main's externals are unchanged.
+
 **Which side decides the format** (analysis 2026-12-03): acceptance is decided ONLY on the parser's `{ container, codec }`
 through the core table, exactly as Desktop decides it. The native probe does not report a container or codec to be
 compared (ExoPlayer names formats by MIME type, `music-metadata` by its own container names, and no mapping between the

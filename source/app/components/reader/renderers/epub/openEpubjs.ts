@@ -1224,6 +1224,16 @@ export async function openEpubjs(
     await jumpToReadAloudSegment(spineIndex, index)
   }
 
+  const getReadAloudSectionAt = async (spineIndex: number): Promise<ReadAloudSection | null> => {
+    if (!Number.isInteger(spineIndex) || spineIndex < 0 || spineIndex >= spineLengthOf(book)) return null
+    const section = await withSectionDocument(spineIndex, (doc) => {
+      const lang = readAloudLang(doc)
+      const segments = readAloudDataFor(doc, lang).segments.map((s) => s.text)
+      return { spineIndex, lang, segments, startIndex: 0, endIndex: segments.length }
+    })
+    return section ?? { spineIndex, lang: '', segments: [], startIndex: 0, endIndex: 0 }
+  }
+
   const setReadAloudCursor = async (cursor: { spineIndex: number; index: number } | null) => {
     readAloudCursor = cursor
     applyReadAloudHighlight()
@@ -1724,6 +1734,7 @@ export async function openEpubjs(
     setSearchHighlights,
     goToSearchMatch,
     getReadAloudSegments,
+    getReadAloudSectionAt,
     setReadAloudCursor,
     onTextSelected: (cb) => {
       selectionCb = cb

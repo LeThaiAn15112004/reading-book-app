@@ -1,14 +1,15 @@
 /**
  * `library.*` (spec 008, T058; `contracts/mobile-bridge.md`). Same validation and results as Desktop's
  * `library.ipc.ts`; the differences are Mobile's storage:
- *   - `openBookContent` fetches the bytes from the local server, or through `files.readChunk` in Expo Go;
+ *   - `openBookContent` fetches the bytes from the local server, or through `files.readChunk` in Expo Go (an audiobook:
+ *     only a preflight that its copy exists, spec 022);
  *   - `coverUrl` is built per launch (server) or is a `data:` URL (Expo Go), never stored;
  *   - `removeBook` removes the rows, then the app's copy and cover (FR-017h): every Mobile book is an app copy, and
  *     the original the user picked was never referenced. A file left behind is caught by the startup sweep.
  * Every write runs through the single write queue.
  */
 import { getT } from '@app/i18n'
-import { checkMdFileSize, describeMdTooLarge } from '@core'
+import { checkMdFileSize, describeMdTooLarge, isAudioFormat } from '@core'
 import { bytesToBase64 } from '../host/encoding'
 import type { BookListItem } from '../stores/library-store'
 import { idOf, type BridgeContext } from './context'
@@ -77,6 +78,18 @@ export function createLibraryGroup(ctx: BridgeContext): Library {
       // TXT is read through txt.open; nothing is sent here, as on Desktop.
       if (book.format === 'txt') return { ok: true, bookId, format: 'txt', data: new ArrayBuffer(0), byteLength: 0 }
       if (book.format === 'md' && book.fileSizeBytes != null && !checkMdFileSize(book.fileSizeBytes).ok) return fail(bookId, 'too_large', describeMdTooLarge())
+      // Spec 022: an audiobook is never read here (the native player streams its copy): a preflight only — the copy must
+      // exist — and an empty buffer, as Desktop answers for `mp3` and the other audio formats.
+      if (isAudioFormat(book.format)) {
+        try {
+          await ctx.content.readRange(bookId, 0, 1)
+        } catch (error) {
+          const code = error instanceof HostCallError ? error.code : ''
+          if (code === 'NOT_FOUND') return fail(bookId, 'missing_file', getT()('main.messages.common.bookFileMissing'))
+          return { ...fail(bookId, 'read_failed', getT()('main.messages.common.readFailed')), retryable: code === 'READ_FAILED' }
+        }
+        return { ok: true, bookId, format: book.format as OpenBookContentResult['format'], data: new ArrayBuffer(0), byteLength: 0 }
+      }
       let data: ArrayBuffer
       try {
         data = await ctx.content.read(bookId)
@@ -164,6 +177,8 @@ export function createLibraryGroup(ctx: BridgeContext): Library {
       writes.run(async () => {
         const bookId = idOf(id)
         if (!bookId || !(await library.findById(bookId))) return { ok: false }
+        // Spec 020-5: a running index job for the book is cancelled first; nothing is written for it afterwards.
+        ctx.bookIndexer.remove(bookId)
         // Rows first, in one transaction: a row pointing at no file can then never exist (data-model.md, Removal).
         await library.deleteCascade(bookId)
         try {

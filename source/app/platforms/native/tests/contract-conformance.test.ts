@@ -9,17 +9,19 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { runOverlayContract, type ContractHost, type NoteRowRaw } from '../../../../core/tests/contracts/contract-runner'
 import { loadContractFixtures } from '../../../../core/tests/contracts/fixtures'
 import { columnsOf, migratedDesktopDatabase, schemaOf } from '../scripts/dump-desktop-schema.mjs'
-import { migrate } from '../db/migrate'
+import { migrateWithoutFts } from './migrate-without-fts'
 import { MobileLibraryStore, bookFilePath } from '../stores/library-store'
 import { MobileOverlayStore } from '../stores/overlay-store'
 import { createNodeSqliteDriver } from './node-sqlite-driver'
 
 const FIRST_RELEASE_TABLES = ['books', 'authors', 'book_authors', 'collections', 'collection_books', 'notes']
+/** Spec 020-5: the book text index (Mobile 002 = Desktop 021 + 031; their FTS5 objects are left out on node:sqlite). */
+const BOOK_INDEX_TABLES = ['book_chunks', 'book_index_state', 'app_meta']
 
 describe('Mobile stores pass the Desktop data contract', async () => {
   const driver = createNodeSqliteDriver()
   afterAll(() => driver.close())
-  await migrate(driver)
+  await migrateWithoutFts(driver)
   const library = new MobileLibraryStore(driver)
   let n = 0
   const host: ContractHost = {
@@ -68,14 +70,15 @@ describe('Mobile baseline schema matches Desktop', () => {
   })
 
   it('has the same columns, types, defaults and keys for every first-release table', async () => {
-    await migrate(mobile)
-    for (const table of FIRST_RELEASE_TABLES) expect(columnsOf(mobile.raw, table), table).toEqual(columnsOf(desktop, table))
+    await migrateWithoutFts(mobile)
+    for (const table of [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES]) expect(columnsOf(mobile.raw, table), table).toEqual(columnsOf(desktop, table))
   })
 
   it('has the same indexes, and no table outside the first release', () => {
-    const indexes = (db: Parameters<typeof schemaOf>[0]) => schemaOf(db, FIRST_RELEASE_TABLES).filter((r) => r.type === 'index').map((r) => r.sql.replace(/\s+/g, ' '))
+    const indexes = (db: Parameters<typeof schemaOf>[0]) =>
+      schemaOf(db, [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES]).filter((r) => r.type === 'index').map((r) => r.sql.replace(/\s+/g, ' '))
     expect(indexes(mobile.raw)).toEqual(indexes(desktop))
     const tables = schemaOf(mobile.raw).filter((r) => r.type === 'table').map((r) => r.name).sort()
-    expect(tables).toEqual([...FIRST_RELEASE_TABLES, 'schema_migrations'].sort())
+    expect(tables).toEqual([...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, 'schema_migrations'].sort())
   })
 })

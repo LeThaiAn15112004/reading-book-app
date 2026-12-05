@@ -12,20 +12,10 @@
  * "occurrence k of page n" lands on the same words in the renderer.
  */
 import fsp from 'node:fs/promises'
-import type { TextParagraph } from '@core'
+import { pdfPageText, type PdfTextItemLike as PdfTextItem, type TextParagraph } from '@core'
 
-type PdfTextItem = { str?: string; hasEOL?: boolean }
-
-/** One page's searchable text from `getTextContent().items` (marked-content items have no `str`). */
-export function pdfPageText(items: readonly PdfTextItem[]): string {
-  let text = ''
-  for (const item of items) {
-    if (typeof item.str !== 'string') continue
-    text += item.str
-    if (item.hasEOL) text += '\n'
-  }
-  return text
-}
+/** One page's searchable text: the core rule (spec 020-5 moved it there so both hosts build the same text). */
+export { pdfPageText }
 
 type PdfjsModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 
@@ -46,8 +36,11 @@ export function loadPdfjs(): Promise<PdfjsModule> {
  * One paragraph per page with text (`chapterIndex` = 0-based page index, `offset` 0). Pages
  * without text yield nothing, so an image-only (scanned) PDF yields no paragraphs at all → no
  * chunks → search reports "no text" instead of an empty result list.
+ *
+ * Spec 020-5: `meta.bookLang` is set to the catalog `/Lang` (pdf.js `getMetadata().info.Language`) before the first
+ * page, the book language of the word rule.
  */
-export async function* pdfParagraphs(filePath: string): AsyncGenerator<TextParagraph> {
+export async function* pdfParagraphs(filePath: string, meta: { bookLang?: string } = {}): AsyncGenerator<TextParagraph> {
   const pdfjs = await loadPdfjs()
   const data = new Uint8Array(await fsp.readFile(filePath))
   const task = pdfjs.getDocument({
@@ -59,6 +52,8 @@ export async function* pdfParagraphs(filePath: string): AsyncGenerator<TextParag
   })
   try {
     const doc = await task.promise
+    const info = (await doc.getMetadata().catch(() => null))?.info as { Language?: unknown } | undefined
+    if (typeof info?.Language === 'string' && info.Language.trim()) meta.bookLang = info.Language.trim()
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
       const page = await doc.getPage(pageNumber)
       const content = await page.getTextContent()

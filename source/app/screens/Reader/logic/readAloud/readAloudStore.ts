@@ -15,7 +15,8 @@ function pausePlayingAudiobook(): void {
 }
 
 export type ReadAloudStatus = 'idle' | 'loading' | 'playing' | 'paused'
-export const READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 2] as const
+// The speed steps live in core since spec 020-6 (the phone uses the same steps); same name, same values here.
+export { READ_ALOUD_RATES } from '@core'
 
 const PREFS_STORAGE_KEY = 'reading-book.readAloud.prefs'
 const DEFAULT_RATE = 1

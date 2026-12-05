@@ -18,6 +18,8 @@ import { en as appHooks } from './appHooks.js'
 import { en as mainMessages } from './main-messages.js'
 import { en as mainShell } from './main-shell.js'
 import { en as exportsArea } from './exports.js'
+import { en as network } from './network.js'
+import { en as ads } from './ads.js'
 
 export const EN_CATALOGUE = {
   common: common,
@@ -39,6 +41,8 @@ export const EN_CATALOGUE = {
   'main.messages': mainMessages,
   'main.shell': mainShell,
   exports: exportsArea,
+  network: network,
+  ads: ads,
 } as const
 
 export type EnCatalogue = typeof EN_CATALOGUE

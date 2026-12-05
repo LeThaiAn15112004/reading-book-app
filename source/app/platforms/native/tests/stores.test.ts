@@ -5,6 +5,7 @@
 import { Book, DocumentFormat, defaultTypewriterStyle, emptyTypewriterDoc } from '@core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MOBILE_MIGRATIONS, migrate, splitSqlStatements } from '../db/migrate'
+import { MOBILE_MIGRATIONS_WITHOUT_FTS, migrateWithoutFts } from './migrate-without-fts'
 import { MobileBookRuleError, MobileLibraryStore, bookCoverPath, bookFilePath } from '../stores/library-store'
 import { MobileOverlayStore, OverlayValidationError } from '../stores/overlay-store'
 import { createNodeSqliteDriver, type NodeSqliteDriver } from './node-sqlite-driver'
@@ -17,7 +18,7 @@ const book = (over: Partial<ConstructorParameters<typeof Book>[0]> = {}) =>
 let driver: NodeSqliteDriver
 beforeEach(async () => {
   driver = createNodeSqliteDriver()
-  await migrate(driver)
+  await migrateWithoutFts(driver)
 })
 afterEach(() => driver.close())
 
@@ -44,23 +45,23 @@ describe('splitSqlStatements', () => {
 
 describe('migrate', () => {
   it('is idempotent and records each migration once', async () => {
-    const again = await migrate(driver)
-    expect(again).toEqual({ applied: [], alreadyApplied: ['001_baseline.sql'] })
-    expect(await driver.query('SELECT name FROM schema_migrations')).toEqual([{ name: '001_baseline.sql' }])
+    const again = await migrateWithoutFts(driver)
+    expect(again).toEqual({ applied: [], alreadyApplied: ['001_baseline.sql', '002_book_index.sql'] })
+    expect(await driver.query('SELECT name FROM schema_migrations')).toEqual([{ name: '001_baseline.sql' }, { name: '002_book_index.sql' }])
   })
 
   it('leaves nothing behind when a migration fails, so it is retried', async () => {
     const fresh = createNodeSqliteDriver()
-    const bad = [...MOBILE_MIGRATIONS, { name: '002_bad.sql', sql: 'CREATE TABLE ok_part (x TEXT); CREATE TABLE books (dup TEXT);' }]
+    const bad = [...MOBILE_MIGRATIONS_WITHOUT_FTS, { name: '003_bad.sql', sql: 'CREATE TABLE ok_part (x TEXT); CREATE TABLE books (dup TEXT);' }]
     await expect(migrate(fresh, bad)).rejects.toThrow()
     expect(await fresh.query("SELECT name FROM sqlite_master WHERE name = 'ok_part'")).toEqual([])
-    expect((await fresh.query<{ name: string }>('SELECT name FROM schema_migrations')).map((r) => r.name)).toEqual(['001_baseline.sql'])
+    expect((await fresh.query<{ name: string }>('SELECT name FROM schema_migrations')).map((r) => r.name)).toEqual(['001_baseline.sql', '002_book_index.sql'])
     fresh.close()
   })
 
   it('refuses a database written by a newer app', async () => {
     await driver.run("INSERT INTO schema_migrations (name, applied_at) VALUES ('999_future.sql', 'x')")
-    await expect(migrate(driver)).rejects.toThrow(/newer version/)
+    await expect(migrateWithoutFts(driver)).rejects.toThrow(/newer version/)
   })
 })
 
@@ -87,9 +88,10 @@ describe('MobileLibraryStore rules', () => {
   it('refuses a cover outside covers/{id}.png', async () => {
     expect(await rule(book({ coverPath: 'covers/other.png' }))).toBe('cover_path')
   })
-  it('refuses formats outside the first release', async () => {
-    expect(await rule(book({ format: DocumentFormat.Mp3 }))).toBe('file_format')
+  it('refuses formats the phone does not store (audiobooks are stored since spec 022)', async () => {
     expect(await rule(book({ format: 'docx' as DocumentFormat }))).toBe('file_format')
+    expect(await rule(book({ format: 'aiff' as DocumentFormat }))).toBe('file_format')
+    expect(await rule(book({ format: DocumentFormat.Mp3 }))).toBe('saved')
   })
   it('refuses a sha256 that is not lowercase hex SHA-256', async () => {
     expect(await rule(book({ sha256: 'ABC' }))).toBe('sha256')
@@ -142,6 +144,51 @@ describe('MobileLibraryStore.restartBook ("Read again", spec 013)', () => {
       updatedAt: '2026-11-12T10:00:00.000Z',
     })
     expect((await driver.query<{ n: number }>('SELECT count(*) AS n FROM notes WHERE book_id = ?', [ID]))[0]!.n).toBe(1)
+  })
+})
+
+describe('audiobooks in the phone library (spec 022 T034 / T035)', () => {
+  const progress = { positionSeconds: 3723, durationSeconds: 7446, playbackRate: 1.5, scope: 'chapter', chapterId: 'c3', updatedAt: '2026-12-04T08:00:00.000Z' }
+  const seed = async (state: Record<string, unknown>) => {
+    const store = new MobileLibraryStore(driver)
+    await store.save(book({ format: DocumentFormat.M4b, durationSeconds: 7446 }))
+    await driver.run("UPDATE books SET reading_status = 'reading', reading_state_json = ? WHERE id = ?", [JSON.stringify(state), ID])
+    return store
+  }
+
+  it('an audio row is stored with its duration and listed with its listening summary (recent / Continue Reading)', async () => {
+    const store = await seed({ audioProgress: progress, percent: 50 })
+    const [item] = await store.listItems()
+    expect(item?.book.format).toBe('m4b')
+    expect(item?.book.durationSeconds).toBe(7446)
+    expect(item?.session).toEqual({ lastReadLocation: '1:02:03', lastReadAt: '2026-12-04T08:00:00.000Z', progressPercent: 50 })
+    expect((await store.getItem(ID))?.session?.lastReadAt).toBe('2026-12-04T08:00:00.000Z')
+  })
+
+  it('an audiobook never listened to has no summary', async () => {
+    const store = await seed({})
+    expect((await store.getItem(ID))?.session).toBeUndefined()
+  })
+
+  it('"Read again" of an audiobook: position 0 s, speed kept, chapter cleared, status reading — one transaction', async () => {
+    const store = await seed({ audioProgress: progress, percent: 50, translationSourceLang: 'fr' })
+    await driver.run("UPDATE books SET reading_status = 'completed' WHERE id = ?", [ID])
+    await store.restartBook(ID, '2026-12-04T09:00:00.000Z')
+    const row = (await driver.query<{ reading_status: string; reading_state_json: string }>('SELECT reading_status, reading_state_json FROM books WHERE id = ?', [ID]))[0]!
+    expect(row.reading_status).toBe('reading')
+    const state = JSON.parse(row.reading_state_json)
+    expect(state.audioProgress).toEqual({ positionSeconds: 0, durationSeconds: 7446, playbackRate: 1.5, scope: 'chapter', updatedAt: '2026-12-04T09:00:00.000Z' })
+    expect(state.percent).toBe(0)
+    expect(state.translationSourceLang).toBe('fr')
+    expect((await store.getItem(ID))?.session).toMatchObject({ lastReadLocation: '0:00', progressPercent: 0 })
+  })
+
+  it('"Read again" of a text book does not write audio progress', async () => {
+    const store = new MobileLibraryStore(driver)
+    await store.save(book())
+    await store.restartBook(ID, '2026-12-04T09:00:00.000Z')
+    const state = JSON.parse((await driver.query<{ j: string }>('SELECT reading_state_json AS j FROM books WHERE id = ?', [ID]))[0]!.j)
+    expect(state.audioProgress).toBeUndefined()
   })
 })
 

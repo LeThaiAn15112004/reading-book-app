@@ -11,11 +11,17 @@ export const WORD_RULE_VERSION: number
 export interface WordContext { declaredLangs?: readonly LangSpan[]; bookLang?: string }
 export interface LangSpan { start: number; end: number; lang: string }
 export interface WordSpan { start: number; end: number; lang: string; script: string }
-export function wordSpans(paragraph: string, context: WordContext, dict?: VietnameseDictionary): WordSpan[]
-export function countWords(paragraph: string, context: WordContext, dict?: VietnameseDictionary): { total: number; byLang: Record<string, number> }
+/** The word lists, loaded lazily (R3 Vietnamese, R2 update 2026-12-04 Thai). */
+export interface WordDictionaries { vi?: VietnameseDictionary; th?: ThaiDictionary }
+export function wordSpans(paragraph: string, context: WordContext, dicts?: WordDictionaries): WordSpan[]
+export function countWords(paragraph: string, context: WordContext, dicts?: WordDictionaries): { total: number; byLang: Record<string, number> }
 /** Offsets where "Whole words" may start / end a match. Vietnamese runs also include syllable boundaries. */
-export function wordBoundaries(text: string, context: WordContext, dict?: VietnameseDictionary): ReadonlySet<number>
+export function wordBoundaries(text: string, context: WordContext, dicts?: WordDictionaries): ReadonlySet<number>
+/** Which lists a paragraph needs (`vi` for a Vietnamese run, `th` for a Thai one), and loading them. */
+export function dictionariesNeeded(paragraph: string, context: WordContext): Set<'vi' | 'th'>
+export function loadWordDictionaries(languages: Iterable<'vi' | 'th'>, into?: WordDictionaries): Promise<WordDictionaries>
 export function loadVietnameseDictionary(): Promise<VietnameseDictionary>   // lazy relative import (R3)
+export function loadThaiDictionary(): Promise<ThaiDictionary>               // lazy relative import (R2 update)
 
 // search/text-search.ts (extended)
 export function foldForSearch(text: string): { folded: string; map: Uint32Array }   // NFKC + offset map
@@ -31,6 +37,7 @@ export function createTextMatcher(query: TextSearchQuery, boundaries?: (text: st
 |---|---|
 | `học sinh đi học` | 3 (`học sinh` · `đi` · `học`) |
 | `学生们在学习` (zh) | as ICU splits it (≈ 3 – 4); never 6 characters, never 1 run |
+| `รวมถึง` (th, with the Thai list) | 1 (ICU's `รวม` · `ถึง` joined); `ใด ๆ` counts as `ใด`; `พ.ศ.` 1 |
 | `well-known`, `don't`, `2026`, `3,5`, `https://a.b/c`, `x@y.vn` | 1 each |
 | `— , ! … 😀 © ∑` standing alone | 0 |
 | a run of an unknown script with no segmenter | 1 per character |

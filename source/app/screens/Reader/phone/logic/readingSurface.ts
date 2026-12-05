@@ -7,6 +7,8 @@ import {
   LINE_MARK_KINDS,
   type LineMarkKind,
   type PhoneToolId,
+  type ReadAloudPhoneStatus,
+  type ReadAloudRate,
   type TextMarkKind,
   type Place,
   type ReaderBookmark,
@@ -124,6 +126,19 @@ export interface SurfaceDrawing {
   isSelectionAt: (x: number, y: number) => boolean
 }
 
+/**
+ * Spec 020-6 (EPUB only): Read Aloud — an action of the Tools panel, never the active tool (FR-019e). State and actions
+ * of `phoneReadAloudStore`.
+ */
+export interface SurfaceReadAloud {
+  status: ReadAloudPhoneStatus
+  rate: ReadAloudRate
+  start: () => void
+  stop: () => void
+  togglePlayPause: () => void
+  cycleRate: () => void
+}
+
 /** Which Appearance sections take effect in this format (FR-013). */
 export interface SurfaceAppearance {
   text: boolean
@@ -180,6 +195,8 @@ export interface ReadingSurface {
   drawing?: SurfaceDrawing
   /** Spec 020-4: PDF only. */
   typewriter?: SurfaceTypewriter
+  /** Spec 020-6: EPUB only. */
+  readAloud?: SurfaceReadAloud
 
   appearance: SurfaceAppearance
   zoom?: SurfaceZoom

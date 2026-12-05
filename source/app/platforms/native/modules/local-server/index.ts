@@ -1,4 +1,4 @@
-import { requireOptionalNativeModule } from 'expo'
+import { requireOptionalNativeModule, type EventSubscription } from 'expo'
 
 type LocalServerNative = {
   /**
@@ -8,6 +8,8 @@ type LocalServerNative = {
   start(port: number, documentDirUri: string): Promise<{ baseUrl: string; token: string }>
   stop(): Promise<void>
   isRunning(): boolean
+  /** Spec 020-5 (R10, Android): memory is running low while the app is in the foreground. */
+  addListener(event: 'memoryLow', listener: (event: { level: number }) => void): EventSubscription
 }
 
 /**

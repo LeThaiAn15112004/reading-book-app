@@ -39,7 +39,7 @@ plugins/with-loopback-cleartext.js   release builds allow cleartext to 127.0.0.1
 | `npm run build:web` | Build the WebView UI into `web-dist/` (Vite, `vite.native.config.ts`; pdf.js legacy build on Mobile) |
 | `npm run dev:web` | Same, watching |
 | `npm run dev:mobile` | `expo start` — Expo Go: the UI comes from Metro over the LAN, books in 1 MiB chunks (≤ 20 MB per book). Development only |
-| `npm run android` | `expo run:android` — the native build with the local server (needs the Android SDK and JDK 17+) |
+| `npm run android` | `npm run build:web` then `expo run:android` — the native build with the local server, packaging the freshly built WebView UI (needs the Android SDK and JDK 17+) |
 | `npm run mobile:typecheck`, `npm run mobile:typecheck:web` | Host and WebView TypeScript |
 | `npm run mobile:test` | vitest: host services, bridge, stores, migrations against Desktop's contract fixtures |
 | `npm run mobile:lint` | ESLint (this folder keeps its own Expo config) |
@@ -54,6 +54,24 @@ Also: `npm run check:boundaries` (dependency rules R1–R3, R5–R9, R11, R12), 
 - Kotlin unit tests of the local server: `./gradlew :local-server:testDebugUnitTest`.
 - Kotlin sources must not contain a lone carriage return inside a string literal (Windows editors can insert one before
   an escaped `\r\n`); the compiler then reports `Expecting '"'`.
+
+## Ads (spec 023)
+
+The phone shows Google AdMob ads (a Library banner and a rare interstitial); see
+`docs/implementation_plan/mobile_ads.md`. Notes for running them:
+
+- **A development build is required** (`npm run android`): `react-native-google-mobile-ads` is a native module, so in
+  Expo Go `host/ads-sdk.ts` finds nothing and every ad call answers "not available" — the app works, without ads.
+- The switch and ids are in `ads/ads.config.json`. It is committed with `"enabled": false` and placeholder ids
+  (`"xxx"`). To see ads locally, set `"enabled": true` (never commit it): a development build then uses Google's
+  **test unit ids** whatever ids are configured; a release build needs real ids for its platform. Invalid ids make
+  `app.config.js` use Google's sample app ids. Rebuild after any change (`app.config.js` is read at build time).
+- To skip the 3-day threshold while testing, add a local `policy` override (for example
+  `"policy": { "thresholdUsedDays": 1, "thresholdElapsedDays": 0, "interstitialWaitDays": 0, "naturalBreakMinForegroundMs": 60000 }`), and
+  `"debug": { "geography": "eea" }` to test the consent form outside the EEA.
+- `EXPO_PUBLIC_ADS_M0=1 npm run android` turns on the M0 harness (development builds only): a test banner at the
+  bottom, consent, and a test interstitial 10 s after start, with a small log. Record results in
+  `specs/023-mobile-ads/m0-results.md`.
 
 ## iOS
 

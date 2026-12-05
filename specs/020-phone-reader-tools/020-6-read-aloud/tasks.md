@@ -72,7 +72,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   Extend `source/core/tests/app-models/phone-reader-chrome.test.ts`:
   - `layer-open 'readAloudVoice'` then Back (`tap-middle`) closes it;
   - `tool-pick` / `tool-clear` never touch it.
-- [ ] T005 [P] Create `source/app/platforms/native/tests/host-read-aloud-service.test.ts` on a new fake port `source/app/platforms/native/tests/fake-read-aloud-port.ts`, covering contracts/host-read-aloud.md "Requests":
+- [X] T005 [P] Create `source/app/platforms/native/tests/host-read-aloud-service.test.ts` on a new fake port `source/app/platforms/native/tests/fake-read-aloud-port.ts`, covering contracts/host-read-aloud.md "Requests":
   - **valid calls**: `start` with a valid `StartArgs` reaches the port unchanged and returns `{ sessionId }`;
   - **refused with `INVALID_ARGUMENT`, nothing reaching the port**:
     - `bookId` not a UUID;
@@ -90,7 +90,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - **`NO_SESSION`**: from the port, passed through;
   - **errors**: port errors with `code` `NO_SESSION`, `INVALID_ARGUMENT`, `ENGINE_UNAVAILABLE` or `NOT_AVAILABLE_ON_PLATFORM` keep their code (so the native "over 200 000 queued characters" refusal reaches the WebView as `INVALID_ARGUMENT`), and anything else becomes `INTERNAL`;
   - **events**: native events are relayed as host event `readAloud` with the payload unchanged.
-- [ ] T006 [P] Create `source/app/platforms/native/tests/read-aloud-engine.test.ts` on `fake-host.ts`:
+- [X] T006 [P] Create `source/app/platforms/native/tests/read-aloud-engine.test.ts` on `fake-host.ts`:
   - **requests**: each engine method calls `readAloud.<method>` with the given args;
   - **stale sessions**: a `readAloud` event whose `sessionId` is not the current one is not delivered to the listener;
   - **`ended`**: after it, the current session is cleared;
@@ -150,7 +150,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - **Running dry**: an empty queue that is not `endOfBook` → `paused` / `waitingForText`, and `append` then resumes.
   - **End of book**: the last item of the book → `ended { reason: 'endOfBook' }`.
   - **Not yet**: no media session and no focus in this task (T028 – T030).
-- [ ] T012 Create `ReadAloudModule.kt` (Expo module named `ReadmateReadAloud`) exposing the functions of contracts/host-read-aloud.md:
+- [X] T012 Create `ReadAloudModule.kt` (Expo module named `ReadmateReadAloud`) exposing the functions of contracts/host-read-aloud.md:
   - `engine`, `checkVoice`, `openVoiceSettings`, `start`, `append`, `restart`, `pause`, `resume`, `setRate`, `stop`, `state`;
   - the event `onReadAloudEvent`;
   - errors as `CodedException` with codes `NO_SESSION`, `INVALID_ARGUMENT`, `ENGINE_UNAVAILABLE`.
@@ -161,16 +161,16 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - add `"expo.modules.readmate.audioplayer.ReadAloudModule"` to the `android.modules` list of `source/app/platforms/native/modules/audio-player/expo-module.config.json`;
   - add `"ReadAloudModule"` to its `apple.modules`;
   - create `source/app/platforms/native/modules/audio-player/ios/ReadAloudModule.swift`, where every function throws `NOT_AVAILABLE_ON_PLATFORM`.
-- [ ] T013 Create `source/app/platforms/native/modules/audio-player/read-aloud.ts`: `requireOptionalNativeModule<ReadAloudNative>('ReadmateReadAloud')` typed per the contract, with no logic, as `index.ts` does.
-- [ ] T014 Create `source/app/platforms/native/host/read-aloud-port.ts`:
+- [X] T013 Create `source/app/platforms/native/modules/audio-player/read-aloud.ts`: `requireOptionalNativeModule<ReadAloudNative>('ReadmateReadAloud')` typed per the contract, with no logic, as `index.ts` does.
+- [X] T014 Create `source/app/platforms/native/host/read-aloud-port.ts`:
   - `ReadAloudPort` (one method per request + `onEvent`);
   - `createNativeReadAloudPort()` over `read-aloud.ts`: a missing module makes every call throw code `NOT_AVAILABLE_ON_PLATFORM`; native errors are mapped by `code`.
-- [ ] T015 Create `source/app/platforms/native/host/read-aloud-service.ts` (`createReadAloudService({ port, emit })`), passing T005:
+- [X] T015 Create `source/app/platforms/native/host/read-aloud-service.ts` (`createReadAloudService({ port, emit })`), passing T005:
   - the validation listed there, with bounds as literal constants commented with their source (`READ_ALOUD_RATES` → core `app-models/phone-read-aloud.ts`; the item / text / title limits → contracts/host-read-aloud.md);
   - `argsObject` and `HostServiceError` from `rpc.ts` / `protocol.ts`, like `audio-service.ts`.
 
   In `source/app/platforms/native/host/protocol.ts` add `'readAloud'` to `HostEventName`. In `host/host-runtime.ts` add `readAloud: createReadAloudService({ port: createNativeReadAloudPort(), emit: (p) => send('readAloud', p) })` to the service table, and update the header comment.
-- [ ] T016 Create `source/app/platforms/native/bridge/read-aloud-engine.ts`, passing T006:
+- [X] T016 Create `source/app/platforms/native/bridge/read-aloud-engine.ts`, passing T006:
   - `setReadAloudHost(client: HostClient | null)` (called next to `setNativeAudioHost(client)` in `source/app/platforms/native/bridge/index.ts`);
   - `readAloudEngine` with `engine()`, `checkVoice(lang)`, `openVoiceSettings()`, `start(args)`, `append(args)`, `restart(args)`, `pause()`, `resume()`, `setRate(rate)`, `stop()`, `state()`, `onEvent(listener)`, `onResync(listener)`;
   - it keeps the current `sessionId`, drops stale events, and resyncs on `lifecycle active`.
@@ -179,13 +179,13 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - `source/app/platforms/readAloudEngine.native.ts` (re-exports `readAloudEngine` and its types);
   - `source/app/platforms/readAloudEngine.electron.ts` (`export const readAloudEngine = null` with the same exported types; comment: Desktop speaks through `webSpeechEngine`);
   - the shared types in `source/app/platforms/readAloudEngine-types.ts`.
-- [ ] T017 EPUB renderer (optional, phone only), research R4:
+- [X] T017 EPUB renderer (optional, phone only), research R4:
   - in `epubjs/types.ts` add `getReadAloudSectionAt?: (spineIndex: number) => Promise<ReadAloudSection | null>` to the handle and the renderer api;
   - implement it in `openEpubjs.ts` with the existing `withSectionDocument` + `readAloudDataFor` + `readAloudLang`, `startIndex: 0`, `endIndex: segments.length`, and `null` past the last spine item;
   - expose it in `EpubRenderer.tsx`'s api next to `getReadAloudSegments`.
 
   Desktop does not call it.
-- [ ] T018 Run `npm run sdk:test`, `npm run sdk:typecheck:tests`, `npm run mobile:test`, `npm run mobile:typecheck`, `npm run mobile:typecheck:web`, `npm run typecheck`, `npm run check:platform-adapters`, `npm run check:build-split`, and `cd android && ./gradlew :audio-player:testDebugUnitTest`. T003 – T007 must pass and Desktop must compile.
+- [X] T018 Run `npm run sdk:test`, `npm run sdk:typecheck:tests`, `npm run mobile:test`, `npm run mobile:typecheck`, `npm run mobile:typecheck:web`, `npm run typecheck`, `npm run check:platform-adapters`, `npm run check:build-split`, and `cd android && ./gradlew :audio-player:testDebugUnitTest`. T003 – T007 must pass and Desktop must compile.
 
 **Checkpoint**: the engine can be driven from the WebView. Nothing is visible yet.
 
@@ -205,7 +205,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ### Increment A — read in the foreground (scenario 1, FR-019a/c/d/e, SC-008)
 
-- [ ] T019 [P] [US1] Add a `readAloud` block to `source/core/src/i18n/catalogue/en/reader-phone.ts` and `vi/reader-phone.ts` with the keys of contracts/phone-read-aloud-ui.md "Strings":
+- [X] T019 [P] [US1] Add a `readAloud` block to `source/core/src/i18n/catalogue/en/reader-phone.ts` and `vi/reader-phone.ts` with the keys of contracts/phone-read-aloud-ui.md "Strings":
   - `start`, `stopRow`, `play`, `pause`, `stop`, `speed`;
   - `noVoice.title` / `.settings` / `.default`;
   - `voiceFallback`, `noEngine`, `unavailable`, `endOfBook`, `stopped`, `nothingHere`.
@@ -217,7 +217,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - "Điện thoại chưa có công cụ đọc văn bản";
   - "Cần cập nhật ứng dụng để dùng Đọc to";
   - "Hết sách", "Đã dừng đọc to", "Không có chữ để đọc ở đây".
-- [ ] T020 [US1] Create `source/app/screens/Reader/phone/logic/phoneReadAloudStore.ts` (zustand; header comment = the reason of research R13).
+- [X] T020 [US1] Create `source/app/screens/Reader/phone/logic/phoneReadAloudStore.ts` (zustand; header comment = the reason of research R13).
 
   State per data-model.md "PhoneReadAloudState", with `rate` loaded from `localStorage` `readmate.phoneReadAloudPrefs.v1` (`{ rate }`, snapped with `nextReadAloudRate`'s snap, default 1).
 
@@ -244,7 +244,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - **`resync`** from `onResync`.
 
   Export `PHONE_READ_ALOUD_MARK_SENTENCE = true` (R2 switch).
-- [ ] T021 [US1] In `source/app/screens/Reader/phone/logic/readingSurface.ts` add `SurfaceReadAloud { status; rate; start(); stop(); togglePlayPause(); cycleRate() }` and the optional `readAloud?: SurfaceReadAloud` on `ReadingSurface`.
+- [X] T021 [US1] In `source/app/screens/Reader/phone/logic/readingSurface.ts` add `SurfaceReadAloud { status; rate; start(); stop(); togglePlayPause(); cycleRate() }` and the optional `readAloud?: SurfaceReadAloud` on `ReadingSurface`.
 
   In `logic/useReadingSurface.tsx` (EPUB branch only):
   - give the store its context (epub api ref, book, chapter titles, toast);
@@ -252,14 +252,14 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - fill `tools.availability.speech` from `readAloudEngine.engine()`, called once when the Tools panel opens, which also warms the engine for SC-008:
     - `readAloudEngine === null` or `missingModule` → `{ status: 'unavailable', reasonKey: 'reader.phone.readAloud.unavailable' }`;
     - `available: false` → unavailable with `reasonKey: 'reader.phone.readAloud.noEngine'` and `fix: { labelKey: 'reader.phone.readAloud.noVoice.settings', run: () => openVoiceSettings then re-check }`.
-- [ ] T022 [US1] In `components/MobileToolsSheet.tsx`, the `speech` row:
+- [X] T022 [US1] In `components/MobileToolsSheet.tsx`, the `speech` row:
   - its label is `readAloud.start` when idle and `readAloud.stopRow` while on;
   - a tap closes the panel (layer-close `tools`) and calls `surface.readAloud.start()` / `stop()`;
   - it NEVER calls `pickTool`, so `activeTool` is unchanged (FR-019e);
   - a long-press does the same as a tap.
 
   Add the icon in `components/MobileReaderIcons.tsx` and the meta in `components/phoneToolMeta.ts`.
-- [ ] T023 [US1] Create `components/MobileReadAloudStrip.tsx` (contracts "Read-aloud strip"):
+- [X] T023 [US1] Create `components/MobileReadAloudStrip.tsx` (contracts "Read-aloud strip"):
   - **position**: fixed above the bottom safe area, raised by the bottom bar's height while the bars show;
   - **controls**: play / pause (`aria-pressed`), the speed button showing `{rate}×` (a tap → `cycleRate`), and ✕ (`readAloud.stop` label);
   - **size and names**: each control ≥ 44 × 44 px with an accessible name from the catalogue;
@@ -276,12 +276,12 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ### Increment B — no voice for the book's language (scenario 2, FR-019)
 
-- [ ] T026 [P] [US1] Create `components/MobileReadAloudVoiceDialog.tsx`:
+- [X] T026 [P] [US1] Create `components/MobileReadAloudVoiceDialog.tsx`:
   - it registers `useBackClose` and the chrome layer `readAloudVoice`;
   - the title is `readAloud.noVoice.title` with `{language}` = `new Intl.DisplayNames([appLanguage], { type: 'language' }).of(lang)` (falling back to the tag);
   - the buttons are "Open voice settings" (`readAloudEngine.openVoiceSettings()`; the dialog stays) and "Read with the default voice";
   - Cancel / Back closes it with nothing spoken.
-- [ ] T027 [US1] In `phoneReadAloudStore.ts` replace the T020 shortcut with the real voice flow:
+- [X] T027 [US1] In `phoneReadAloudStore.ts` replace the T020 shortcut with the real voice flow:
   - `voiceDecision` → `ask` sets status `askingVoice` + `askingLang`;
   - `chooseDefaultVoice()` adds the language to `defaultVoiceLangs` (session only, cleared on book change) and starts with `voice: 'default'`;
   - `cancelVoice()` → idle;

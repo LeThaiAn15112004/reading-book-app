@@ -242,3 +242,13 @@ describe('active tool (spec 020-1 FR-003 – FR-005)', () => {
     expect(twoFingerTurnsAllowed(covered)).toBe(false)
   })
 })
+
+describe('readAloudVoice layer (spec 020-6)', () => {
+  it('Back (tap-middle) closes the no-voice dialog; picking or clearing a tool never touches it', () => {
+    const open = run(shown(), { type: 'layer-open', layer: 'readAloudVoice' })
+    expect(topLayer(open)).toBe('readAloudVoice')
+    expect(run(open, { type: 'tap-middle' }).layers).toEqual([])
+    expect(run(open, { type: 'tool-pick', tool: 'highlight' }).layers).toEqual(['readAloudVoice'])
+    expect(run(open, { type: 'tool-pick', tool: 'highlight' }, { type: 'tool-clear' }).layers).toEqual(['readAloudVoice'])
+  })
+})

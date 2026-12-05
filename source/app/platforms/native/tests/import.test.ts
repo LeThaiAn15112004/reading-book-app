@@ -8,6 +8,7 @@ import JSZip from 'jszip'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFileService } from '../host/file-service'
 import { prepareMobileStorage } from '../bridge'
+import { MOBILE_MIGRATIONS_WITHOUT_FTS } from './migrate-without-fts'
 import { count, createFakeHost, MemoryFs, testUuid, type FakeHost } from './fake-host'
 
 let host: FakeHost
@@ -101,7 +102,7 @@ describe('success', () => {
     host = await createFakeHost()
     host.fs.queueCancelledPick()
     expect(await host.api.import.fromFile()).toMatchObject({ ok: false, errorCode: 'cancelled' })
-    host.fs.queuePick('song.mp3', 'ID3')
+    host.fs.queuePick('slides.pptx', 'PK')
     expect(await host.api.import.fromFile()).toMatchObject({ ok: false, errorCode: 'unsupported_format' })
     nothingLeftBehind(host)
     expect(count(host, 'books')).toBe(0)
@@ -196,7 +197,7 @@ describe('startup sweep', () => {
     host.fs.writeFile(`covers/${orphan}.png`, new Uint8Array([3]))
     host.fs.writeFile(`covers/${bookId}.png`, new Uint8Array([4]))
     host.fs.writeFile('books/not-a-uuid/file', new Uint8Array([5]))
-    await prepareMobileStorage(host.ctx)
+    await prepareMobileStorage(host.ctx, MOBILE_MIGRATIONS_WITHOUT_FTS)
     expect(host.fs.paths()).toEqual([`books/${bookId}/file`, `covers/${bookId}.png`].sort())
   })
 
@@ -239,10 +240,10 @@ describe('spec 017 (US4): picks and messages', () => {
     try {
       useUiLanguageStore.setState({ language: 'vi' })
       host = await createFakeHost()
-      host.fs.queuePick('song.mp3', 'ID3')
+      host.fs.queuePick('slides.pptx', 'PK')
       const unsupported = await host.api.import.fromFile()
       expect(unsupported.errorMessage).toContain('không phải định dạng sách')
-      expect(unsupported.errorMessage).toContain('song.mp3')
+      expect(unsupported.errorMessage).toContain('slides.pptx')
       const lost = await host.api.library.openBookContent('not-a-book')
       expect(lost.ok).toBe(false)
       if (!lost.ok) expect(lost.errorMessage).toBe('Không tìm thấy sách.')

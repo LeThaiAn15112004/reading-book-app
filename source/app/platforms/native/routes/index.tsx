@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 
 import { externalHostOf, type SystemBarColors } from '../host/app-service'
+import { AdBannerOverlay, AdsM0Harness } from '../host/AdBannerOverlay'
 import { checkSqlite } from '../host/feasibility-sqlite'
 import { createHostRuntime, deliveryScript, type HostRuntime } from '../host/host-runtime'
 import { isInsideUi, useHostLifecycle } from '../host/lifecycle'
@@ -16,6 +17,8 @@ import { resolveUiSource, type UiSource } from '../host/ui-source'
 
 const FEASIBILITY = process.env.EXPO_PUBLIC_FEASIBILITY === '1'
 // M2 only (T017, native build): load through file:// instead of the local server, to record whether modules and workers run.
+/** Spec 023 T022: the development-only M0 ad harness (test ids, never in a release build). */
+const ADS_M0 = __DEV__ && process.env.EXPO_PUBLIC_ADS_M0 === '1'
 const FILE_ROUTE = FEASIBILITY && process.env.EXPO_PUBLIC_UI_ROUTE === 'file'
 const FILE_SOURCE: UiSource = { url: 'file:///android_asset/web-ui/index.html', origin: 'file://', baseUrl: null, token: null }
 
@@ -107,7 +110,12 @@ export default function ReaderHost() {
   }, [post])
 
   const send = useCallback((event: HostEventName, payload: unknown) => post({ v: RPC_VERSION, event, payload }), [post])
-  const lifecycle = useHostLifecycle({ enabled: runtime !== null, usesLocalServer: source?.baseUrl != null, send })
+  const lifecycle = useHostLifecycle({
+    enabled: runtime !== null,
+    usesLocalServer: source?.baseUrl != null,
+    send,
+    onActiveChange: (active) => runtime?.ads.setAppActive(active),
+  })
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
@@ -162,9 +170,19 @@ export default function ReaderHost() {
           return false
         }}
         onMessage={onMessage}
-        onNavigationStateChange={(state) => lifecycle.setCanGoBack(state.canGoBack)}
-        onRenderProcessGone={() => setGeneration((n) => n + 1)}
-        onContentProcessDidTerminate={() => setGeneration((n) => n + 1)}
+        onNavigationStateChange={(state) => {
+          // Spec 023 (hide-first): every navigation hides the banner before anything else.
+          runtime?.ads.hideForNavigation()
+          lifecycle.setCanGoBack(state.canGoBack)
+        }}
+        onRenderProcessGone={() => {
+          runtime?.ads.hideForNavigation()
+          setGeneration((n) => n + 1)
+        }}
+        onContentProcessDidTerminate={() => {
+          runtime?.ads.hideForNavigation()
+          setGeneration((n) => n + 1)
+        }}
         injectedJavaScriptObject={runtime?.boot}
         injectedJavaScriptBeforeContentLoaded={bootScript}
         allowFileAccess={FILE_ROUTE}
@@ -176,6 +194,8 @@ export default function ReaderHost() {
         setSupportMultipleWindows={false}
         webviewDebuggingEnabled={__DEV__ || FEASIBILITY}
       />
+      {runtime ? <AdBannerOverlay ads={runtime.ads} origin={{ x: insets.left, y: insets.top }} /> : null}
+      {ADS_M0 && runtime ? <AdsM0Harness ads={runtime.ads} bottom={insets.bottom + 60} /> : null}
       <View style={{ height: insets.bottom, backgroundColor: bars.bottom }} />
     </View>
   )

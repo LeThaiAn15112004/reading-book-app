@@ -30,6 +30,7 @@ import migration027 from '../../../../core/src/db/desktop/migrations/027_books_m
 import migration028 from '../../../../core/src/db/desktop/migrations/028_book_audio_chapters.sql?raw'
 import migration029 from '../../../../core/src/db/desktop/migrations/029_audio_transcripts.sql?raw'
 import migration030 from '../../../../core/src/db/desktop/migrations/030_audio_transcript_scope.sql?raw'
+import migration031 from '../../../../core/src/db/desktop/migrations/031_book_index_v2.sql?raw'
 
 const MIGRATIONS: Migration[] = [
   { name: '001_initial.sql', sql: migration001 },
@@ -62,6 +63,7 @@ const MIGRATIONS: Migration[] = [
   { name: '028_book_audio_chapters.sql', sql: migration028 },
   { name: '029_audio_transcripts.sql', sql: migration029 },
   { name: '030_audio_transcript_scope.sql', sql: migration030 },
+  { name: '031_book_index_v2.sql', sql: migration031 },
 ]
 
 /**

@@ -43,6 +43,8 @@ export type LibraryBook = {
   fileStorage?: BookFileStorage
   /** Multi-chapter audiobook: number of chapter files (absent for every other book). */
   chapterCount?: number
+  /** Audiobook length in seconds when known (spec 022: the phone sets it; Desktop does not). */
+  durationSeconds?: number
   /** Reading progress 0–100 when known (Continue Reading / table progress). */
   progressPercent?: number
   /** ISO-8601 import time when known. */
@@ -83,6 +85,7 @@ export type BookSummaryInput = {
   externalId?: string
   fileStorage?: BookFileStorage
   chapterCount?: number
+  durationSeconds?: number
 }
 
 export const NAV_FILTERS: Record<
@@ -160,6 +163,10 @@ export function mapBookSummary(dto: BookSummaryInput): LibraryBook {
     externalId: dto.externalId,
     fileStorage: dto.fileStorage,
     chapterCount: dto.chapterCount,
+    durationSeconds:
+      dto.durationSeconds != null && Number.isFinite(dto.durationSeconds) && dto.durationSeconds > 0
+        ? dto.durationSeconds
+        : undefined,
     progressPercent:
       dto.progressPercent != null && Number.isFinite(dto.progressPercent)
         ? Math.min(100, Math.max(0, dto.progressPercent))

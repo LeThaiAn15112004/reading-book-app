@@ -48,6 +48,9 @@ export type MobileReaderIconName =
   | 'alignJustify'
   | 'textSize'
   | 'formatMore'
+  | 'speech'
+  | 'play'
+  | 'pause'
 
 const PATHS: Record<MobileReaderIconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -201,6 +204,15 @@ const PATHS: Record<MobileReaderIconName, ReactNode> = {
       <path d="M14.5 13.5a2.5 2.5 0 1 0 5 0v4.5M19.5 13.5a2.5 2.5 0 0 0-5 0" />
     </>
   ),
+  /** Spec 020-6: Read Aloud (a speaker with sound waves), and the strip's play / pause. */
+  speech: (
+    <>
+      <path d="M4 9.75h3.4l4.2-3.6a.6.6 0 0 1 1 .46v10.78a.6.6 0 0 1-1 .46l-4.2-3.6H4a.75.75 0 0 1-.75-.75v-3a.75.75 0 0 1 .75-.75Z" />
+      <path d="M16 9c1 .9 1 5.1 0 6M18.3 6.7c2.2 2.2 2.2 8.4 0 10.6" />
+    </>
+  ),
+  play: <path d="M7.5 5.2v13.6a.7.7 0 0 0 1.06.6l11-6.8a.7.7 0 0 0 0-1.2l-11-6.8a.7.7 0 0 0-1.06.6Z" />,
+  pause: <path d="M8 5.5v13M16 5.5v13" strokeWidth="2.6" />,
   /** Spec 020-2: Insert text (a caret over the line). */
   insert: (
     <>

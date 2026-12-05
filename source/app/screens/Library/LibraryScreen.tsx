@@ -33,6 +33,7 @@ import { useShortcutAction } from '../../shortcuts'
 import { uiText, useT } from '../../i18n'
 import { Suspense, lazy, useMemo } from 'react'
 import { isMobileHost } from '../../platforms/host'
+import { PhoneAdSlot } from '../../components/ads/PhoneAdSlot'
 import { LibraryHub, type LibraryHubProps } from './LibraryHub'
 import { useLibraryScreen } from './logic'
 
@@ -194,46 +195,50 @@ export function LibraryScreen() {
             onOpenBook={openReader}
           />
         ) : activeCollection ? (
-          <ShelfDetailView
-            title={activeCollection.name}
-            description={activeCollection.description}
-            items={collectionItems}
-            onBack={goCollections}
-            onOpenItem={openReader}
-            onBookMenu={handleOpenBookMenu}
-            countLabel={t('library.bookCount', { count: collectionItems.length })}
-            emptyMessage={t('library.shelf.emptyCollection')}
-            emptyState={
-              <div className="mx-auto flex max-w-md flex-col items-center gap-2 py-14 text-center">
-                <p className="m-0 text-base font-semibold text-lib-text-strong">{t('library.shelf.emptyCollection')}</p>
-                <p className="m-0 mb-4 text-sm text-lib-muted">{t('library.collections.emptyAddHint')}</p>
-                {addBooksButton(activeCollection.id, true)}
-              </div>
-            }
-            headerActions={
-              <>
-                {addBooksButton(activeCollection.id)}
-                <button
-                  type="button"
-                  className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-lib-muted transition-colors hover:bg-lib-surface-hover hover:text-lib-text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lib-accent ${
-                    phone ? 'size-11' : 'size-9'
-                  }`}
-                  aria-haspopup="menu"
-                  aria-expanded={collectionMenu?.collectionId === activeCollection.id}
-                  aria-label={t('library.collections.moreActionsAria', { name: activeCollection.name })}
-                  title={t('library.menu.moreActions')}
-                  onClick={(event) =>
-                    openCollectionMenu(activeCollection.id, phone ? null : menuPointFromButton(event.currentTarget))
-                  }
-                >
-                  <MoreVertIcon className="size-5" />
-                </button>
-              </>
-            }
-            backAriaLabel={t('library.shelf.backToCollections')}
-            viewMode={collectionViewMode}
-            onViewModeChange={setCollectionViewMode}
-          />
+          <>
+            <ShelfDetailView
+              title={activeCollection.name}
+              description={activeCollection.description}
+              items={collectionItems}
+              onBack={goCollections}
+              onOpenItem={openReader}
+              onBookMenu={handleOpenBookMenu}
+              countLabel={t('library.bookCount', { count: collectionItems.length })}
+              emptyMessage={t('library.shelf.emptyCollection')}
+              emptyState={
+                <div className="mx-auto flex max-w-md flex-col items-center gap-2 py-14 text-center">
+                  <p className="m-0 text-base font-semibold text-lib-text-strong">{t('library.shelf.emptyCollection')}</p>
+                  <p className="m-0 mb-4 text-sm text-lib-muted">{t('library.collections.emptyAddHint')}</p>
+                  {addBooksButton(activeCollection.id, true)}
+                </div>
+              }
+              headerActions={
+                <>
+                  {addBooksButton(activeCollection.id)}
+                  <button
+                    type="button"
+                    className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-lib-muted transition-colors hover:bg-lib-surface-hover hover:text-lib-text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lib-accent ${
+                      phone ? 'size-11' : 'size-9'
+                    }`}
+                    aria-haspopup="menu"
+                    aria-expanded={collectionMenu?.collectionId === activeCollection.id}
+                    aria-label={t('library.collections.moreActionsAria', { name: activeCollection.name })}
+                    title={t('library.menu.moreActions')}
+                    onClick={(event) =>
+                      openCollectionMenu(activeCollection.id, phone ? null : menuPointFromButton(event.currentTarget))
+                    }
+                  >
+                    <MoreVertIcon className="size-5" />
+                  </button>
+                </>
+              }
+              backAriaLabel={t('library.shelf.backToCollections')}
+              viewMode={collectionViewMode}
+              onViewModeChange={setCollectionViewMode}
+            />
+            {/* Spec 023: the banner slot below the collection's books, outside their scroll container (phone only). */}
+            {phone ? <PhoneAdSlot screen="collectionPage" /> : null}
+          </>
         ) : (
           <LibraryHome
             books={books}

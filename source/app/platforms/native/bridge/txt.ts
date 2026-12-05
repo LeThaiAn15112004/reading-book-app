@@ -88,7 +88,7 @@ export interface DecodedTxt {
   legacy: boolean
 }
 
-function guessUtf16(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+export function guessUtf16(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null {
   const sample = Math.min(bytes.length, 4096) & ~1
   if (sample < 4) return null
   let evenZeros = 0

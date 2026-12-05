@@ -1,23 +1,21 @@
 /**
- * In-book full-text search primitives, shared by both sides of the search:
+ * In-book full-text search primitives, shared by both hosts and by the renderer (spec 020-5, research R6):
  *
- * - Main uses them to build the FTS5 `MATCH` expression over `book_chunks_fts` and then to count
- *   exact occurrences / word positions inside the candidate chunks FTS5 returns.
- * - The renderer uses the very same matcher to find occurrence N inside a rendered EPUB section.
+ * - candidates: `toTrigramMatchExpression` builds the FTS5 `trigram` phrase over the NFKC-folded chunk text written by
+ *   the indexer (`foldForSearch`); a query under 3 folded characters returns `null` and the host scans the chunks;
+ * - exact match: `createTextMatcher` runs on the ORIGINAL text through the `foldForSearch` offset map, so offsets are
+ *   offsets into the original string. By default a match is found anywhere ("学" in "学生", "ook" in "book");
+ *   "Whole words" asks both ends to be word-rule boundaries (`wordBoundaries`, R2).
  *
- * Both sides must agree on what a "word" and a "match" are, which is why this lives in the SDK.
- *
- * The rules mirror SQLite's `unicode61` tokenizer (see migration 021): a word is a run of letters,
- * numbers, combining marks and private-use characters; everything else separates words. That
- * keeps JS matches (practically) a subset of what FTS5 selects, so the chunks FTS5 skips hold no
- * JS match either.
+ * Query tokens are still runs of letters, numbers, combining marks and private-use characters; tokens of a query are
+ * matched in order, separated in the text by any run of other characters.
  */
+import { wordBoundaries } from '../text/words/word-rule.js'
 
 /** Same token classes as FTS5 `unicode61` (`L* N* Co`, plus combining marks, which it keeps in-token). */
 const WORD_CHAR = '[\\p{L}\\p{N}\\p{M}\\p{Co}]'
 const NON_WORD_CHAR = '[^\\p{L}\\p{N}\\p{M}\\p{Co}]'
 const WORD_RUN = new RegExp(`${WORD_CHAR}+`, 'gu')
-const IS_WORD_CHAR = new RegExp(`^${WORD_CHAR}$`, 'u')
 /** A base character plus the combining marks that follow it (or stray marks). */
 const CLUSTER = /\P{M}\p{M}*|\p{M}+/gu
 const MARKS = /\p{M}+/gu
@@ -39,7 +37,7 @@ export interface TextSearchOptions {
   matchCase: boolean
   /** "viet" does not match "Việt". Off by default — FTS5 folds diacritics in the index. */
   matchDiacritics: boolean
-  /** "read" does not match "reader". Off: the last query word also matches as a word prefix. */
+  /** "read" does not match "reader". Off: the query is found anywhere, also inside a word. */
   wholeWords: boolean
 }
 
@@ -92,7 +90,7 @@ export function parseTextSearchQuery(
   options: Partial<TextSearchOptions> = {},
 ): TextSearchQuery | null {
   const merged: TextSearchOptions = { ...DEFAULT_TEXT_SEARCH_OPTIONS, ...options }
-  const tokens = searchTokens(raw.normalize('NFC')).slice(0, TEXT_SEARCH_MAX_TOKENS)
+  const tokens = searchTokens(raw.normalize('NFKC')).slice(0, TEXT_SEARCH_MAX_TOKENS)
   const last = tokens[tokens.length - 1]
   if (last === undefined) return null
   return {
@@ -110,6 +108,42 @@ export function parseTextSearchQuery(
  */
 export function toFts5MatchExpression(query: TextSearchQuery): string {
   return `"${query.tokens.join(' ')}"${query.prefixLast ? '*' : ''}`
+}
+
+/** Shorter folded queries cannot use the `trigram` index: the host scans the chunks in reading order instead. */
+export const TRIGRAM_MIN_CHARS = 3
+
+/**
+ * NFKC per code point, with a map from each folded UTF-16 position back to the original position of the character
+ * that produced it (`map[folded.length] = text.length`). Full-width forms, ligatures and other compatibility forms
+ * fold ("Ａ" → "A", "ﬁ" → "fi", "①" → "1"); hiragana / katakana and simplified / traditional Chinese stay distinct.
+ * Combining sequences are not composed, so NFD text stays NFD (the matcher accepts both forms).
+ */
+export function foldForSearch(text: string): { folded: string; map: Uint32Array } {
+  const parts: string[] = []
+  const starts: number[] = []
+  let index = 0
+  for (const char of text) {
+    const folded = char.normalize('NFKC')
+    parts.push(folded)
+    for (let i = 0; i < folded.length; i++) starts.push(index)
+    index += char.length
+  }
+  const map = new Uint32Array(starts.length + 1)
+  map.set(starts)
+  map[starts.length] = text.length
+  return { folded: parts.join(''), map }
+}
+
+/**
+ * FTS5 `trigram` phrase for the query (its tokens, NFKC, joined by one space), or `null` when that phrase has fewer
+ * than `TRIGRAM_MIN_CHARS` characters. A `"` would be doubled; tokens never contain one, so no FTS5 syntax (`OR`,
+ * `NEAR`, column filters) can be injected.
+ */
+export function toTrigramMatchExpression(query: TextSearchQuery): string | null {
+  const phrase = query.tokens.join(' ').normalize('NFKC')
+  if (Array.from(phrase).length < TRIGRAM_MIN_CHARS) return null
+  return `"${phrase.replace(/"/g, '""')}"`
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -198,51 +232,57 @@ function tokenPattern(token: string, options: Readonly<TextSearchOptions>): stri
     .join('')
 }
 
-/** True when the character (code point) ending right before `index` is a word character. */
-function wordCharBefore(text: string, index: number): boolean {
-  if (index <= 0) return false
-  const low = text.charCodeAt(index - 1)
-  const start = low >= 0xdc00 && low <= 0xdfff && index >= 2 ? index - 2 : index - 1
-  return IS_WORD_CHAR.test(text.slice(start, index))
+/** Original end offset of a folded end position: the end of the source character when it falls inside its expansion. */
+function originalEnd(map: Uint32Array, foldedEnd: number): number {
+  const last = map.length - 1
+  if (foldedEnd >= last) return map[last]!
+  if (foldedEnd === 0 || map[foldedEnd] !== map[foldedEnd - 1]) return map[foldedEnd]!
+  let i = foldedEnd
+  while (i < last && map[i] === map[foldedEnd - 1]) i++
+  return map[i]!
 }
 
 /**
- * Exact matcher for a query: tokens in order, separated in the text by any run of non-word
- * characters (so "old man" matches "old, man" — the same adjacency rule as an FTS5 phrase),
- * starting on a word boundary, and ending on one unless the last token is a prefix.
+ * Exact matcher for a query: tokens in order, separated in the text by any run of non-word characters (so "old man"
+ * matches "old, man"). The regex runs on `foldForSearch(text)` and matches are mapped back to original offsets.
  *
- * The start boundary is checked in JS on each candidate instead of as a leading `(?<!…)` in the
- * regex: a leading lookbehind runs at EVERY position of the text, and on non-Latin-1 text (all of
- * Vietnamese) each run is a Unicode-property lookup — ~10x slower on a whole book.
+ * Without `wholeWords` a match may start and end anywhere. With it, both ends must be in `boundaries(text)` (default:
+ * the word rule without a language context; hosts pass the chunk's context, R2 / R6).
  */
-export function createTextMatcher(query: TextSearchQuery): TextMatcher {
+export function createTextMatcher(
+  query: TextSearchQuery,
+  boundaries: (text: string) => ReadonlySet<number> = (text) => wordBoundaries(text),
+): TextMatcher {
   const parts = query.tokens
     .map((token) => tokenPattern(token, query.options))
     .filter((part) => part.length > 0)
 
   const pattern =
-    parts.length === 0
-      ? null
-      : new RegExp(
-          `${parts.join(`${NON_WORD_CHAR}+`)}${query.prefixLast ? '' : `(?!${WORD_CHAR})`}`,
-          query.options.matchCase ? 'gu' : 'giu',
-        )
+    parts.length === 0 ? null : new RegExp(parts.join(`${NON_WORD_CHAR}+`), query.options.matchCase ? 'gu' : 'giu')
 
   return {
     query,
     find(text: string): TextMatch[] {
       if (!pattern || !text) return []
+      const { folded, map } = foldForSearch(text)
       const re = new RegExp(pattern) // own lastIndex: find() is re-entrant
       const matches: TextMatch[] = []
-      for (let found = re.exec(text); found; found = re.exec(text)) {
-        if (found[0].length === 0 || wordCharBefore(text, found.index)) {
-          // Mid-word hit ("heory" in "theory"): retry one code point later — a real match may
-          // start inside the rejected span. (Stepping into a surrogate pair would make a `u`
-          // regex back up to the same spot forever.)
-          re.lastIndex = found.index + ((text.codePointAt(found.index) ?? 0) > 0xffff ? 2 : 1)
+      let edges: ReadonlySet<number> | null = null
+      for (let found = re.exec(folded); found; found = re.exec(folded)) {
+        const start = map[found.index]!
+        const end = originalEnd(map, found.index + found[0].length)
+        let rejected = found[0].length === 0
+        if (!rejected && query.options.wholeWords) {
+          edges ??= boundaries(text)
+          rejected = !edges.has(start) || !edges.has(end)
+        }
+        if (rejected) {
+          // Retry one code point later — a real match may start inside the rejected span. (Stepping into a surrogate
+          // pair would make a `u` regex back up to the same spot forever.)
+          re.lastIndex = found.index + ((folded.codePointAt(found.index) ?? 0) > 0xffff ? 2 : 1)
           continue
         }
-        matches.push({ start: found.index, end: found.index + found[0].length })
+        matches.push({ start, end })
       }
       return matches
     },

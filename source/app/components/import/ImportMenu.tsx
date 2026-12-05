@@ -4,6 +4,7 @@ import { useT } from '../../i18n'
 import { useZipImportStore, zipJobShortLabel } from '../../hooks/library'
 import { isFeatureAvailable } from '../../platforms/host'
 import { SpinnerIcon } from './SpinnerIcon'
+import { useAdBlocker } from '../../hooks/app/useAdBlocker'
 
 export type ImportMenuProps = {
   onFromDevice: () => void
@@ -253,6 +254,8 @@ function ImportDropdown({
   const rootRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const isLg = size === 'lg'
+  // Spec 023: the open menu hides the phone banner (it is not in the back-close stack).
+  useAdBlocker(open)
 
   useEffect(() => {
     if (!open) return

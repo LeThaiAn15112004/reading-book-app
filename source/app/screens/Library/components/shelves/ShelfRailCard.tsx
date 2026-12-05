@@ -3,6 +3,7 @@ import { useT } from '../../../../i18n'
 import { BookCover, BookMenuButton, type BookMenuPoint } from '../book'
 import { withLongPress } from '../../../../platforms/longPress'
 import { SelectionMark } from '../book/LibraryIcons'
+import { AudiobookMarker } from '../book/AudiobookMarker'
 import type { BookSelection } from '../browse/bookSelection'
 
 const PROVIDER_LABEL: Record<'google_drive' | 'dropbox' | 'onedrive', string> = {
@@ -36,7 +37,15 @@ export type ShelfRailCardBook = Pick<LibraryBook, 'id' | 'title'> &
   Partial<
     Pick<
       LibraryBook,
-      'author' | 'coverUrl' | 'isFavorite' | 'status' | 'progressPercent' | 'lastReadLocation' | 'format' | 'sourceProvider'
+      | 'author'
+      | 'coverUrl'
+      | 'isFavorite'
+      | 'status'
+      | 'progressPercent'
+      | 'lastReadLocation'
+      | 'format'
+      | 'sourceProvider'
+      | 'durationSeconds'
     >
   >
 
@@ -102,6 +111,8 @@ export function ShelfRailCard({
             {book.title}
           </p>
           <p className="m-0 truncate text-[12px] text-lib-faint">{book.author}</p>
+          {/* Spec 022: phone only (renders nothing on Desktop). */}
+          <AudiobookMarker book={book} className="mt-0.5 max-w-full" />
           {lastReadLine && book.lastReadLocation ? (
             <p className="m-0 truncate text-[11px] text-lib-muted" aria-label={lastReadLine}>
               {t('library.progress.lastAtPrefix')}

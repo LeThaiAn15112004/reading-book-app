@@ -10,7 +10,8 @@
  */
 import type { MessageRef } from '../i18n/translate.js'
 
-export type ImportStep = 'downloading' | 'copying' | 'checking' | 'reading' | 'saving'
+/** `verifying` (spec 022): the phone plays an imported audiobook briefly to prove it plays. */
+export type ImportStep = 'downloading' | 'copying' | 'checking' | 'verifying' | 'reading' | 'saving'
 
 export type ImportJobState = 'waiting' | 'running' | 'done' | 'duplicate' | 'failed' | 'cancelled' | 'interrupted'
 

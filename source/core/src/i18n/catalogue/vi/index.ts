@@ -20,6 +20,8 @@ import { vi as appHooks } from './appHooks.js'
 import { vi as mainMessages } from './main-messages.js'
 import { vi as mainShell } from './main-shell.js'
 import { vi as exportsArea } from './exports.js'
+import { vi as network } from './network.js'
+import { vi as ads } from './ads.js'
 
 export const VI_CATALOGUE = {
   common: common,
@@ -41,4 +43,6 @@ export const VI_CATALOGUE = {
   'main.messages': mainMessages,
   'main.shell': mainShell,
   exports: exportsArea,
+  network: network,
+  ads: ads,
 } as const satisfies { readonly [A in keyof EnCatalogue]: AreaShape<EnCatalogue[A]> | PendingArea }

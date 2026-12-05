@@ -2,6 +2,7 @@ import { useT } from '../../../../i18n'
 import type { CollectionSummary } from '@core'
 import type { ReactNode } from 'react'
 import { isMobileHost } from '../../../../platforms/host'
+import { PhoneAdSlot } from '../../../../components/ads/PhoneAdSlot'
 import { CollectionCard } from './CollectionCard'
 import type { CollectionMenuPoint } from './CollectionItemMenu'
 import { PhoneCollectionRow } from './PhoneCollectionRow'
@@ -117,6 +118,8 @@ export function CollectionsHub({
           </div>
         )}
       </div>
+      {/* Spec 023: the banner slot, outside the scroll container (phone only). */}
+      {phone ? <PhoneAdSlot screen="collectionsList" /> : null}
     </div>
   )
 }

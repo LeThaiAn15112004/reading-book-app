@@ -27,7 +27,12 @@ export const en = {
     /** Spec 017 (US4): the phone ran out of space while copying. */
     noSpace: 'There is not enough free space on this device for this book. Nothing was added.',
     /** Spec 017 (US4): the phone picked a file of another format. `name` = the file name. */
-    unsupportedHere: '“{name}” is not a book format Readmate can open here (EPUB, PDF, TXT or Markdown).',
+    unsupportedHere: '“{name}” is not a book format Readmate can open here (EPUB, PDF, TXT, Markdown or an audiobook).',
+    /** Spec 022: audiobook import refusals on the phone. `format` = the format's label (e.g. "M4B (AAC)"). */
+    audioAiff: 'AIFF audio files cannot be played in Readmate. Nothing was added.',
+    audioNotAccepted: '“{name}” is not a readable {format} audio file. Nothing was added.',
+    audioNotPlayable: 'This device cannot play “{name}”. Nothing was added.',
+    audioNotVerified: '{format} audiobooks are not supported on this device yet. Nothing was added.',
     /** Spec 017 (US4): Expo Go (development only) opens books up to 20 MB. */
     tooLargeForDev: 'Books larger than 20 MB open only in the installed app, not in Expo Go.',
     quitConfirm: {

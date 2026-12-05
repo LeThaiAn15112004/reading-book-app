@@ -27,6 +27,8 @@ export type ChromeLayer =
   | 'drawingSelection'
   /** Spec 020-4: an open Typewriter editing session (a tap on the page / Back commits it). */
   | 'typewriterEdit'
+  /** Spec 020-6: the Read Aloud "no voice for this language" dialog; Back closes it, nothing is spoken. */
+  | 'readAloudVoice'
 
 export interface ChromeToast {
   id: number

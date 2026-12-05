@@ -1,4 +1,4 @@
-import { invalidateBookChunks } from '../chunking/book-chunk-service'
+import { resetBookIndex } from '../chunking/book-chunk-service'
 import { resolveBookFile } from '../files/sandbox'
 import { getLibraryStore } from '../persistence/sqlite-library-store'
 import { getOverlayStore } from '../persistence/sqlite-overlay-store'
@@ -19,7 +19,8 @@ export function getTxtDocumentService(): TxtDocumentService {
     store: getTxtStore(),
     overlays: getOverlayStore(),
     copies: getTxtWorkingCopies(),
-    invalidateIndex: invalidateBookChunks,
+    // Spec 020-5 (FR-006b): a commit that changed the text re-indexes the book from the new revision.
+    invalidateIndex: resetBookIndex,
     log: (message, err) => console.warn(`[txt] ${message}`, err ?? ''),
   })
   return service

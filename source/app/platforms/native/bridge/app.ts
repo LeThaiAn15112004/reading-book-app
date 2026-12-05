@@ -33,6 +33,9 @@ type AppMethods = Pick<
 /** Spec 017: DOM event carrying the host's AppState to the Reader's opening store (`{ active: boolean }`). */
 export const FOREGROUND_EVENT = 'readmate:foreground'
 
+/** Spec 020-5 (research R10): the OS says memory is low; the book indexer stops after the part in progress. */
+export const MEMORY_LOW_EVENT = 'readmate:memory-low'
+
 /** Spec 016: the last timing lines kept for the WebView devtools (development builds only). */
 const TIMING_KEEP = 500
 
@@ -78,6 +81,10 @@ export function createAppGroup(ctx: BridgeContext): AppMethods {
     // Android WebView, so the host's AppState is passed on as a DOM event the store listens to.
     if ((state === 'active' || state === 'background') && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new CustomEvent(FOREGROUND_EVENT, { detail: { active: state === 'active' } }))
+    }
+    // Spec 020-5: low memory is not a background — no session flush.
+    if (state === 'memoryLow' && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent(MEMORY_LOW_EVENT))
     }
     if (state !== 'background') return
     for (const handler of flushHandlers) {

@@ -349,3 +349,29 @@
   flex: 1 0 auto;
   justify-content: center;
 }
+
+/*
+ * Spec 023 (FR-006 / FR-007 / FR-009): the reserved banner slot above the tab bar. The native banner is drawn over it by
+ * the host; the slot itself is an empty surface one step from the page background, 50 dp high, with 8 dp above and
+ * below so the banner never touches another tap target. Night / Sepia / Paper each get their own surface colour.
+ */
+[data-mobile-host][data-theme='dark'],
+[data-mobile-host] [data-theme='dark'] {
+  --lib-slot-bg: #1e293b;
+}
+[data-mobile-host][data-theme='sepia'],
+[data-mobile-host] [data-theme='sepia'] {
+  --lib-slot-bg: #251f19;
+}
+[data-mobile-host][data-theme='day'],
+[data-mobile-host] [data-theme='day'] {
+  --lib-slot-bg: #eef2f6;
+}
+[data-mobile-host] .phone-ad-slot {
+  flex-shrink: 0;
+  width: 100%;
+  height: 50px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+  background: var(--lib-slot-bg, var(--lib-bg-mid));
+}

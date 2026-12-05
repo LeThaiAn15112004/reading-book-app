@@ -59,3 +59,19 @@ Expected:
    internal testing, with the phone registered as an AdMob test device (`testDeviceIdentifiers` in a local config, or
    in the AdMob console) so its requests are never counted as live traffic; never tap ads.
 3. Update the gate test and `ads.config.json` in one reviewed commit.
+
+### Release gate checklist (T057)
+
+The switch stays `false` in every commit of this feature; tick these before the reviewed commit that turns it on.
+
+- [ ] Privacy policy text on the external GitHub Pages site: the app shows ads from Google AdMob; the device's advertising
+      identifier may be used (personalised ads only with consent, ATT on iOS); books, notes and reading are never sent.
+- [ ] Play Console data safety: "Device or other IDs" (advertising ID) collected and shared for advertising; the
+      `com.google.android.gms.permission.AD_ID` permission declared (added by the SDK's manifest).
+- [ ] App Store privacy details (before an iOS release): Identifiers → Device ID, used for third-party advertising;
+      tracking declared only when ATT allows it.
+- [ ] AdMob console: both apps registered (Android, iOS), real app ids and unit ids in `ads.config.json` (local, then
+      the reviewed commit); banner refresh 60 s; interstitial allows image + video; maximum ad content rating G;
+      `app-ads.txt` published on the developer site.
+- [ ] The reference phone registered as a test device (`testDeviceIdentifiers` / AdMob console) for M0–M14 with real ids.
+- [ ] M0–M11, M13, M14 recorded in `m0-results.md`; M12 recorded or explicitly deferred to the first iOS release.

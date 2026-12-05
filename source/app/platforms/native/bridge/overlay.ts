@@ -12,6 +12,7 @@ import {
   parseMdAnnotationRef,
   parsePdfAnnotationRef,
   parsePdfInkRef,
+  sanitizeAudioProgressInput,
   type MdAnnotation,
   type PdfAnnotation,
   type PdfInkRecord,
@@ -216,8 +217,25 @@ export function createOverlayGroup(ctx: BridgeContext): Overlay {
     unwatchPdfEmbeddedAnnotations: async () => ({ ok: true }),
     onPdfEmbeddedAnnotationsChanged: noEvents,
 
-    getAudioProgress: notAvailable('overlay.getAudioProgress'),
-    saveAudioProgress: notAvailable('overlay.saveAudioProgress'),
+    // Spec 022: Desktop's `overlay:getAudioProgress` / `saveAudioProgress` handlers, on the phone store.
+    async getAudioProgress(bookId) {
+      const id = idOf(bookId)
+      return (id ? await overlay.getAudioProgress(id) : undefined) ?? null
+    },
+
+    saveAudioProgress: (input) =>
+      writes.run(async () => {
+        if (!input || typeof input !== 'object') return { ok: false }
+        const bookId = idOf((input as { bookId?: unknown }).bookId)
+        if (!bookId) return { ok: false }
+        const progress = sanitizeAudioProgressInput(input)
+        if (!progress) return { ok: false }
+        try {
+          return { ok: await overlay.saveAudioProgress(bookId, progress) }
+        } catch {
+          return { ok: false }
+        }
+      }),
     exportAnnotatedPdf: notAvailableResult('overlay.exportAnnotatedPdf'),
     confirmSignedPdfWrite: notAvailable('overlay.confirmSignedPdfWrite'),
     resolvePdfAnnotationConflict: notAvailableResult('overlay.resolvePdfAnnotationConflict'),

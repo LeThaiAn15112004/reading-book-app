@@ -235,6 +235,12 @@ export interface EpubjsHandle {
   /** Speakable segments of the displayed section, bounded by `mode`; null when nothing is mounted. */
   getReadAloudSegments: (mode: ReadAloudMode) => ReadAloudSection | null
   /**
+   * Spec 020-6 (phone only, research R4): every segment of spine section `spineIndex` (real index), read from the live
+   * document when it is mounted, else from an off-DOM load. `null` past the last spine item; a section that cannot be
+   * loaded answers an empty one, so reading skips it instead of ending. Desktop does not call it.
+   */
+  getReadAloudSectionAt?: (spineIndex: number) => Promise<ReadAloudSection | null>
+  /**
    * Highlight segment `index` of spine section `spineIndex` and turn pages until it is on screen
    * (or jump back to it when the reader paged past it). `null` clears the highlight.
    */

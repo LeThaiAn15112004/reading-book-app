@@ -33,6 +33,7 @@ import {
   type ReaderHighlightBase,
   type TextMarkKind,
   type TypewriterTextStyle,
+  type ToolAvailability,
   type ZoomEdge,
 } from '@core'
 import { useAppTitle, useGlobalReadingPrefs, useOpenReading } from '../../../../components/chrome'
@@ -76,6 +77,7 @@ import { useTxtOpeningReport } from '../../logic/reader-core/useTxtOpeningReport
 import { currentChapterName, formatPlaceDetail } from '../../logic/readerPlace'
 import { MobileTypewriterDraft } from '../components/MobileTypewriterDraft'
 import { usePhoneReaderChromeStore } from './phoneReaderChromeStore'
+import { usePhoneReadAloudStore } from './phoneReadAloudStore'
 import { TYPEWRITER_INPUT_MODE } from './typewriterInputMode'
 import {
   type ActiveMark,
@@ -86,6 +88,7 @@ import {
   type SurfaceFormat,
   type SurfaceSelection,
   type SurfaceTools,
+  type SurfaceReadAloud,
   type SurfaceTypewriter,
   type SurfaceView,
 } from './readingSurface'
@@ -293,6 +296,83 @@ export function useReadingSurface({
   const placeDetail = formatPlaceDetail(place.detail, t)
   // New bookmarks: the book's own chapter name, else the place (FR-019).
   const chapterLabel = place.name ?? placeDetail
+
+  // ── Read Aloud (spec 020-6, EPUB only) ───────────────────────────────────────────────────────────────────────
+  // The session lives in `phoneReadAloudStore`; the surface hands it the open book and reports the Tools row.
+  const readAloudStatus = usePhoneReadAloudStore((s) => s.status)
+  const readAloudRate = usePhoneReadAloudStore((s) => s.rate)
+  const readAloudEngineState = usePhoneReadAloudStore((s) => s.engineState)
+  /** The book's chapter name for a REAL spine index (`getSpineHrefs` puts a synthetic cover at 0). */
+  const chapterTitleForRef = useRef<(spineIndex: number) => string | null>(() => null)
+  chapterTitleForRef.current = (spineIndex) => {
+    const coverShift = epubSpineHrefs[0] === '' ? 1 : 0
+    return currentChapterName({
+      format: 'epub',
+      epubToc: nav.epubToc,
+      epubSpineHrefs,
+      epubSpineIndex: spineIndex + coverShift,
+      pdfToc: [],
+      pdfPage: 0,
+      mdHeadings: [],
+      mdActiveHeading: null,
+    })
+  }
+  const isEpubReadAloud = format === 'epub' && Boolean(bookId)
+  useEffect(() => {
+    const readAloud = usePhoneReadAloudStore.getState()
+    if (!isEpubReadAloud || !bookId) {
+      readAloud.setContext(null)
+      return
+    }
+    readAloud.setContext({
+      bookId,
+      title: book.bookTitle,
+      author: book.author,
+      hasCover: Boolean(book.coverUrl),
+      epubApi: () => epubApiRef.current,
+      chapterTitleFor: (spineIndex) => chapterTitleForRef.current(spineIndex),
+      toast: (text) => setToast(text),
+    })
+  }, [isEpubReadAloud, bookId, book.bookTitle, book.author, book.coverUrl, setToast])
+  // Leaving the reader (or the screen unmounting) ends reading aloud.
+  useEffect(() => () => usePhoneReadAloudStore.getState().setContext(null), [])
+  // The Tools panel asks once per opening whether the phone can speak (it also warms the engine up, SC-008).
+  const toolsPanelOpen = usePhoneReaderChromeStore((s) => s.layers.includes('tools'))
+  useEffect(() => {
+    if (toolsPanelOpen && isEpubReadAloud) void usePhoneReadAloudStore.getState().checkEngine()
+  }, [toolsPanelOpen, isEpubReadAloud])
+  const speechAvailability = useMemo<ToolAvailability | undefined>(() => {
+    if (readAloudEngineState === 'missing') return { status: 'unavailable', reasonKey: 'reader.phone.readAloud.unavailable' }
+    if (readAloudEngineState !== 'noEngine') return undefined
+    return {
+      status: 'unavailable',
+      reasonKey: 'reader.phone.readAloud.noEngine',
+      fix: {
+        labelKey: 'reader.phone.readAloud.noVoice.settings',
+        run: async () => {
+          const readAloud = usePhoneReadAloudStore.getState()
+          await readAloud.openVoiceSettings()
+          return (await readAloud.checkEngine()) === 'ready'
+        },
+      },
+    }
+  }, [readAloudEngineState])
+  const tools = useMemo<SurfaceTools>(
+    () => (format === 'epub' && speechAvailability ? { availability: { speech: speechAvailability } } : ALL_TOOLS_READY),
+    [format, speechAvailability],
+  )
+  const readAloud = useMemo<SurfaceReadAloud | undefined>(() => {
+    if (!isEpubReadAloud) return undefined
+    const store = usePhoneReadAloudStore.getState
+    return {
+      status: readAloudStatus,
+      rate: readAloudRate,
+      start: () => void store().start(),
+      stop: () => store().stop(),
+      togglePlayPause: () => store().togglePlayPause(),
+      cycleRate: () => store().cycleRate(),
+    }
+  }, [isEpubReadAloud, readAloudStatus, readAloudRate])
 
   // ── Marks ────────────────────────────────────────────────────────────────────────────────────────────────────
   const { bookmarks, highlights, pdfHighlights, mdHighlights } = useReaderAnnotations({
@@ -987,9 +1067,10 @@ export function useReadingSurface({
           clearSelection,
           lastColorHex: markStore.lastColorHex,
           setMarkColor: markStore.setLastColor,
-          tools: ALL_TOOLS_READY,
+          tools,
           drawing,
           typewriter,
+          readAloud,
           appearance: { text: format !== 'pdf', view: format === 'epub' || format === 'pdf', zoom: format === 'pdf' },
           zoom:
             format === 'pdf'
