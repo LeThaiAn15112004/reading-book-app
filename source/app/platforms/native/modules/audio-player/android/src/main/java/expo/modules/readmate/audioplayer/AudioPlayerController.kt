@@ -48,6 +48,11 @@ data class OpenOptions(
  * owned here (process-wide, main thread only) and published by [AudioPlayerService]. It survives a WebView reload, so the
  * WebView can attach to it again (research R11). State machine: none → opening → ready ⇄ playing → ended, error. Writes the
  * progress checkpoint (R3), runs the sleep timer (R4) and sends events to the module (`time` only in the foreground, R5).
+ *
+ * Spec 020-6 (research R8): while Read Aloud is on, this session is taken out of [AudioPlayerService]
+ * ([suspendSessionForReadAloud]) and put back when it ends ([restoreSessionAfterReadAloud]), so only one media
+ * notification shows; the player, its position and the session stay. The service is stopped here only when Read Aloud
+ * does not use it either.
  */
 object AudioPlayerController {
   private val handler = Handler(Looper.getMainLooper())
@@ -67,6 +72,8 @@ object AudioPlayerController {
   private var ticking = false
   private var lastEmitted: List<Any?>? = null
   private var lastChapterTitle: String? = null
+  /** Spec 020-6: Read Aloud holds the media service; this session stays unpublished until it ends. */
+  private var suspendedForReadAloud = false
 
   private class Session(
     val sessionId: String,
@@ -208,6 +215,24 @@ object AudioPlayerController {
   fun checkpointWriter(ctx: Context): CheckpointWriter =
     checkpoint ?: CheckpointWriter(File(ctx.applicationContext.filesDir, CheckpointWriter.FILE_NAME)).also { checkpoint = it }
 
+  // ---- Read Aloud (spec 020-6, research R8) ----
+
+  /** Read Aloud starts: take the audiobook's session out of the service (kept, with its player and position). */
+  fun suspendSessionForReadAloud() {
+    suspendedForReadAloud = true
+    mediaSession?.let { AudioPlayerService.instance?.unpublish(it) }
+  }
+
+  /** Read Aloud ended: show the audiobook's session again, if there is one. */
+  fun restoreSessionAfterReadAloud(ctx: Context) {
+    if (!suspendedForReadAloud) return
+    suspendedForReadAloud = false
+    mediaSession?.let { startService(ctx.applicationContext, it) }
+  }
+
+  /** The session the service publishes for the audiobook: none while Read Aloud has set it aside. */
+  fun publishedSession(): MediaSession? = if (suspendedForReadAloud) null else mediaSession
+
   // ---- service callbacks ----
 
   /** True when the session keeps playing after the task was removed. */
@@ -316,7 +341,8 @@ object AudioPlayerController {
     player?.release()
     player = null
     lastEmitted = null
-    AudioPlayerService.instance?.stopSelf()
+    // Spec 020-6: Read Aloud may be using the same service.
+    if (!ReadAloudController.isActive()) AudioPlayerService.instance?.stopSelf()
     listener?.invoke(mapOf("sessionId" to s.sessionId, "type" to "sessionEnded", "reason" to reason))
   }
 
@@ -443,6 +469,8 @@ object AudioPlayerController {
   }
 
   private fun startService(ctx: Context, media: MediaSession) {
+    // Spec 020-6: while Read Aloud is on, an audiobook opened meanwhile waits to be published until it ends.
+    if (suspendedForReadAloud) return
     val running = AudioPlayerService.instance
     if (running != null) {
       running.publish(media)

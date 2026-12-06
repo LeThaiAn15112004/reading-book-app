@@ -9,8 +9,12 @@
  * preference) and `PhoneReadAloudContext` (the open book and its renderer), so the Mobile suite runs it on the real engine
  * and host service over a fake native queue. `phoneReadAloudStore.ts` wires the real ones.
  *
- * Every async step carries the `token` it started with; `stop()`, `ended` and a book change bump it, so late answers of an
- * older attempt change nothing.
+ * Every async step carries the `token` it started with; `stop()`, `ended`, a book change and a restart after the reader
+ * moved bump it, so late answers of an older attempt change nothing.
+ *
+ * A page turned (or a jump made) by the reader restarts reading from the first visible sentence of the new place,
+ * keeping play / pause (`userNavigated`, scenario 3, research R10). The reading surface reports only the reader's own
+ * moves: the page turns made by `setReadAloudCursor` go through the renderer, never through the surface.
  */
 import { create } from 'zustand'
 import {
@@ -21,6 +25,7 @@ import {
   nextReadAloudRate,
   parseReadAloudItemKey,
   readAloudReducer,
+  restartAfterNavigation,
   snapReadAloudRate,
   voiceDecision,
   type ReadAloudCursor,
@@ -120,6 +125,10 @@ export interface PhoneReadAloudState {
   openVoiceSettings: () => Promise<boolean>
   /** Asks the native side whether a TTS engine is there (also warms it up, SC-008). */
   checkEngine: () => Promise<ReadAloudEngineState>
+  /** The reader moved (turn, slider, contents, bookmark, mark, a settled scroll off the sentence): restart from there. */
+  userNavigated: () => void
+  /** The native session as it is now (the foreground resync, research R9); another book's → idle. */
+  resync: (snapshot: ReadAloudSnapshot | null) => void
 }
 
 /** A section's language as a BCP-47 tag the host accepts (`en_US` → `en-US`); anything unusable → `fallback`. */
@@ -196,6 +205,11 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
   let refillAfter: number | null = null
   /** A start waiting for the voice dialog. */
   let pendingStart: Found | null = null
+  /** The reader moved while the session was starting: restart from the new place once it has an id. */
+  let navigatedWhileStarting = false
+  /** Research R4 guard: how many sentences each queued section had, and the last one checked against its live page. */
+  const queuedCounts = new Map<number, number>()
+  let checkedSpine: number | null = null
 
   const resetPointers = () => {
     pending = null
@@ -206,6 +220,9 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
     pointersKnown = false
     refillAfter = null
     pendingStart = null
+    navigatedWhileStarting = false
+    queuedCounts.clear()
+    checkedSpine = null
   }
 
   const store = create<PhoneReadAloudState>()((set, get) => {
@@ -230,6 +247,7 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
     }
 
     const batchFor = (section: ReadAloudSectionInput, items: ReadAloudItem[], endOfBook: boolean): ReadAloudBatch => {
+      queuedCounts.set(section.spineIndex, section.segments.length)
       const title = context?.chapterTitleFor(section.spineIndex)
       const batch: ReadAloudBatch = { items, lang: speechLang(section.lang), endOfBook }
       if (title) batch.chapterTitle = clip(title, MAX_CHAPTER_TITLE_CHARS)
@@ -383,6 +401,11 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
         set({ endOfBookQueued: true })
       }
       if (get().sessionId === null) set({ sessionId })
+      if (navigatedWhileStarting) {
+        navigatedWhileStarting = false
+        void restartFromView(true)
+        return
+      }
       // The first word may already have been heard (its event came with the answer).
       if (get().status === 'playing' && !lookaheadStarted) {
         lookaheadStarted = true
@@ -422,6 +445,63 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
       }
     }
 
+    /** Whether native should go on speaking after a restart: playing, starting, or paused only to wait for text. */
+    const keepsPlaying = (): boolean => {
+      const s = get()
+      return restartAfterNavigation(s.status) === 'restart-playing' || (s.status === 'paused' && s.pauseReason === 'waitingForText')
+    }
+
+    /** Flushes the native queue and reads from the first visible sentence (same session, same voice). */
+    const restartFromView = async (play: boolean): Promise<void> => {
+      const epub = api()
+      if (!engine || !epub || get().sessionId === null) return
+      token += 1
+      const my = token
+      resetPointers()
+      spineLength = realSpineLength(epub)
+      set({ cursor: null, endOfBookQueued: false })
+      showCursor(null)
+      try {
+        const found = await firstSectionWithText(epub, my)
+        if (my !== token) return
+        if (!found) {
+          get().stop()
+          toast('nothingHere')
+          return
+        }
+        const placed = placeChunk(found, READ_ALOUD_LOOKAHEAD_CHARS)
+        pointersKnown = true
+        lookaheadStarted = true
+        const queued = await engine.restart(batchFor(found.section, placed.chunk, placed.last), play)
+        if (my !== token) return
+        if (placed.last) {
+          noMoreText = true
+          set({ endOfBookQueued: true })
+        }
+        void fill(queued)
+      } catch (error) {
+        // A session that ended meanwhile (NO_SESSION) is reported by its `ended` event.
+        log('read aloud: restart', error)
+      }
+    }
+
+    /**
+     * Research R4 guard: the sentences were counted on the section's text when it was queued (possibly off-DOM); once the
+     * section is the displayed one, its live count must match, or the index would mark the wrong sentence. Checked once
+     * per section, on the first sentence started while it is displayed.
+     */
+    const liveCountDiffers = (cursor: ReadAloudCursor): boolean => {
+      if (checkedSpine === cursor.spineIndex) return false
+      const expected = queuedCounts.get(cursor.spineIndex)
+      const epub = api()
+      if (expected === undefined || !epub) return false
+      const shown = epub.getReadAloudSegments('fromPosition')
+      // Not displayed yet: the cursor turns to it, and a later sentence checks it.
+      if (!shown || shown.spineIndex !== cursor.spineIndex) return false
+      checkedSpine = cursor.spineIndex
+      return shown.segments.length !== expected
+    }
+
     const onEvent = (event: ReadAloudNativeEvent) => {
       // The engine delivers events of its current session only; one that arrives while `start` is answering is ours.
       if (get().sessionId === null && starting && get().status === 'starting') set({ sessionId: event.sessionId })
@@ -432,6 +512,11 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
       switch (event.type) {
         case 'itemStarted':
           if (after.cursor) {
+            if (liveCountDiffers(after.cursor)) {
+              log('read aloud: the displayed section has another sentence count; restarting from the page', after.cursor)
+              void restartFromView(keepsPlaying())
+              return
+            }
             set({ cursor: after.cursor })
             showCursor(after.cursor)
           }
@@ -642,6 +727,19 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
         set({ engineState: state })
         return state
       },
+
+      userNavigated: () => {
+        const s = get()
+        // Still finding the first sentence or waiting for `start`'s answer: restart once the session has its id.
+        if (s.status === 'checkingVoice' || (s.status === 'starting' && s.sessionId === null)) {
+          navigatedWhileStarting = true
+          return
+        }
+        if (s.sessionId === null || restartAfterNavigation(s.status) === 'none') return
+        void restartFromView(keepsPlaying())
+      },
+
+      resync: (snapshot) => onResync(snapshot),
     }
   })
 

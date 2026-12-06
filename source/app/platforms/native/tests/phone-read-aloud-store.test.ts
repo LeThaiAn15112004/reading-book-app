@@ -584,6 +584,122 @@ describe('phone Read Aloud session', () => {
     })
   })
 
+  describe('a page turned by hand (scenario 3, T033)', () => {
+    const restarts = () => calls('restart')
+    const restartBatch = (i = 0) => restarts()[i]!.args[1] as ReadAloudBatch
+
+    it('while playing: restarts from the first visible sentence of the new place and keeps playing; look-ahead goes on', async () => {
+      const page = openPage()
+      await page.store.getState().start()
+      await playing()
+      port.send({ sessionId: sessionId(), type: 'itemStarted', key: '0:4' })
+      await settle()
+      book.current = { spineIndex: 1, startIndex: 7 }
+      page.store.getState().userNavigated()
+      await settle()
+      expect(restarts()).toHaveLength(1)
+      expect(restartBatch().items[0]!.key).toBe('1:7')
+      expect(restarts()[0]!.args[2]).toBe(true)
+      // The old mark goes at once; the next itemStarted paints the new sentence.
+      expect(book.cursorCalls.at(-1)).toBeNull()
+      expect(page.store.getState().cursor).toBeNull()
+      expect(appended().some((b) => b.items[0]!.key === '2:0')).toBe(true)
+    })
+
+    it('while paused: restarts paused', async () => {
+      const page = openPage()
+      await page.store.getState().start()
+      port.send({ sessionId: sessionId(), type: 'state', status: 'paused', pauseReason: 'user' })
+      await settle()
+      book.current = { spineIndex: 1, startIndex: 0 }
+      page.store.getState().userNavigated()
+      await settle()
+      expect(restarts()[0]!.args[2]).toBe(false)
+    })
+
+    it('a pause that only waits for text counts as playing', async () => {
+      // Long enough that the look-ahead does not reach the end (a dry queue with the book queued is its end).
+      book = new FakeBook(Array.from({ length: 6 }, () => sectionOf(50, 200)))
+      book.current = { spineIndex: 0, startIndex: 3 }
+      const page = openPage()
+      await page.store.getState().start()
+      await playing()
+      port.send({ sessionId: sessionId(), type: 'state', status: 'paused', pauseReason: 'waitingForText' })
+      await settle()
+      expect(page.store.getState()).toMatchObject({ status: 'paused', pauseReason: 'waitingForText' })
+      book.current = { spineIndex: 4, startIndex: 0 }
+      page.store.getState().userNavigated()
+      await settle()
+      expect(restartBatch().items[0]!.key).toBe('4:0')
+      expect(restarts()[0]!.args[2]).toBe(true)
+    })
+
+    it('does nothing while idle or while the voice dialog asks', async () => {
+      const page = openPage()
+      page.store.getState().userNavigated()
+      await settle()
+      port.voices.set('en', 'missingData')
+      await page.store.getState().start()
+      expect(page.store.getState().status).toBe('askingVoice')
+      page.store.getState().userNavigated()
+      await settle()
+      expect(restarts()).toEqual([])
+      expect(calls('start')).toEqual([])
+    })
+
+    it('a turn while the session is still starting restarts from the new place once it has started', async () => {
+      const page = openPage()
+      const started = page.store.getState().start()
+      book.current = { spineIndex: 2, startIndex: 5 }
+      page.store.getState().userNavigated()
+      await started
+      await settle()
+      expect(calls('stop')).toEqual([])
+      expect(restarts()).toHaveLength(1)
+      expect(restartBatch().items[0]!.key).toBe('2:5')
+    })
+
+    it('research R4 guard: a displayed section whose live sentence count differs from the queued one is not painted by index', async () => {
+      const page = openPage()
+      await page.store.getState().start()
+      await playing()
+      // The live document of the displayed section splits into one sentence more than the text that was queued.
+      book.sections[0]!.segments.push(sentence(40, 99))
+      port.send({ sessionId: sessionId(), type: 'itemStarted', key: '0:5' })
+      await settle()
+      expect(book.cursorCalls).not.toContainEqual({ spineIndex: 0, index: 5 })
+      expect(restarts()).toHaveLength(1)
+      expect(restartBatch().items[0]!.key).toBe('0:3')
+    })
+
+    it('the guard checks a section once it is displayed, and a matching one is painted as usual', async () => {
+      const page = openPage()
+      await page.store.getState().start()
+      await playing()
+      port.send({ sessionId: sessionId(), type: 'itemStarted', key: '0:5' })
+      port.send({ sessionId: sessionId(), type: 'itemStarted', key: '0:6' })
+      // Not displayed yet: painted (the page turns to it), checked on a later sentence.
+      port.send({ sessionId: sessionId(), type: 'itemStarted', key: '1:0' })
+      await settle()
+      expect(book.cursorCalls).toEqual([
+        { spineIndex: 0, index: 5 },
+        { spineIndex: 0, index: 6 },
+        { spineIndex: 1, index: 0 },
+      ])
+      expect(restarts()).toEqual([])
+    })
+
+    it('resync(snapshot) is the same as the foreground resync: cursor + status from it; another book → idle', async () => {
+      const page = openPage()
+      await page.store.getState().start()
+      await playing()
+      page.store.getState().resync({ ...port.session!, status: 'paused', pauseReason: 'noisy', currentKey: '0:8' })
+      expect(page.store.getState()).toMatchObject({ status: 'paused', pauseReason: 'noisy', cursor: { spineIndex: 0, index: 8 } })
+      page.store.getState().resync({ ...port.session!, bookId: OTHER_BOOK })
+      expect(page.store.getState().status).toBe('idle')
+    })
+  })
+
   describe('engine availability and refusals', () => {
     it('no engine adapter at all (Desktop build): start says it needs the latest app; state missing', async () => {
       const page = openPage({}, false)

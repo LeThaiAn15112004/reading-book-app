@@ -36,6 +36,10 @@ data class ReadAloudStartOptions(
  * no gap. Android TTS cannot pause: a pause stops and keeps the last word reached (`onRangeStart`, API 26+; below that
  * the sentence restarts), and resume re-speaks from that word. Every stop bumps `generation`; callbacks of an older
  * generation are ignored.
+ *
+ * The system side (media session + notification over [ReadAloudPlayer], audio focus and becoming noisy through
+ * [ReadAloudFocus], the audiobook session set aside meanwhile, the wake lock) is [ReadAloudSessionGlue]'s: this object
+ * calls it on open / close / every state change, and it calls back `systemPlay` / `systemPause` / `systemStop`.
  */
 object ReadAloudController {
   private val handler = Handler(Looper.getMainLooper())
@@ -229,6 +233,8 @@ object ReadAloudController {
     } else {
       s.status = "paused"
       s.pauseReason = "user"
+      // A restart by the reader replaces a `ducked` pause too: nothing resumes by itself, so focus is given back.
+      ReadAloudSessionGlue.abandonFocus()
       emitState()
     }
     return s.queue.queuedCharsAfterCurrent()
@@ -288,6 +294,14 @@ object ReadAloudController {
     if (session != null) endSession(reason)
   }
 
+  /** The app was swiped from the recent apps: keep reading if it reads (as spec 022's audiobook), otherwise end. */
+  internal fun onTaskRemoved(): Boolean {
+    if (session == null) return false
+    if (isPlayingOrStarting() || isWaiting()) return true
+    endSession("stopped")
+    return false
+  }
+
   /** The service is going away (app removed, process ending): end the session cleanly. */
   internal fun onServiceDestroyed() {
     if (session != null) endSession("stopped")
@@ -313,8 +327,12 @@ object ReadAloudController {
   private fun pauseWith(reason: String) {
     val s = session ?: return
     if (s.status == "paused") {
-      // A lasting reason replaces a `ducked` one (a call during a chime), never the other way round.
-      if (s.pauseReason == "ducked" && reason != "ducked") s.pauseReason = reason
+      // A lasting reason replaces a `ducked` one (a call during a chime, the reader's pause), never the other way round;
+      // focus kept for the `ducked` resume is then given back.
+      if (s.pauseReason == "ducked" && reason != "ducked") {
+        s.pauseReason = reason
+        ReadAloudSessionGlue.abandonFocus()
+      }
       emitState()
       return
     }
@@ -437,7 +455,8 @@ object ReadAloudController {
     silence()
     session = null
     appliedLang = null
-    ReadAloudSessionGlue.close()
+    // A replacement keeps the service and the audiobook set aside: the new session is published right after.
+    ReadAloudSessionGlue.close(final = reason != "replaced")
     val body = mutableMapOf<String, Any?>("sessionId" to s.sessionId, "type" to "ended", "reason" to reason)
     if (code != null) body["code"] = code
     listener?.invoke(body)

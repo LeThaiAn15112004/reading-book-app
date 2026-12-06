@@ -245,6 +245,11 @@ export interface EpubjsHandle {
    * (or jump back to it when the reader paged past it). `null` clears the highlight.
    */
   setReadAloudCursor: (cursor: { spineIndex: number; index: number } | null) => Promise<void>
+  /**
+   * Spec 020-6 (phone only, research R10): whether the read-aloud cursor's sentence is on screen now. No cursor, or a
+   * view that cannot tell, answers true (nothing to report). Desktop does not call it.
+   */
+  isReadAloudCursorVisible?: () => boolean
 }
 
 /**

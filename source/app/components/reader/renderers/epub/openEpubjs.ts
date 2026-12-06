@@ -1243,6 +1243,11 @@ export async function openEpubjs(
     if (readAloudCursor === cursor) applyReadAloudHighlight()
   }
 
+  const isReadAloudCursorVisible = (): boolean => {
+    if (!readAloudCursor) return true
+    return readAloudSegmentPlacement(readAloudCursor.spineIndex, readAloudCursor.index) === 'visible'
+  }
+
   // Keep teardown on abort: this runs after `settled`, so onAbort no longer destroys.
   try {
     if (initialLocation) {
@@ -1736,6 +1741,7 @@ export async function openEpubjs(
     getReadAloudSegments,
     getReadAloudSectionAt,
     setReadAloudCursor,
+    isReadAloudCursorVisible,
     onTextSelected: (cb) => {
       selectionCb = cb
       return () => {

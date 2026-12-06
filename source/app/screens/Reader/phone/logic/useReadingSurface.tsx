@@ -100,6 +100,14 @@ const NO_TOC: readonly EpubTocItem[] = []
 const NO_MARKS: readonly ReaderHighlightBase[] = []
 /** Spec 020-1: every tool shipped so far can always run; later sub-features report their own availability here. */
 const ALL_TOOLS_READY: SurfaceTools = { availability: {} }
+/**
+ * Spec 020-6 (research R10): a move the reader made restarts Read Aloud once the page has settled there (the next EPUB
+ * location change). A move that lands nowhere new (a turn at the last page) is forgotten after this long, so a later
+ * page turn of the read-aloud cursor itself is never taken for the reader's.
+ */
+const READ_ALOUD_NAV_SETTLE_MS = 2000
+/** Scroll view: a scroll that rests this long with the spoken sentence off screen is a move by the reader. */
+const READ_ALOUD_SCROLL_REST_MS = 600
 
 /** What the page tells the phone chrome (wired by the screen to the gestures and the chrome store). */
 export interface SurfacePageEvents {
@@ -361,6 +369,50 @@ export function useReadingSurface({
     () => (format === 'epub' && speechAvailability ? { availability: { speech: speechAvailability } } : ALL_TOOLS_READY),
     [format, speechAvailability],
   )
+  /**
+   * The reader's own moves (spec 020-6 scenario 3, research R10): a turn (swipe, edge tap, Previous / Next), the slider,
+   * contents, a bookmark or a mark. Each one marks a move; the next location change — the page settled at the new place
+   * — restarts Read Aloud from its first visible sentence (reading earlier would find the old place). The page turns of
+   * `setReadAloudCursor` go through the renderer, never through these, so they never count.
+   */
+  const readAloudNavAtRef = useRef<number | null>(null)
+  const readAloudScrollTimerRef = useRef<number | null>(null)
+  const noteReaderMove = useCallback(() => {
+    if (format !== 'epub' || usePhoneReadAloudStore.getState().status === 'idle') return
+    readAloudNavAtRef.current = performance.now()
+  }, [format])
+  const onEpubLocationSettled = useCallback(() => {
+    const movedAt = readAloudNavAtRef.current
+    readAloudNavAtRef.current = null
+    if (movedAt !== null && performance.now() - movedAt <= READ_ALOUD_NAV_SETTLE_MS) {
+      usePhoneReadAloudStore.getState().userNavigated()
+      return
+    }
+    // Scroll view: the page moved by itself or under the finger; once it rests, a spoken sentence off screen means the
+    // reader scrolled away from it (the cursor's own follow leaves it on screen).
+    if (view !== 'scroll' || usePhoneReadAloudStore.getState().status === 'idle') return
+    if (readAloudScrollTimerRef.current !== null) window.clearTimeout(readAloudScrollTimerRef.current)
+    readAloudScrollTimerRef.current = window.setTimeout(() => {
+      readAloudScrollTimerRef.current = null
+      if (epubApiRef.current?.isReadAloudCursorVisible?.() === false) usePhoneReadAloudStore.getState().userNavigated()
+    }, READ_ALOUD_SCROLL_REST_MS)
+  }, [view])
+  useEffect(
+    () => () => {
+      if (readAloudScrollTimerRef.current !== null) window.clearTimeout(readAloudScrollTimerRef.current)
+    },
+    [],
+  )
+  /** Wraps a navigation of the surface so it counts as the reader's move. */
+  const asReaderMove = useCallback(
+    <A extends unknown[], R>(go: (...args: A) => R) =>
+      (...args: A): R => {
+        noteReaderMove()
+        return go(...args)
+      },
+    [noteReaderMove],
+  )
+
   const readAloud = useMemo<SurfaceReadAloud | undefined>(() => {
     if (!isEpubReadAloud) return undefined
     const store = usePhoneReadAloudStore.getState
@@ -1032,8 +1084,15 @@ export function useReadingSurface({
           place,
           placeText: { name: place.name, detail: placeDetail },
           progress,
-          goToProgress: nav.goToProgress,
-          turn: view === 'page' ? turn : undefined,
+          goToProgress: asReaderMove(nav.goToProgress),
+          turn:
+            view === 'page'
+              ? (direction) => {
+                  const turned = turn(direction)
+                  if (turned) noteReaderMove()
+                  return turned
+                }
+              : undefined,
           toc,
           activeTocId:
             format === 'pdf'
@@ -1047,6 +1106,7 @@ export function useReadingSurface({
               mdApiRef.current?.scrollToHeading(Number(item.href.slice(MD_HEADING_HREF.length)))
               return
             }
+            noteReaderMove()
             nav.handleSelectTocItem(item)
           },
           bookmarks:
@@ -1056,12 +1116,12 @@ export function useReadingSurface({
                   list: bookmarks.bookmarks,
                   isHere: bookmarks.isCurrentPlaceBookmarked,
                   toggle: bookmarks.toggleBookmark,
-                  jump: (bookmark) => void bookmarks.jumpToBookmark(bookmark),
+                  jump: asReaderMove((bookmark) => void bookmarks.jumpToBookmark(bookmark)),
                   remove: bookmarks.deleteBookmarkById,
                 },
           marks: markStore.list ?? NO_MARKS,
           openMark: (id) => markStore.open(id),
-          jumpToMark: (id) => markStore.jump(id),
+          jumpToMark: asReaderMove((id: string) => markStore.jump(id)),
           activeMark,
           selection: shownSelection,
           clearSelection,
@@ -1184,7 +1244,10 @@ export function useReadingSurface({
         interactionTool={TOOL}
         apiRef={epubApiRef}
         onNavState={nav.setEpubNav}
-        onLocationChange={session.handleEpubLocationChange}
+        onLocationChange={(location) => {
+          session.handleEpubLocationChange(location)
+          onEpubLocationSettled()
+        }}
         onToc={nav.setEpubToc}
         onSections={nav.setEpubSections}
       />

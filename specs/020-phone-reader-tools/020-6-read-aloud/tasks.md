@@ -315,51 +315,87 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ### Increment C — screen locked, notification, headset, interruptions (scenario 4, FR-019b/f, edge cases)
 
-- [ ] T028 [P] [US1] Create `ReadAloudPlayer.kt`: a Media3 `SimpleBasePlayer` whose `getState()` reports:
+- [X] T028 [P] [US1] Create `ReadAloudPlayer.kt`: a Media3 `SimpleBasePlayer` whose `getState()` reports:
   - available commands `COMMAND_PLAY_PAUSE`, `COMMAND_STOP`, `COMMAND_GET_METADATA` only (no seek / next / previous, FR-019f);
   - `playWhenReady` from the controller's status;
   - `STATE_READY`, or `STATE_BUFFERING` while `starting` / `waitingForText`;
   - a single `MediaItemData` with `MediaMetadata` (title = book title, artist = author, subtitle = chapter title, artwork from `covers/{bookId}.png` as `AudioPlayerController.metadata` does).
 
   `handleSetPlayWhenReady` → controller `resume` / `pause(user)`. `handleStop` → controller `stop` (`ended { reason: 'dismissed' }` when it came from a swiped notification).
-- [ ] T029 [P] [US1] Create `ReadAloudFocus.kt`:
+- [X] T029 [P] [US1] Create `ReadAloudFocus.kt`:
   - it requests `AudioFocusRequest(AUDIOFOCUS_GAIN)` with the same `AudioAttributes(USAGE_MEDIA, CONTENT_TYPE_SPEECH)` and `setWillPauseWhenDucked(true)` on play;
   - it abandons focus on pause / stop;
   - focus changes go through `ReadAloudFocusDecision.decide(change, pauseReason)`: `PAUSE_FOCUS_LOST` → controller `pause(focusLost)`; `PAUSE_DUCKED` → `pause(ducked)` (focus is kept, not abandoned, so `GAIN` arrives); `RESUME` → controller `resume()`;
   - a receiver for `AudioManager.ACTION_AUDIO_BECOMING_NOISY` (registered only while playing) → `pause(noisy)`;
   - only a `ducked` pause resumes by itself; a reader's pause, stop or restart during it changes the reason, so nothing resumes.
-- [ ] T030 [US1] In `ReadAloudController.kt`:
+- [X] T030 [US1] In `ReadAloudController.kt`:
   - **Session**: create the `MediaSession` over `ReadAloudPlayer` (id `readmate-read-aloud-<sessionId>`, session activity = the app's launch intent like `AudioPlayerController.launchIntent`).
   - **Buttons**: set the media button preferences: play / pause plus a custom ✕ `CommandButton` (`SessionCommand("readmate.readAloud.stop")`, label from `start.labels.stop`).
   - **Service**: publish the session through `AudioPlayerService.publish` (start the service like `AudioPlayerController.startService`).
   - **Metadata**: update it when the batch's `chapterTitle` changes.
   - **End**: unpublish and release on `ended`.
   - **Focus**: wire `ReadAloudFocus`.
-- [ ] T031 [US1] Audiobook interplay (research R8):
+- [X] T031 [US1] Audiobook interplay (research R8):
   - in `AudioPlayerController.kt` add `suspendSessionForReadAloud()` / `restoreSessionAfterReadAloud()`, which unpublish / republish the audiobook `MediaSession` if one exists, keeping its player and position;
   - `ReadAloudController.start` calls the first and `ended` the second;
   - in `AudioPlayerService.onGetSession` return the read-aloud session while it is active.
 
   Record the change in the module's header comments.
+- **Increment C as built (2026-12-06; code only, the device checks are T032)**:
+  - The system side lives in `ReadAloudSessionGlue.kt`, the seam the controller already called (open / close /
+    focus), not in the controller itself.
+  - T028: `handleStop` always ends with `dismissed`, because only system surfaces call it. The ✕ is the session
+    command and ends with `stopped`.
+  - T030: play / pause is the notification's central slot (`COMMAND_PLAY_PAUSE`). The media button preferences
+    carry only ✕ (`ICON_STOP`, `SLOT_FORWARD`, label `start.labels.stop`). Every controller is granted the ✕ command
+    in `onConnect`.
+  - Added beyond the tasks: a partial wake lock while reading (renewed on each change, at most 10 min, released on
+    any pause and at the end), so the `onDone` → next-sentence path keeps running with the screen off (T3).
+  - Added beyond the tasks: a replacing `start` does not stop the service between the old and the new session.
+  - T031 also covers these cases:
+    - `AudioPlayerController.endSession` stops the service only when Read Aloud is not using it;
+    - an audiobook opened while Read Aloud is on is published when Read Aloud ends;
+    - `onTaskRemoved` keeps whichever of the two is playing;
+    - `onDestroy` ends both.
+  - `gradlew :audio-player:compileDebugKotlin :audio-player:testDebugUnitTest`: BUILD SUCCESSFUL, no Kotlin
+    warning. Spec 022's device check "notification" still has to be run again (T032).
 - [ ] T032 [US1] Run `cd android && ./gradlew :audio-player:testDebugUnitTest`, then `npm run android`, then quickstart.md checks T3 (30 min locked), T4 (call / music / headphones), T5 (notification, lock screen, headset, ✕) and device pass 9 and 11.
 
 **Checkpoint C**: reading goes on with the screen locked, and the system controls and interruptions behave as specified.
 
 ### Increment D — a page turned by hand, resync (scenario 3, research R9 / R10)
 
-- [ ] T033 [US1] In `phoneReadAloudStore.ts` add `userNavigated()`:
+- [X] T033 [US1] In `phoneReadAloudStore.ts` add `userNavigated()`:
   - `restartAfterNavigation(status)`; on `restart-*`, `getReadAloudSegments('fromPosition')` → items + look-ahead → `readAloudEngine.restart({ ..., play: status === 'playing' })`;
   - it is ignored while idle.
 
   Add a `resync(snapshot)` that moves the cursor to `snapshot.currentKey` (no follow animation if the section is not displayed: `setReadAloudCursor` jumps) and takes the status from the snapshot. A snapshot of another `bookId` → idle.
 
   Guard (research R4): when the displayed section's live segment count differs from the queued one, restart from the first visible sentence instead of painting the index.
-- [ ] T034 [US1] Report user navigation to the store:
+- [X] T034 [US1] Report user navigation to the store:
   - in `MobileReaderScreen.tsx` where a swipe / edge-tap turn dispatches `page-turned` (the `if (turned)` path), and on the slider's commit;
   - in `logic/useReadingSurface.tsx` (EPUB branch), in `goToToc`, bookmark `jump`, `jumpToMark` and the search jump;
   - in Scroll view, after 600 ms without scrolling, when `setReadAloudCursor`'s sentence is off screen (use the renderer's placement through a new optional api `isReadAloudCursorVisible?(): boolean` added next to `setReadAloudCursor` in `epubjs/types.ts` / `openEpubjs.ts` / `EpubRenderer.tsx`).
 
   Turns made by `setReadAloudCursor` must not report it.
+- **Increment D as built (2026-12-06; code only, the device checks are T035)**:
+  - T033 is in `phoneReadAloudSession.ts` (the factory behind `phoneReadAloudStore.ts`).
+    - A pause that only waits for text counts as playing.
+    - A move while the session is still starting is applied once `start` answers. Applying it earlier would bump
+      the token and stop the new session.
+    - The R4 guard checks each queued section once, on the first sentence started while it is the displayed one,
+      against `getReadAloudSegments('fromPosition')`. A section not displayed yet is painted (the cursor turns to it)
+      and checked on a later sentence.
+    - Tested: `phone-read-aloud-store.test.ts` "a page turned by hand" (8 tests, written first and failing first).
+  - T034 reports from the reading surface (`useReadingSurface.tsx`), not from `MobileReaderScreen.tsx`.
+    - `turn` is wrapped, which covers the swipe / edge tap AND the bottom bar's Previous / Next.
+    - `goToProgress` is wrapped (the slider's commit), and so are contents, bookmark jump and `jumpToMark`.
+    - Each wrapper marks a move. The restart runs on the NEXT EPUB location change, because reading earlier would
+      find the old place. A mark older than 2 s is dropped, so a later turn of the cursor itself never counts.
+    - The phone has no search jump yet (020-5's search screen is not built). Wrap it with the same `asReaderMove`
+      when it ships.
+    - Scroll view: the EPUB renderer reports no scroll, so the settled location change is the scroll signal. 600 ms
+      after it, `isReadAloudCursorVisible() === false` restarts reading.
 - [ ] T035 [US1] Check quickstart.md device pass 3 and 12. Then, in the debug build, open `chrome://inspect` on the computer, attach DevTools to the app's WebView and run `location.href = 'chrome://crash'` in its console while reading, which kills the WebView renderer; confirm in `adb logcat` that the host logged `onRenderProcessGone` and reloaded. Reading continues, and after the reload the strip and the mark come back on the current sentence. If this WebView build ignores `chrome://crash`, record the step as "not run" in `spec.md` (do not replace it with force-stopping the app, which is a different case).
 
 **Checkpoint D**: scenario 3 holds and the WebView can come and go.

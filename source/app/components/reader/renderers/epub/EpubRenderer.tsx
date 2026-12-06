@@ -90,6 +90,7 @@ export type EpubRendererApi = Pick<
   | 'getReadAloudSegments'
   | 'getReadAloudSectionAt'
   | 'setReadAloudCursor'
+  | 'isReadAloudCursorVisible'
 > & {
   /**
    * Section labels indexed by REAL spine index. Search hits come from the extracted text, which
@@ -457,6 +458,7 @@ function toApi(
       if (cursor) cover.hide()
       await handle.setReadAloudCursor(cursor)
     },
+    isReadAloudCursorVisible: () => handle.isReadAloudCursorVisible?.() ?? true,
   }
 }
 
