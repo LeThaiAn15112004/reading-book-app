@@ -12,9 +12,27 @@
 
 **Device trial first (FR-023)**: the computer's translation model must run on the phone and meet SC-009 without the app
 being closed for lack of memory. If not: an on-device translation engine of the phone is used — still nothing leaves the
-phone — with that engine's own language list.
+phone — with that engine's own language list. The computer's large multilingual model (the one used for every pair
+without a dedicated pair model) is tried separately on the same phone (FR-018c); its result only decides whether those
+pairs are offered.
 
 **Input**: split of 020, Story 5 (Translate); clarification 2026-11-30 (computer's language pairs, on-demand models).
+
+## Clarifications
+
+### Session 2026-12-06
+
+- Q: On the phone, are the language pairs the computer translates with its large multilingual model (600 MB+
+  download, over 1 GB of memory) offered? → A: B — the multilingual model gets its own trial on a real mid-range
+  phone; if it passes (the app is never closed for lack of memory), the phone offers every pair the computer does; if
+  it fails, the phone offers only the pairs with a dedicated pair model and shows the others as available on the
+  computer only.
+- Q: What does picking Translate in the Tools panel do on the phone? → A: A — Translate becomes the active tool
+  (chip at the top, ✕ turns it off); while it is on, every finished selection is translated at once and no selection
+  bar is shown, like the computer's Translate mode and the phone's Mark text tools. When it is off, the selection bar
+  still offers Translate.
+- Q: May a translation model be downloaded over mobile data (no Wi-Fi)? → A: B — yes; when the phone is on mobile
+  data, the download prompt also says so next to the size, and the reader may still download.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -39,29 +57,47 @@ English passage: the translation appears within 5 seconds.
    language is used again for this book, as on the computer.
 4. **Given** a model is on the phone, **When** the reader removes it from the app's storage settings, **Then** its space
    is freed and the next use asks to download again.
+5. **Given** the reader picked Translate in the Tools panel, **When** they finish a selection, **Then** the panel shows
+   its translation at once, with no selection bar; picking another selection translates that one; ✕ on the tool chip
+   returns to normal reading, where the selection bar offers Translate again.
 
 ### Edge Cases
 
 - The phone is offline and the pair's model is not downloaded: the panel says a download is needed when online.
 - The download is interrupted: it can be resumed or retried; a partial model is never used.
 - Not enough free storage for the model: the app says so before downloading.
+- The phone is on mobile data: the download prompt states the size and that mobile data will be used; the reader
+  decides. If the connection changes from Wi-Fi to mobile data during a download, the download continues.
+- The multilingual-model trial failed (FR-018c): a pair that would need that model is listed but cannot be picked; it
+  says it is available on the computer only. Nothing is downloaded for it.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
 - **FR-018**: Translation MUST run on the phone itself: no book text is sent off the phone; a language model is
-  downloaded only after the reader confirms a prompt that states its size, and can be removed again.
+  downloaded only after the reader confirms a prompt that states its size, and can be removed again. When the phone is
+  on mobile data (no Wi-Fi) the prompt also says so; the download is still allowed. There is no Wi-Fi-only setting.
 - **FR-018a**: The phone MUST offer the same translation language pairs as the computer; each pair's model is
   downloaded the first time that pair is used (after the FR-018 prompt), never ahead of time. Under the FR-023
   Translate fallback, the pairs are those the fallback engine offers on the phone, and the computer's list is no longer
-  required.
+  required. The pairs the computer serves with its large multilingual model are offered only if FR-018c passes.
+- **FR-018c**: The computer's large multilingual model MUST be tried on a real mid-range Android phone (same phone as
+  the FR-023 trial): it passes when a passage of up to 500 characters is translated with it and the app is never closed
+  for lack of memory. Passed → the phone offers every pair the computer offers. Failed → the phone offers only the pairs
+  that have a dedicated pair model; every other pair is shown but cannot be picked, with the reason "available on the
+  computer only". The result is recorded with the feature, like the FR-023 trial.
 - **FR-018b**: A hand-picked source language MUST be remembered per book, as on the computer.
+- **FR-018d**: Translate MUST be offered in two places: (1) the selection bar, which translates the current selection;
+  (2) the Tools panel, where picking it makes Translate the active tool (shown by the tool chip, ended by its ✕ or by
+  picking another tool) — while it is active, each finished selection is translated at once without a selection bar,
+  as the computer's Translate mode does. Opening another book ends it, like every active tool.
 
 ### Key Entities
 
-- **Translation model**: one language pair's model on the phone (state: not downloaded / downloading / ready), with its
-  size; removable.
+- **Translation model**: one language pair's model, or the multilingual model shared by every pair without one, on the
+  phone (state: not downloaded / downloading / ready), with its size; removable. The multilingual model exists on the
+  phone only if FR-018c passed.
 
 ## Success Criteria *(mandatory)*
 
@@ -73,4 +109,4 @@ English passage: the translation appears within 5 seconds.
 ## Assumptions
 
 - Downloads come from the same pinned source as the computer's models.
-- The trial result is recorded with the feature (parent SC-011).
+- The trial result is recorded with the feature (parent SC-011), and so is the FR-018c result.
