@@ -340,3 +340,16 @@ export const MiniPlayerChannels = {
   /** Floating window → main: minimise it to the taskbar (it is shown there only while minimised). */
   minimizeWindow: 'miniPlayer:minimizeWindow',
 } as const
+
+/**
+ * Spec 021 (contracts/connectivity-ipc.md): the Desktop app's ONE connectivity state, owned by Main
+ * (`network/connectivity-monitor.ts`). The renderer only mirrors the SHOWN state.
+ */
+export const ConnectivityChannels = {
+  /** The shown state now (`ConnectivityDto`). */
+  get: 'connectivity:get',
+  /** Main → every window: the shown state changed. */
+  changed: 'connectivity:changed',
+  /** Renderer → Main: a network operation of the renderer failed (the cloud file list); Main runs the check. */
+  reportFailure: 'connectivity:reportFailure',
+} as const

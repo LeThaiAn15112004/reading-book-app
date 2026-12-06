@@ -6,6 +6,7 @@ import {
   BackgroundChannels,
   BookIndexChannels,
   CloudChannels,
+  ConnectivityChannels,
   ImportChannels,
   LibraryChannels,
   MiniPlayerChannels,
@@ -37,6 +38,12 @@ function subscribe<T>(channel: string, handler: (payload: T) => void): () => voi
 
 const api: DesktopApi = {
   ping: () => ipcRenderer.invoke(AppChannels.ping),
+  // Spec 021: the connectivity state owned by Main (main window only; the mini-player window gets no `api`).
+  connectivity: {
+    get: () => ipcRenderer.invoke(ConnectivityChannels.get),
+    onChanged: (handler) => subscribe(ConnectivityChannels.changed, handler),
+    reportFailure: (kind) => ipcRenderer.invoke(ConnectivityChannels.reportFailure, { kind }),
+  },
   getAppInfo: () => ipcRenderer.invoke(AppChannels.getAppInfo),
   getGoogleOAuthConfig: () =>
     ipcRenderer.invoke(AppChannels.getGoogleOAuthConfig),

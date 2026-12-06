@@ -6,6 +6,7 @@ import { startMiniPlayerSync } from './screens/AudioBook/logic/miniPlayerSync'
 import { startMediaSessionBridge } from './screens/AudioBook/logic/mediaSessionBridge'
 import { miniPlayerReservedHeight, useMiniPlayerUiStore } from './screens/AudioBook/logic/miniPlayerUiStore'
 import { startImportQueue } from './hooks/library/importQueueStore'
+import { startConnectivity } from './hooks/app/connectivityStore'
 import {
   AppAppearanceBridge,
   AppMenubar,
@@ -43,6 +44,10 @@ const BookIndexTrialPage = import.meta.env.DEV
 function AppChromeFrame({ children }: { children: ReactNode }) {
   const { immersive } = useImmersiveReading()
   // Spec 016: the import queue runs for the whole app session (and restores the phone's saved queue).
+  // Spec 021: mirror Main's connectivity state (the phone has none and stays online).
+  useEffect(() => {
+    void startConnectivity()
+  }, [])
   useEffect(() => {
     void startImportQueue()
   }, [])

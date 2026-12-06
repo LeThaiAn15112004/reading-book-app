@@ -5,6 +5,7 @@ import { registerAudioIpc } from './audio.ipc'
 import { registerBackgroundIpc } from './background.ipc'
 import { registerBookIndexIpc } from './book-index.ipc'
 import { registerCloudIpc } from './cloud.ipc'
+import { registerConnectivityIpc } from './connectivity.ipc'
 import { registerGraphicsIpc } from './graphics.ipc'
 import { registerImportIpc } from './import.ipc'
 import { registerLibraryIpc } from './library.ipc'
@@ -23,6 +24,7 @@ import { registerZipImportIpc } from './zip-import.ipc'
 /** Register all Main-process IPC channel handlers. */
 export function registerAllIpcHandlers(): void {
   registerAppIpc()
+  registerConnectivityIpc()
   registerLibraryIpc()
   registerImportIpc()
   registerOverlayIpc()

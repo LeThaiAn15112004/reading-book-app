@@ -8,6 +8,7 @@ export { zipImportApi } from './zipImport'
 export { attachmentsApi, type AttachmentItem } from './attachments'
 export { graphicsApi } from './graphics'
 export { cloudApi } from './cloud'
+export { connectivityApi, type Connectivity, type ConnectivityFailureKind } from './connectivity'
 export { bookIndexApi } from './bookIndex'
 export {
   searchApi,

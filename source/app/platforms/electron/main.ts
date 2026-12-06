@@ -30,6 +30,7 @@ import { ensureBooksSandbox } from './files/sandbox'
 import { registerAllIpcHandlers } from './ipc'
 import { confirmQuitWithImports, markShuttingDown, shouldAskBeforeQuit } from './background/quit-guard'
 import { sweepImportLeftovers } from './files/import-sweep'
+import { startConnectivityMonitor, stopConnectivityMonitor } from './network/connectivity-monitor'
 import { loadMainUiLanguage } from './i18n/main-i18n'
 import { disposeTranscription, recoverInterruptedTranscripts } from './transcription/transcription-runtime'
 import { installFullscreenShortcuts } from './ipc/app.ipc'
@@ -471,6 +472,7 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
   // Reminder worker queries the DB — stop it before closeDatabase() below.
   stopReadingReminders()
+  stopConnectivityMonitor()
   disposeTray()
   disposeBookChunkWorkers()
   disposePdfAnnotationSync()
@@ -508,6 +510,8 @@ app.whenReady().then(async () => {
   } catch (err) {
     console.warn('[import-sweep] failed', err)
   }
+  // Spec 021: the connectivity state — reads the OS signal only (no network traffic, nothing waits at launch).
+  startConnectivityMonitor()
   registerAllIpcHandlers()
   // Tray + Run in Background prefs (Main-owned) before the window, so its close button knows them.
   initBackgroundMode({ showWindow: showMainWindow, publicDir: process.env.VITE_PUBLIC })

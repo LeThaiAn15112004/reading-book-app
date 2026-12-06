@@ -51,7 +51,7 @@ phase plus the US1 tasks named in "Dependencies".
 
 **Purpose**: constants, the empty catalogue area and the spike entry points everything else plugs into.
 
-- [ ] T001 [P] Create `CORE/config/network.ts` exporting the limits of the spec as named constants:
+- [X] T001 [P] Create `CORE/config/network.ts` exporting the limits of the spec as named constants:
   - `NO_RESPONSE_LIMIT_MS = 15_000`, `NO_DATA_LIMIT_MS = 30_000`
   - `RECHECK_INTERVAL_MS = 30_000`, `STEADY_MS = 2_000`
   - `REACHABILITY_TIMEOUT_MS = 5_000`, `REACHABILITY_START_AFTER_MS = 10_000`
@@ -60,12 +60,12 @@ phase plus the US1 tasks named in "Dependencies".
   - `CONNECTIVITY_CHECK_URLS = ['https://huggingface.co/', 'https://graph.microsoft.com/'] as const`
 
   Re-export it from `CORE/config/index.ts`.
-- [ ] T002 [P] Create the catalogue area `network`:
+- [X] T002 [P] Create the catalogue area `network`:
   - add `I18N/network.ts` (en is the reference, vi the same shape) with the empty groups `label`, `queue`, `cloud`,
     `translate`, `speech`, `opening`, `notice`;
   - register it as `network` in `source/core/src/i18n/catalogue/en/index.ts` and `.../vi/index.ts`;
   - `npm run sdk:typecheck` must pass.
-- [ ] T003 [P] Add the scripts to the root `package.json`, following the pattern of `spike:import:queue` (`cd
+- [X] T003 [P] Add the scripts to the root `package.json`, following the pattern of `spike:import:queue` (`cd
   source/app/platforms/electron && node --experimental-transform-types --import
   ./spikes/pdf-annotations/register-alias.mjs …`):
   - `"spike:network:main"` → `spikes/network/run-network-main.mjs`;
@@ -83,7 +83,7 @@ before this phase is done.
 
 ### Tests for the foundation ⚠️ (write first, they must fail)
 
-- [ ] T004 [P] Write `CORE_TESTS/app-models/connectivity.test.ts` for the reducer of data-model "Connectivity state".
+- [X] T004 [P] Write `CORE_TESTS/app-models/connectivity.test.ts` for the reducer of data-model "Connectivity state".
   Each case:
   - starts online, `shown = online`;
   - `os-changed(offline)` → `raw = offline`, `reason = 'os-signal'`, `nextCheckAt = null`, and `shown` changes only at
@@ -95,7 +95,7 @@ before this phase is done.
   - `os-changed(offline)` during network-failure clears `nextCheckAt` (no check while the OS says offline);
   - `os-changed(online)` with `reason = 'network-failure'` emits an immediate `check`;
   - `os-changed(online)` with `reason = 'os-signal'` → `raw = online`.
-- [ ] T005 [P] Write `CORE_TESTS/app-models/network-failure.test.ts` for `classifyFetchError`:
+- [X] T005 [P] Write `CORE_TESTS/app-models/network-failure.test.ts` for `classifyFetchError`:
   - errors whose `code` / `cause.code` is `ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED`, `ECONNRESET`, `ENETUNREACH`,
     `EHOSTUNREACH`, `ETIMEDOUT`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_SOCKET` → `unreachable`;
   - `AbortError` with reason `no-response` → `no-response`, with reason `no-data` → `connection-lost`;
@@ -108,22 +108,22 @@ before this phase is done.
 
 ### Core
 
-- [ ] T006 [P] Implement `CORE/app-models/connectivity.ts` exactly as data-model "Connectivity state": the types
+- [X] T006 [P] Implement `CORE/app-models/connectivity.ts` exactly as data-model "Connectivity state": the types
   `ConnectivityState`, `ConnectivityEvent` (`os-changed`, `operation-failed`, `check-succeeded`, `check-failed`,
   `tick`), `ConnectivityEffect` (`broadcast`, `check`), `initialConnectivity(now, os)` and
   `reduceConnectivity(state, event, now) → { state, effects }`, using the constants of T001. Make T004 pass.
-- [ ] T007 [P] Implement `CORE/app-models/network-failure.ts`: the types `NetworkFailureKind` (`'no-response' |
+- [X] T007 [P] Implement `CORE/app-models/network-failure.ts`: the types `NetworkFailureKind` (`'no-response' |
   'connection-lost' | 'unreachable' | 'refused' | 'cancelled'`), `NetworkFailure = { kind; httpStatus?: number;
   started: boolean }` and `NetworkVerdict`, the plain class `NetworkFailureError extends Error { readonly failure:
   NetworkFailure }` (with `isNetworkFailureError(e)`), plus `classifyFetchError(error, abortReason?)` and
   `verdictOf(failure, reachable)`. The error class lives HERE, in core, so the shared UI and the cloud connector can
   catch it without importing `platforms/electron/` (dependency rules R7 / R11). Make T005 pass.
-- [ ] T008 Export T006 / T007 from `CORE/app-models/index.ts` (and `CORE/index.ts` if app-models is re-exported there);
+- [X] T008 Export T006 / T007 from `CORE/app-models/index.ts` (and `CORE/index.ts` if app-models is re-exported there);
   `npm run sdk:typecheck`.
 
 ### Main: guarded fetch, reachability check, monitor
 
-- [ ] T009 [P] Create `MAIN/network/guarded-fetch.ts` with NO `electron` import (the translation worker imports it).
+- [X] T009 [P] Create `MAIN/network/guarded-fetch.ts` with NO `electron` import (the translation worker imports it).
   `guardedFetch(input, init?, opts?: { noResponseMs?; noDataMs?; signal? }) → Promise<Response>` wraps
   `globalThis.fetch`:
   - it aborts with reason `no-response` when the headers have not arrived after `noResponseMs` (default
@@ -136,11 +136,11 @@ before this phase is done.
   - a caller abort (`opts.signal` or `init.signal`) → kind `cancelled`.
 
   Also export `onFailureObserved(listener)` so the monitor can hear failures without a dependency cycle.
-- [ ] T010 [P] Create `MAIN/network/reachability-check.ts`: `checkReachable(fetchImpl = globalThis.fetch) →
+- [X] T010 [P] Create `MAIN/network/reachability-check.ts`: `checkReachable(fetchImpl = globalThis.fetch) →
   Promise<boolean>`. It sends `HEAD` in parallel to every `CONNECTIVITY_CHECK_URLS` entry with `credentials: 'omit'`,
   `cache: 'no-store'`, `redirect: 'manual'`, no headers and a 5 s abort (`REACHABILITY_TIMEOUT_MS`), and resolves
   `true` at the first ANY HTTP response (any status), `false` when all fail. No `electron` import.
-- [ ] T011 Create `MAIN/network/connectivity-monitor.ts`, which owns the timers and runs `reduceConnectivity`:
+- [X] T011 Create `MAIN/network/connectivity-monitor.ts`, which owns the timers and runs `reduceConnectivity`:
   - polls `net.isOnline()` every `OS_POLL_MS`, dispatching `os-changed` only on change;
   - ticks every 1 s while `raw !== shown` or `nextCheckAt` is set (no timer otherwise);
   - runs `checkReachable()` for the effect `check`, at most one in flight;
@@ -157,7 +157,7 @@ before this phase is done.
 
   Inject `now`, `isOnlineFn`, `checkFn` and a timer factory for the spike. Record the file in
   `desktop-main-changes.json`.
-- [ ] T012 Add to `MAIN/ipc/channels.ts` a `ConnectivityChannels` group (`get: 'connectivity:get'`, `changed:
+- [X] T012 Add to `MAIN/ipc/channels.ts` a `ConnectivityChannels` group (`get: 'connectivity:get'`, `changed:
   'connectivity:changed'`, `reportFailure: 'connectivity:reportFailure'`) and to `MAIN/ipc/api-types.ts`:
   - `ConnectivityDto = { state: 'online' | 'offline'; reason: 'os-signal' | 'network-failure' | null; since: number }`;
   - the OPTIONAL group `connectivity?: { get(): Promise<ConnectivityDto>; onChanged(cb): () => void;
@@ -165,31 +165,31 @@ before this phase is done.
     `DesktopApi` (optional because the phone has none, research R13).
 
   Record both files in `desktop-main-changes.json`.
-- [ ] T013 Create `MAIN/ipc/connectivity.ipc.ts`:
+- [X] T013 Create `MAIN/ipc/connectivity.ipc.ts`:
   - `registerConnectivityIpc()` handles `get` → `getConnectivity()`;
   - `reportFailure` validates `kind` against the three allowed values (else `{ ok: false }`), calls
     `resolveFailure({ kind, started: false })` without awaiting, and returns `{ ok: true }`. At most one report is
     accepted per 5 s.
 
   Register it in `MAIN/ipc/index.ts` (`registerAllIpcHandlers`) and record both files.
-- [ ] T014 Expose `connectivity` in `MAIN/preload.ts` for the MAIN window only: `get`, `onChanged` (subscribes to
+- [X] T014 Expose `connectivity` in `MAIN/preload.ts` for the MAIN window only: `get`, `onChanged` (subscribes to
   `connectivity:changed`, returns unsubscribe) and `reportFailure`. Do NOT add it to the mini-player preload branch
   (`--readmate-window=mini-player`). Record the file.
-- [ ] T015 Start the monitor in `MAIN/main.ts` after the startup sweep and before the windows are created
+- [X] T015 Start the monitor in `MAIN/main.ts` after the startup sweep and before the windows are created
   (`startConnectivityMonitor()`), and stop it on quit. Nothing may wait for the network at launch (edge case "offline at
   launch"). Record the file.
-- [ ] T016 [P] Create `APP/bridge/connectivity.ts` (`connectivityApi.get/onChanged/reportFailure`; when `api.connectivity` is
+- [X] T016 [P] Create `APP/bridge/connectivity.ts` (`connectivityApi.get/onChanged/reportFailure`; when `api.connectivity` is
   absent: `get` → `{ state: 'online', reason: null, since: 0 }`, `onChanged` → no-op unsubscribe, `reportFailure` →
   `{ ok: false }`) and re-export from `APP/bridge/index.ts`. Make sure `APP/platforms/api.electron.ts` passes the group
   through (it is the only reader of `window.api`, R9).
-- [ ] T017 Create `APP/hooks/app/connectivityStore.ts` (zustand, module-level), the renderer mirror:
+- [X] T017 Create `APP/hooks/app/connectivityStore.ts` (zustand, module-level), the renderer mirror:
   - state `{ state: 'online' | 'offline'; reason; since; known: boolean }`;
   - `startConnectivity()` seeds it from `connectivityApi.get()` once and subscribes to `onChanged`;
   - selectors `useIsOnline()` and `getIsOnline()`.
 
   Call `startConnectivity()` once from `APP/App.tsx` (only for the main window; the mini-player root does not mount
   `App`).
-- [ ] T018 Fill `MAIN/spikes/network/run-network-main.mjs` with its first scenarios, against a local `http.createServer`
+- [X] T018 Fill `MAIN/spikes/network/run-network-main.mjs` with its first scenarios, against a local `http.createServer`
   on `127.0.0.1` (random port), using shortened limits via `opts` plus ONE real-time run with the defaults:
   - (a) the server never sends headers → `NetworkFailureError` kind `no-response` at 15 s ± 1 s, `started: false`;
   - (b) headers then silence → `connection-lost`, `started: true`;

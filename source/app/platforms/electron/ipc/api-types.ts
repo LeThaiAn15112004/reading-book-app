@@ -1146,7 +1146,28 @@ export interface MiniPlayerWindowApi {
   minimize(): void
 }
 
+/** Spec 021 (contracts/connectivity-ipc.md): the SHOWN connectivity state, as Main sends it. */
+export type ConnectivityDto = {
+  state: 'online' | 'offline'
+  reason: 'os-signal' | 'network-failure' | null
+  /** When the shown state last changed (ms since the epoch). */
+  since: number
+}
+
+/** The failure kinds the renderer may report (the cloud file list); anything else is refused. */
+export type ConnectivityFailureKindDto = 'no-response' | 'connection-lost' | 'unreachable'
+
 export interface DesktopApi {
+  /**
+   * Spec 021: the connectivity state owned by Main. Optional: the phone has none (research R13), and the shared UI
+   * treats a missing group as online.
+   */
+  connectivity?: {
+    get(): Promise<ConnectivityDto>
+    /** Subscribes to `connectivity:changed`; returns the unsubscribe. */
+    onChanged(handler: (dto: ConnectivityDto) => void): () => void
+    reportFailure(kind: ConnectivityFailureKindDto): Promise<{ ok: boolean }>
+  }
   /**
    * Spec 016 (FR-013b): the phone keeps its unfinished import jobs across launches; Desktop has no such group
    * (its queue is session-only), so it is optional.

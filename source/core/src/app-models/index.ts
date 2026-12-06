@@ -431,3 +431,29 @@ export {
   type BookIndexQueueState,
   type BookIndexRunningPart,
 } from './book-index-queue.js'
+// Spec 021: working without a network connection
+export {
+  connectivityNeedsTick,
+  connectivitySnapshot,
+  initialConnectivity,
+  reduceConnectivity,
+  type ConnectivityEffect,
+  type ConnectivityEvent,
+  type ConnectivityReason,
+  type ConnectivitySnapshot,
+  type ConnectivityState,
+  type ConnectivityStep,
+  type OnlineState,
+} from './connectivity.js'
+export {
+  classifyFetchError,
+  isConnectionFailureKind,
+  isNetworkFailureError,
+  NetworkFailureError,
+  verdictOf,
+  type ConnectionFailureKind,
+  type GuardAbortReason,
+  type NetworkFailure,
+  type NetworkFailureKind,
+  type NetworkVerdict,
+} from './network-failure.js'
