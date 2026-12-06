@@ -152,6 +152,8 @@ phone for the formats the computer offers it in, once its sub-feature has shippe
 - **FR-017**: The computer app's tools and behaviour MUST stay unchanged by every sub-feature. One exception, decided on
   2026-12-06: 020-6 also brings the computer's Read Aloud to PDF, TXT and Markdown (020-6 FR-019g); its EPUB behaviour
   is unchanged.
+  A second exception, decided on 2026-12-06: 020-7 FR-018h fixes the computer's Translate if a running translation
+  holds the reader up there (SC-009b); what Translate does and shows stays the same.
 - **FR-022**: The phone MUST NOT offer Hand, File Attachment, Snapshot, Export PDF with annotations or Relink, in the
   Tools panel or anywhere else in the phone reader. This is a final decision for the phone, not a later phase (Snapshot:
   the phone's screenshot covers it; its FR-020 is withdrawn).

@@ -48,6 +48,9 @@ pairs are offered.
 - Q: How does the reader get rid of translation models they no longer need? → A: More → Storage lists the models
   downloaded on the phone (language pair, size, total) and the reader removes any of them whenever they want, after a
   confirmation; the app never removes one by itself (FR-018g).
+- Q: Can the reader keep using the app while a translation runs, on the phone and on the computer? → A: Yes, on both:
+  nothing but the translation panel waits for it (FR-018h, SC-009b, same measure as downloads); the computer's
+  Translate is fixed in 020-7 if it does not meet this (exception to parent FR-017, noted there).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -81,6 +84,8 @@ English passage: the translation appears within 5 seconds.
 7. **Given** a model download is running and the reader is in the Library, **When** they open More → Storage,
    **Then** the model is listed with its percentage and a Cancel button; **when** the download finishes, **then** a
    short message says the model is ready, without leaving the Library.
+8. **Given** a translation is running (on the phone or on the computer), **When** the reader turns pages, closes the
+   panel or goes to the Library, **Then** each step responds at once (SC-009b), with no waiting screen.
 
 ### Edge Cases
 
@@ -142,6 +147,14 @@ English passage: the translation appears within 5 seconds.
   then deletes the model entirely — nothing of it stays on the phone — and the freed space and the new total are shown
   at once. Removing a model never touches books, marks, notes or the remembered source languages. The app never
   removes a model by itself.
+- **FR-018h**: A running translation (and the loading of its model) MUST NOT hold the reader up, on the phone AND on
+  the computer: while it runs, the reader can turn pages, scroll, select, mark, close the panel, close the book, open
+  another one and move to any other screen; no screen or button waits for it, and only the translation panel shows that
+  it is working. As on the computer, a translation that is no longer wanted — the panel is closed, another selection
+  is made, the language is changed or the book is closed — is stopped at once, so it does not keep the phone busy, and
+  its result is never shown. This is the one place where 020-7 may change the computer (an exception to parent FR-017): if the
+  computer app does not meet SC-009b, it is fixed as part of this sub-feature, without changing what its Translate
+  does or shows.
 
 ### Key Entities
 
@@ -162,6 +175,11 @@ English passage: the translation appears within 5 seconds.
   Library, Collections and More each take at most 20% longer (median) than the same steps with no download running,
   and no single step stalls for more than 0.5 s. Measured on the same book and the same steps, with and without the
   download.
+- **SC-009b**: While a 500-character passage is being translated (and, separately, while its model is being loaded
+  into memory for the first time), the same steps as SC-009a — turning 20 pages, opening another book, moving between
+  the main screens — take at most 20% longer (median) than with no translation running, and no single step stalls for
+  more than 0.5 s. Checked on the FR-023 trial phone AND on the computer (a mid-range Windows laptop), with the
+  English ↔ Vietnamese model.
 
 ## Assumptions
 
