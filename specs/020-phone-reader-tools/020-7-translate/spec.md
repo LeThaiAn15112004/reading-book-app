@@ -33,6 +33,18 @@ pairs are offered.
   still offers Translate.
 - Q: May a translation model be downloaded over mobile data (no Wi-Fi)? → A: B — yes; when the phone is on mobile
   data, the download prompt also says so next to the size, and the reader may still download.
+- Q: What happens to a model download when the reader leaves the app (another app, screen off)? → A: B — it pauses
+  while the app is in the background and resumes by itself from where it stopped when the reader comes back, also
+  after the system closed the app and it was opened again; nothing already downloaded is fetched again.
+- Q: Once the reader has closed the translation panel and moved on, where do they see the download's progress and
+  cancel it? → A: B — in the translation panel and in More → Storage (percentage + Cancel); when it finishes, a short
+  message "model ready" appears on whatever screen the reader is on. No bar that stays on every screen.
+- Q: While one model is downloading, what happens when the reader picks another pair that needs a download? → A: A —
+  one download at a time: after the reader confirms, the second model waits in line ("Waiting" in More → Storage, with
+  Cancel) and starts by itself when the first one is done.
+- Q: What measure shows that a model download does not slow reading down? → A: B — on a mid-range phone, during the
+  largest model's download: page turns, opening another book and moving between Library / Collections / More take at
+  most 20% longer than without a download, and no single one stalls for more than 0.5 s.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -60,11 +72,23 @@ English passage: the translation appears within 5 seconds.
 5. **Given** the reader picked Translate in the Tools panel, **When** they finish a selection, **Then** the panel shows
    its translation at once, with no selection bar; picking another selection translates that one; ✕ on the tool chip
    returns to normal reading, where the selection bar offers Translate again.
+6. **Given** a model download is running, **When** the reader closes the translation panel, keeps reading, closes the
+   book and opens another one or goes to the Library, **Then** every one of those works as usual (no waiting screen,
+   no blocked button) and the download keeps going until it finishes or the reader cancels it.
+7. **Given** a model download is running and the reader is in the Library, **When** they open More → Storage,
+   **Then** the model is listed with its percentage and a Cancel button; **when** the download finishes, **then** a
+   short message says the model is ready, without leaving the Library.
 
 ### Edge Cases
 
 - The phone is offline and the pair's model is not downloaded: the panel says a download is needed when online.
 - The download is interrupted: it can be resumed or retried; a partial model is never used.
+- The connection is lost during a download: the download pauses, like in the background, and resumes by itself when
+  the phone is online again; the line does not move on.
+- A download fails for good (the downloaded file does not match its pinned check, or the source refuses it): that
+  model goes back to "not downloaded" with the reason and a Retry; nothing of it is kept; the next model in line starts.
+- The reader leaves the app during a download: it pauses; back in the app it resumes from where it stopped. If the
+  system closed the app meanwhile, the download resumes on the next launch, without the reader confirming again.
 - Not enough free storage for the model: the app says so before downloading.
 - The phone is on mobile data: the download prompt states the size and that mobile data will be used; the reader
   decides. If the connection changes from Wi-Fi to mobile data during a download, the download continues.
@@ -92,11 +116,28 @@ English passage: the translation appears within 5 seconds.
   (2) the Tools panel, where picking it makes Translate the active tool (shown by the tool chip, ended by its ✕ or by
   picking another tool) — while it is active, each finished selection is translated at once without a selection bar,
   as the computer's Translate mode does. Opening another book ends it, like every active tool.
+- **FR-018e**: A model download MUST NOT hold the reader up: once the reader confirms it, the download runs in the
+  background and the whole app stays usable — turning pages, marking, searching, closing the book, opening another
+  book, the Library, Collections and More. Leaving the page, the book or the screen that started it never cancels it;
+  only the reader's own Cancel (or removing the model) does. Translate itself waits for its model; nothing else does.
+  While the app is in the background the download pauses (it shows no system notification and does not run outside the app); when the app
+  is in front again — also after the system closed it and it was opened again — it resumes by itself from where it
+  stopped, without fetching again what is already on the phone.
+  Only one model downloads at a time: a model confirmed while another is downloading waits in line, in the order
+  confirmed, and starts by itself when the one before it finishes, fails or is cancelled. A waiting model can be
+  cancelled; cancelling never touches the others. The line survives the app being closed, like a paused download.
+- **FR-018f**: A running or waiting download MUST show its progress (percentage, or "Waiting") and a Cancel button in the translation panel and
+  in More → Storage; there is no bar kept on every screen. When it finishes, a short message names the model as ready,
+  on whatever screen the reader is on, and Translate can use it at once. More → Storage, not offered on the phone
+  today, MUST be offered by this sub-feature at least with the translation models: each with its state (not
+  downloaded / waiting / downloading with percentage / paused / ready), its size, Cancel while downloading and Remove when ready.
 
 ### Key Entities
 
 - **Translation model**: one language pair's model, or the multilingual model shared by every pair without one, on the
-  phone (state: not downloaded / downloading / ready), with its size; removable. The multilingual model exists on the
+  phone (state: not downloaded / waiting in line / downloading with percentage / paused while the app is in the
+  background / ready), with its size and the bytes already downloaded; removable when ready, cancellable while waiting,
+  downloading or paused. Downloads form one line, in the order the reader confirmed them. The multilingual model exists on the
   phone only if FR-018c passed.
 
 ## Success Criteria *(mandatory)*
@@ -105,6 +146,11 @@ English passage: the translation appears within 5 seconds.
 
 - **SC-009**: With the English ↔ Vietnamese model already on the phone, a selected passage of up to 500 characters is
   translated within 5 seconds, with the phone offline (reference pair; the other pairs are checked to work, not timed).
+- **SC-009a**: On the FR-023 trial phone, while the largest model the phone offers is downloading (the multilingual
+  model if FR-018c passed, else the largest pair model), turning 20 pages, opening another book and moving between
+  Library, Collections and More each take at most 20% longer (median) than the same steps with no download running,
+  and no single step stalls for more than 0.5 s. Measured on the same book and the same steps, with and without the
+  download.
 
 ## Assumptions
 
