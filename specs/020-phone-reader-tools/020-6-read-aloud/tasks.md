@@ -46,8 +46,18 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `npm run sdk:test`, `npm run mobile:test`, `npm run mobile:typecheck:web`, `npm run typecheck` and `npm run lint` from the repository root and record any failure that exists before the change (do not fix unrelated ones).
-- [ ] T002 Run `cd android && ./gradlew :audio-player:testDebugUnitTest` once to confirm the Kotlin unit tests of spec 022 build on this machine (record the time and peak memory seen; plan: 4–6 GB for Gradle).
+- [X] T001 Run `npm run sdk:test`, `npm run mobile:test`, `npm run mobile:typecheck:web`, `npm run typecheck` and `npm run lint` from the repository root and record any failure that exists before the change (do not fix unrelated ones).
+  - **Result (2026-12-06, on `a8ced70`, which already holds part of the Phase 2 / increment A work marked `[X]`
+    below)**: `sdk:test` 1638 / 1638 (120 files), `mobile:typecheck:web`, `typecheck` and `lint` pass. `mobile:test`
+    420 / 422: `tests/ads-config.test.ts` ("ads stay off until the release gate …") and `tests/app-config.test.ts`
+    ("extra.ads holds enabled, …") fail. Cause: the working copy has a local-only
+    `source/app/platforms/native/ads/ads.config.json` with `enabled: true` and real ids (not committed). Not related
+    to 020-6; not fixed.
+- [X] T002 Run `cd android && ./gradlew :audio-player:testDebugUnitTest` once to confirm the Kotlin unit tests of spec 022 build on this machine (record the time and peak memory seen; plan: 4–6 GB for Gradle).
+  - **Result (2026-12-06)**: `BUILD SUCCESSFUL in 2m 43s` (72 tasks, 9 executed; Gradle 9.4.1). Peak memory of all
+    `java` processes (Gradle + Kotlin daemons), sampled every second: about 5.0 GB — inside the plan's 4–6 GB.
+    Suites: `CheckpointWriterTest` 9, `SkipMappingTest` 3, `SleepTimerTest` 6 (spec 022), and the already present
+    `ReadAloudQueueTest` 7, `ReadAloudFocusDecisionTest` 4 — 29 / 29 pass.
 
 ---
 
