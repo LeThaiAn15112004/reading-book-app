@@ -51,6 +51,10 @@ pairs are offered.
 - Q: Can the reader keep using the app while a translation runs, on the phone and on the computer? → A: Yes, on both:
   nothing but the translation panel waits for it (FR-018h, SC-009b, same measure as downloads); the computer's
   Translate is fixed in 020-7 if it does not meet this (exception to parent FR-017, noted there).
+- Q: On the computer, beyond not freezing, how far does a model download change? → A: B — the computer stays usable
+  during a download (SC-009a on the computer too), and closing the panel, making another selection or closing the
+  book no longer stops the download; reopening the panel shows its progress, and a short "model ready" message
+  appears when it finishes. No download line and no progress in Settings → Storage on the computer.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -86,6 +90,9 @@ English passage: the translation appears within 5 seconds.
    short message says the model is ready, without leaving the Library.
 8. **Given** a translation is running (on the phone or on the computer), **When** the reader turns pages, closes the
    panel or goes to the Library, **Then** each step responds at once (SC-009b), with no waiting screen.
+9. **Given** a model is downloading on the computer, **When** the reader closes the translation panel and keeps
+   reading, **Then** the download goes on, the app responds as usual, reopening the panel shows the progress, and a
+   short "model ready" message appears when it finishes.
 
 ### Edge Cases
 
@@ -155,6 +162,13 @@ English passage: the translation appears within 5 seconds.
   its result is never shown. This is the one place where 020-7 may change the computer (an exception to parent FR-017): if the
   computer app does not meet SC-009b, it is fixed as part of this sub-feature, without changing what its Translate
   does or shows.
+- **FR-018i**: On the computer, a model download MUST NOT hold the reader up either: the app stays usable while it
+  runs (SC-009a, measured on the computer too); closing the translation panel, making another selection, changing the
+  language or closing the book stops the translation that was waiting for it (FR-018h) but NOT the download, which
+  goes on until the model is ready; reopening the panel for that pair shows its progress; when it finishes, a short
+  "model ready" message appears on whatever screen the reader is on. Nothing else of the computer's download changes:
+  no download line, no progress or Cancel in Settings → Storage, no resume after the app is closed. Second part of the
+  020-7 exception to parent FR-017.
 
 ### Key Entities
 
@@ -170,7 +184,8 @@ English passage: the translation appears within 5 seconds.
 
 - **SC-009**: With the English ↔ Vietnamese model already on the phone, a selected passage of up to 500 characters is
   translated within 5 seconds, with the phone offline (reference pair; the other pairs are checked to work, not timed).
-- **SC-009a**: On the FR-023 trial phone, while the largest model the phone offers is downloading (the multilingual
+- **SC-009a**: On the FR-023 trial phone (and, for FR-018i, on the computer — a mid-range Windows laptop, with the
+  multilingual model), while the largest model the phone offers is downloading (the multilingual
   model if FR-018c passed, else the largest pair model), turning 20 pages, opening another book and moving between
   Library, Collections and More each take at most 20% longer (median) than the same steps with no download running,
   and no single step stalls for more than 0.5 s. Measured on the same book and the same steps, with and without the
