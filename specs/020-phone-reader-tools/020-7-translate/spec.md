@@ -45,6 +45,9 @@ pairs are offered.
 - Q: What measure shows that a model download does not slow reading down? → A: B — on a mid-range phone, during the
   largest model's download: page turns, opening another book and moving between Library / Collections / More take at
   most 20% longer than without a download, and no single one stalls for more than 0.5 s.
+- Q: How does the reader get rid of translation models they no longer need? → A: More → Storage lists the models
+  downloaded on the phone (language pair, size, total) and the reader removes any of them whenever they want, after a
+  confirmation; the app never removes one by itself (FR-018g).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -67,8 +70,8 @@ English passage: the translation appears within 5 seconds.
    sent anywhere.
 3. **Given** the reader changes the source language by hand (or swaps), **When** the book is reopened, **Then** that source
    language is used again for this book, as on the computer.
-4. **Given** a model is on the phone, **When** the reader removes it from the app's storage settings, **Then** its space
-   is freed and the next use asks to download again.
+4. **Given** a model is on the phone, **When** the reader removes it from More → Storage and confirms, **Then** its
+   space is freed, the total shown drops by its size, and the next use of that pair asks to download again.
 5. **Given** the reader picked Translate in the Tools panel, **When** they finish a selection, **Then** the panel shows
    its translation at once, with no selection bar; picking another selection translates that one; ✕ on the tool chip
    returns to normal reading, where the selection bar offers Translate again.
@@ -83,6 +86,8 @@ English passage: the translation appears within 5 seconds.
 
 - The phone is offline and the pair's model is not downloaded: the panel says a download is needed when online.
 - The download is interrupted: it can be resumed or retried; a partial model is never used.
+- The reader removes a model while a translation is running with it: as on the computer, the removal is refused with
+  "a translation is running, try again in a moment"; nothing is deleted.
 - The connection is lost during a download: the download pauses, like in the background, and resumes by itself when
   the phone is online again; the line does not move on.
 - A download fails for good (the downloaded file does not match its pinned check, or the source refuses it): that
@@ -131,6 +136,12 @@ English passage: the translation appears within 5 seconds.
   on whatever screen the reader is on, and Translate can use it at once. More → Storage, not offered on the phone
   today, MUST be offered by this sub-feature at least with the translation models: each with its state (not
   downloaded / waiting / downloading with percentage / paused / ready), its size, Cancel while downloading and Remove when ready.
+- **FR-018g**: The reader MUST be able to remove any downloaded translation model themselves from More → Storage, to
+  free space they do not need, as on the computer: the list shows every model on the phone with its language pair and
+  size, and the total space all models take; Remove asks for confirmation (naming the model and the space it frees),
+  then deletes the model entirely — nothing of it stays on the phone — and the freed space and the new total are shown
+  at once. Removing a model never touches books, marks, notes or the remembered source languages. The app never
+  removes a model by itself.
 
 ### Key Entities
 
