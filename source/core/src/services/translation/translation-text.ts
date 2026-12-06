@@ -6,9 +6,9 @@
 // C0/C1 control chars except \t \n \r, zero-width chars, BOM, and bidi overrides — invisible,
 // but they either break tokenization or make the model hallucinate.
 // eslint-disable-next-line no-control-regex
-const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F​-‍⁠﻿‪-‮⁦-⁩]/g
+const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200D\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/g
 const SOFT_HYPHEN = /­/g
-const HORIZONTAL_SPACE = /[ \t   -   　]+/g
+const HORIZONTAL_SPACE = /[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+/g
 
 /**
  * Normalizes input for translation. Keeps paragraph structure (blank lines) because the caller
