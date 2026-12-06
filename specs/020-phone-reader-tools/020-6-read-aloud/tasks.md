@@ -65,7 +65,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ### Tests first (must fail before their implementation)
 
-- [ ] T003 [P] Create `source/core/tests/app-models/phone-read-aloud.test.ts` covering data-model.md "Core rules":
+- [X] T003 [P] Create `source/core/tests/app-models/phone-read-aloud.test.ts` covering data-model.md "Core rules":
   - `readAloudItemKey(3, 12) === '3:12'`; `parseReadAloudItemKey('3:12')` → `{ spineIndex: 3, index: 12 }`; `'3'`, `'a:1'`, `'-1:2'`, `'123456:1'` → `null` (pattern `^\d{1,5}:\d{1,6}$`);
   - `itemsFromSection({ spineIndex: 2, lang: 'en', segments: ['A.', '', 'B.'], startIndex: 1, endIndex: 3 }, 1)` → one item `{ key: '2:2', text: 'B.' }` (empty / non-speakable segments dropped, keys keep the original index);
   - `lookaheadNeed(0) === 20000`, `lookaheadNeed(15000) === 5000`, `lookaheadNeed(25000) === 0`;
@@ -74,7 +74,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - `readAloudReducer`: `itemStarted` of the current session sets `cursor`; any event with another `sessionId` returns the same state object; `state paused/focusLost` sets status `paused`; `ended` returns status `idle` with `sessionId` and `cursor` `null`;
   - `restartAfterNavigation('playing') === 'restart-playing'`, `('paused') === 'restart-paused'`, `('idle') === 'none'`;
   - `READ_ALOUD_RATES` equals `[0.75, 1, 1.25, 1.5, 2]`.
-- [ ] T004 [P] Extend `source/core/tests/app-models/phone-reader-tools.test.ts`:
+- [X] T004 [P] Extend `source/core/tests/app-models/phone-reader-tools.test.ts`:
   - `toolsForFormat('epub')` lists `speech` in group `navigate`;
   - `toolsForFormat('pdf' | 'txt' | 'md')` does not list it (FR-019a);
   - `phoneTool('speech').kind === 'action'` and `hasOptions === false`.
@@ -106,7 +106,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - **`ended`**: after it, the current session is cleared;
   - **foreground**: `lifecycle { state: 'active' }` triggers one `readAloud.state` call and delivers its snapshot to the `onResync` listener;
   - **missing module**: a `NOT_AVAILABLE_ON_PLATFORM` answer of `engine()` resolves `{ available: false, missingModule: true }`.
-- [ ] T007 [P] Create `source/app/platforms/native/modules/audio-player/android/src/test/java/expo/modules/readmate/audioplayer/ReadAloudQueueTest.kt` (JUnit):
+- [X] T007 [P] Create `source/app/platforms/native/modules/audio-player/android/src/test/java/expo/modules/readmate/audioplayer/ReadAloudQueueTest.kt` (JUnit):
   - **current item**: `ReadAloudQueue` with items a, b, c → `current() == a`;
   - **advancing**: `advance()` → b;
   - **queued characters**: `queuedCharsAfterCurrent()` counts only the items after the current one;
@@ -120,27 +120,32 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - `decide(AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, any)` → `PAUSE_DUCKED`;
   - `decide(AUDIOFOCUS_GAIN, pauseReason = "ducked")` → `RESUME`;
   - `decide(AUDIOFOCUS_GAIN, "focusLost" | "user" | null)` → `NONE` (a call or another app's music never resumes by itself).
+  - **As built (deviation, 2026-12-06)**: `decide(AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, …)` gives `PAUSE_DUCKED` only
+    while playing (`null`) or already `ducked`. For a session the reader paused (`user`, `focusLost`, …) it gives
+    `NONE`. Otherwise a chime would turn the reason into `ducked`, and the following `GAIN` would resume a session the
+    reader paused, against T029's "only a `ducked` pause resumes by itself". This is covered by
+    `aDuckingSoundDoesNotWakeAPausedSession`.
 
 ### Implementation
 
-- [ ] T008 [P] Create `source/core/src/app-models/phone-read-aloud.ts` per data-model.md "Core rules":
+- [X] T008 [P] Create `source/core/src/app-models/phone-read-aloud.ts` per data-model.md "Core rules":
   - constants `READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 2] as const`, `READ_ALOUD_LOOKAHEAD_CHARS = 20_000`, `READ_ALOUD_LOW_WATER_CHARS = 10_000`, `READ_ALOUD_MAX_EMPTY_SECTIONS = 5`;
   - the types `ReadAloudItem { key; text }`, `ReadAloudPhoneStatus = 'idle' | 'checkingVoice' | 'askingVoice' | 'starting' | 'playing' | 'paused'`, `ReadAloudNativeEvent` (contracts/host-read-aloud.md "Event") and `ReadAloudSnapshot` (its `pauseReason` includes `'ducked'`);
   - the functions of the table;
   - pure (no DOM, no timers), importing nothing from the app.
 
   Export it from `source/core/src/app-models/index.ts`. In `source/app/screens/Reader/logic/readAloud/readAloudStore.ts` replace the local `READ_ALOUD_RATES` with `export { READ_ALOUD_RATES } from '@core'` (also import it there for its own use); nothing else changes.
-- [ ] T009 [P] In `source/core/src/app-models/phone-reader-chrome.ts` add `ChromeLayer` `'readAloudVoice'`, with the comment "spec 020-6: the no-voice dialog; Back closes it". There is no reducer change.
+- [X] T009 [P] In `source/core/src/app-models/phone-reader-chrome.ts` add `ChromeLayer` `'readAloudVoice'`, with the comment "spec 020-6: the no-voice dialog; Back closes it". There is no reducer change.
 
   In `source/core/src/app-models/phone-reader-tools.ts`:
   - set `tool('speech', 'navigate', ['epub'], 'action', true)`;
   - update the header comment ("Read Aloud (020-6) is an action: it never becomes the active tool").
-- [ ] T010 [P] Create `ReadAloudQueue.kt` (pure Kotlin, no Android import) in the Kotlin folder, matching T007:
+- [X] T010 [P] Create `ReadAloudQueue.kt` (pure Kotlin, no Android import) in the Kotlin folder, matching T007:
   - the items, the current index and `endOfBook`;
   - `MAX_QUEUED_CHARS = 200_000` (comment: contracts/host-read-aloud.md).
 
   Create `ReadAloudFocusDecision.kt` (pure: `decide(focusChange: Int, pauseReason: String?)` → `PAUSE_FOCUS_LOST | PAUSE_DUCKED | RESUME | NONE`, matching T007).
-- [ ] T011 Create `ReadAloudController.kt` (object, like `AudioPlayerController`):
+- [X] T011 Create `ReadAloudController.kt` (object, like `AudioPlayerController`):
   - **Engine**:
     - one `TextToSpeech` created lazily; `prepare(ctx)` returns once `onInit` succeeds, and it is called by `engine()` so the first `start` meets SC-008;
     - `setAudioAttributes(USAGE_MEDIA, CONTENT_TYPE_SPEECH)`;
@@ -196,6 +201,13 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
   Desktop does not call it.
 - [X] T018 Run `npm run sdk:test`, `npm run sdk:typecheck:tests`, `npm run mobile:test`, `npm run mobile:typecheck`, `npm run mobile:typecheck:web`, `npm run typecheck`, `npm run check:platform-adapters`, `npm run check:build-split`, and `cd android && ./gradlew :audio-player:testDebugUnitTest`. T003 – T007 must pass and Desktop must compile.
+  - **Result (2026-12-06)**: `sdk:test` 1676 / 1676 (incl. `phone-read-aloud` 15, `phone-reader-tools` 20,
+    `phone-reader-chrome` 26). The count is higher than at T001 because another feature's uncommitted work is in the
+    working copy. `sdk:typecheck:tests`, `mobile:typecheck`, `mobile:typecheck:web` and `typecheck` (Desktop) pass.
+    `check:platform-adapters` OK (9 concerns), `check:build-split` OK. `mobile:test` 420 / 422: the read-aloud suites
+    pass (`host-read-aloud-service` 32, `read-aloud-engine` 6, `phone-read-aloud-store` 41), and the only 2 failures
+    are the local-only ads config recorded at T001. Gradle `:audio-player:testDebugUnitTest`: BUILD SUCCESSFUL (Kotlin
+    unchanged since T002; `ReadAloudQueueTest` 7, `ReadAloudFocusDecisionTest` 4 and spec 022's 18 tests: 29 / 29).
 
 **Checkpoint**: the engine can be driven from the WebView. Nothing is visible yet.
 
