@@ -1,4 +1,4 @@
-# Feature Specification: 020-6 — Read Aloud (EPUB)
+# Feature Specification: 020-6 — Read Aloud (every text format)
 
 **Feature Branch**: `020-phone-reader-tools` (sub-feature 020-6)
 
@@ -13,7 +13,8 @@
 **Device trial first (FR-023)**: the spoken sentence must be markable on the page as it is read. If not: Read Aloud
 reads without marking the sentence; the page still follows the reading.
 
-**Input**: split of 020, Story 5 (Read Aloud); clarification 2026-11-30 (EPUB only).
+**Input**: split of 020, Story 5 (Read Aloud); clarification 2026-11-30 (EPUB only), superseded on 2026-12-06: every
+text format (EPUB, PDF, TXT, Markdown) on the phone AND on the computer.
 
 ## Clarifications
 
@@ -37,21 +38,33 @@ reads without marking the sentence; the page still follows the reading.
   short sound that only asks others to lower their volume pauses reading and reading resumes by itself when the sound
   ends; a phone call or another app's music / video pauses it without resuming.
 
+### Session 2026-12-06
+
+- Q: Which formats offer Read Aloud? → A: every text format — EPUB, PDF, TXT and Markdown — on the phone AND on the
+  computer (the 2026-11-30 "EPUB only" answer is withdrawn). The computer's Read Aloud keeps its menu, its two modes,
+  speed and volume, and gains the three formats; this is the one exception to parent FR-017 that this sub-feature makes.
+- Q (defaults taken while planning, research R15 – R21): what does Read Aloud read where a format has no chapters or no
+  text? → A: a PDF reads page after page in the order of its text layer; a PDF page with no text (a scan) is skipped
+  like an empty EPUB chapter, and a PDF with no text at all says "Nothing to read here". TXT and Markdown read in
+  blocks of whole paragraphs (a Markdown heading always starts a new block). On the computer, editing a TXT book's text
+  while Read Aloud is on stops it.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Listen to the book (Priority: P1)
 
-On an EPUB, the reader starts Read Aloud; the phone reads from the current place with one of its own voices, the spoken
+On a book in any text format (EPUB, PDF, TXT, Markdown), the reader starts Read Aloud; the phone reads from the current place with one of its own voices, the spoken
 sentence is marked, the page follows, and pause / resume / speed / stop are on a read-aloud strip that stays on screen.
 
 **Why this priority**: the only story of this sub-feature.
 
 **Independent Test**: open an EPUB in a language the phone has a voice for; start Read Aloud mid-chapter; it starts at the
-current place, follows across a page turn and a chapter end, pauses and resumes at the same word.
+current place, follows across a page turn and a chapter end, pauses and resumes at the same word. Repeat on a PDF (across
+a page end), a TXT and a Markdown book.
 
 **Acceptance Scenarios**:
 
-1. **Given** an EPUB is open, **When** the reader starts Read Aloud, **Then** reading starts at the current place, the
+1. **Given** a book in a text format (EPUB, PDF, TXT or Markdown) is open, **When** the reader starts Read Aloud, **Then** reading starts at the current place, the
    spoken sentence is marked (not under the FR-023 fallback), the page follows, and pause / resume / speed / stop work
    from the read-aloud strip, which stays visible while the reading bars hide.
 2. **Given** the phone has no voice for the book's language, **When** the reader starts Read Aloud, **Then** nothing is
@@ -62,10 +75,19 @@ current place, follows across a page turn and a chapter end, pauses and resumes 
 4. **Given** Read Aloud is playing, **When** the app goes to the background or the screen locks, **Then** reading
    keeps playing, with a system media notification showing the book's title, cover and current chapter, whose play /
    pause and ✕ stop work, and the headset's play / pause button pauses and resumes it.
+5. **Given** a PDF, TXT or Markdown book is open on the computer, **When** the reader opens the toolbar's Read Aloud
+   menu and picks either mode, **Then** it reads as it does for an EPUB: the spoken sentence is marked, the page follows,
+   and speed, volume, pause and stop work as before.
 
 ### Edge Cases
 
-- A PDF, TXT or Markdown book: Read Aloud is not in the Tools panel.
+- A PDF page with no text (a scanned page, an image): it is skipped; a PDF with no text anywhere: "Nothing to read here",
+  nothing is spoken.
+- A PDF in two columns or with text boxes: the sentences are read in the order of the page's text layer (the order the
+  search and the selection use); no reading-order repair.
+- A Markdown book with no headings, or a TXT book: read in blocks of whole paragraphs; the page follows the sentence.
+- Code blocks and tables of a Markdown book are read as their text, like any paragraph.
+- The computer, a TXT book: an edit of the text while Read Aloud is on stops it ("Reading aloud stopped").
 - A phone call or another app's music / video starts: reading pauses and does not resume by itself.
 - A short sound of another app (a message chime, a navigation prompt): reading pauses for the sound and resumes by itself
   right after it, unless the reader paused or stopped meanwhile.
@@ -82,8 +104,15 @@ current place, follows across a page turn and a chapter end, pauses and resumes 
 - **FR-019**: Read Aloud MUST use the voices the phone provides; with no voice for the book's language it MUST NOT start
   speaking by itself: it MUST say so and offer both "Open voice settings" (the phone's text-to-speech settings) and "Read
   with the default voice". A voice for the same language in another region counts as a voice (as on the computer).
-- **FR-019a**: Read Aloud MUST be offered for EPUB books only, as on the computer; it MUST NOT appear in the Tools panel
-  of a PDF, TXT or Markdown book.
+- **FR-019a**: Read Aloud MUST be offered for every text format — EPUB, PDF, TXT and Markdown — on the phone (Tools
+  panel) and on the computer (toolbar). It reads the book's text in reading order: the EPUB's chapters, the PDF's pages
+  (in the order of each page's text layer, pages without text skipped), and the TXT / Markdown text from top to bottom.
+  The spoken sentence's language follows the language rule of spec 020-5 (the passage's declared language, then the
+  book's, then the language recognised from the text). An audiobook is not a text format and has no Read Aloud.
+- **FR-019g**: On the computer, Read Aloud on a PDF, TXT or Markdown book MUST behave as it does on an EPUB today: the
+  same menu, both modes ("read what is visible" / "read on from here"), speed and volume, the spoken sentence marked and
+  the page following it. Nothing else on the computer changes (parent FR-017). Editing a TXT book's text while it reads
+  stops Read Aloud.
 - **FR-019b**: While Read Aloud is on (playing or paused), a read-aloud strip with play / pause, speed and ✕ stop MUST stay
   visible just above the bottom edge of the page and MUST NOT auto-hide; the reader's other bars keep their usual
   auto-hide, and the strip never covers the text being marked. ✕ (or closing the book) ends Read Aloud and removes the
@@ -106,7 +135,9 @@ current place, follows across a page turn and a chapter end, pauses and resumes 
 ### Measurable Outcomes
 
 - **SC-008**: Read Aloud starts speaking within 2 seconds of pressing play on a phone that has a voice for the book's
-  language.
+  language, in every text format.
+- **SC-009**: On each of the four formats, on both hosts, a 10-minute listening run reads every sentence once, in order,
+  with the spoken sentence marked (unless the FR-023 fallback is in force on the phone) and on screen.
 
 ## Assumptions
 

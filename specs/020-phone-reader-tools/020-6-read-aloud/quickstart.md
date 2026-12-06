@@ -1,4 +1,4 @@
-# Quickstart: validating 020-6 — Read Aloud on the phone (EPUB)
+# Quickstart: validating 020-6 — Read Aloud (every text format)
 
 ## Automated checks (repository root)
 
@@ -55,7 +55,19 @@ phone store's `markSentence` to false (research R2): the page still follows.
 | 7 | In the dialog → Open voice settings → install the Vietnamese voice → back to the app | The dialog closes by itself and reading starts in the Vietnamese voice | FR-019, R6 |
 | 8 | Repeat 6 → Read with the default voice | Reading starts in the default voice; not asked again until the book is closed | FR-019, R6 |
 | 9 | While an audiobook plays (spec 022), start Read Aloud; then press ✕ | The audiobook pauses; one notification only (Read Aloud); after ✕ the audiobook's notification comes back, paused | R8 |
-| 10 | Open a PDF, a TXT and a Markdown book → Tools | Read aloud is not listed | FR-019a |
+| 10 | Open a text PDF, a TXT and a Markdown book → Tools → Read aloud; on each, listen across a page / block end and turn by hand once | Read aloud is listed; it starts at the first visible sentence, marks it, follows, and restarts from the new place after the turn | FR-019a, R16 – R19 |
+| 10b | Open a scanned PDF (no text layer) → Tools → Read aloud | "Nothing to read here"; nothing is spoken. A PDF with some scanned pages: those pages are skipped | FR-019a, R17 |
 | 11 | Close the book while reading | Reading stops; the notification goes | FR-019b |
 | 12 | Switch the app to Vietnamese; repeat 1 and 6 | Every text, label, notification button and accessible name is in Vietnamese | Parent FR-015 |
 | 13 | TalkBack on: move over the strip | Each control is announced with its name and state | Parent FR-016 |
+
+## Computer pass — every text format (FR-019g, research R20 / R21)
+
+| # | Steps | Expected |
+|---|---|---|
+| D1 | A text PDF, a TXT and a Markdown book: toolbar Audio → "Read what is visible" | Reads the visible sentences only, each marked, then stops |
+| D2 | Same books → "Read on from here" for 2 minutes | Reads on across pages / blocks; the marked sentence stays on screen; speed and volume apply at once |
+| D3 | PDF in Page view and in Scroll view, zoomed in | The page follows the sentence in both views |
+| D4 | TXT: type a letter while it reads | Read Aloud stops with "Reading aloud stopped"; nothing else changes |
+| D5 | An EPUB: the same as before the change | Menu, both modes, speed, volume unchanged |
+| D6 | An audiobook and a placeholder format | No Audio button |

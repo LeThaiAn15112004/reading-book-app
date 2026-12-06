@@ -1,4 +1,4 @@
-# Implementation Plan: 020-6 — Read Aloud on the phone (EPUB)
+# Implementation Plan: 020-6 — Read Aloud (every text format)
 
 **Branch**: `020-6-read-aloud` (work stays on `anle-dev` / `020-phone-reader-tools`) | **Date**: 2026-12-04 |
 **Spec**: [spec.md](spec.md) | **Parent**: [020 spec](../spec.md) | **Builds on**: [020-1](../020-1-tools-entry/plan.md),
@@ -6,6 +6,11 @@
 (`screens/Reader/logic/readAloud/readAloudStore.ts`)
 
 **Input**: Feature specification from `specs/020-phone-reader-tools/020-6-read-aloud/spec.md`
+
+> **Update 2026-12-06** (clarification): Read Aloud covers every text format — EPUB, PDF, TXT, Markdown — on the phone
+> AND on the computer. The summary below was written for EPUB; the extension is the section "Every text format" at the
+> end (research R15 – R21, [contracts/read-aloud-surface.md](contracts/read-aloud-surface.md)). Everything native and
+> every store rule stays as built: they never looked at a format.
 
 ## Summary
 
@@ -21,7 +26,7 @@ With no voice for the book's language, nothing is spoken until the reader picks 
 default voice". Read Aloud runs alongside every other tool.
 
 **How it differs from Desktop**:
-- **Same**: EPUB only; sentence segmentation (core); the renderer's mark-and-follow API; the speed steps; pausing a
+- **Same**: the formats (every text format since 2026-12-06); sentence segmentation (core); the renderer's mark-and-follow API; the speed steps; pausing a
   playing audiobook first.
 - **Different**: the speech engine is Android's native TextToSpeech held in a native queue, not Web Speech in the page.
   There is one continuous mode, no volume control, and the strip replaces the menu. There is a no-voice dialog,
@@ -176,7 +181,7 @@ source/app/screens/Reader/phone/
 ├── components/MobileReaderIcons.tsx · phoneToolMeta.ts
 └── logic/
     ├── phoneReadAloudStore.ts                # NEW (zustand)
-    ├── readingSurface.ts                     # + SurfaceReadAloud (EPUB only)
+    ├── readingSurface.ts                     # + SurfaceReadAloud (every text format since 2026-12-06)
     └── useReadingSurface.tsx                 # EPUB branch: segments / section-at / cursor, availability
 source/core/src/app-models/phone-reader-chrome.ts   # + layer 'readAloudVoice'
 source/app/screens/Settings/logic/resetAppSettings.ts   # + phone read-aloud prefs resetter
@@ -217,3 +222,42 @@ takes 3–10 minutes; T1, T3, T4 and T5 need the phone in hand.
 | Addition | Why needed | Simpler alternative rejected because |
 |---|---|---|
 | A Mobile-only store (`phoneReadAloudStore`) next to Desktop's `readAloudStore` | The phone drives a native queue that keeps reading while the WebView is suspended. Desktop speaks one utterance at a time from JS | Reusing Desktop's store would stop reading with the screen locked (R3). Rewriting Desktop's store around a queue would change Desktop (parent FR-017) |
+
+## Every text format (clarification 2026-12-06)
+
+**What changes** (research R15 – R21):
+- one renderer contract, `ReadAloudSurfaceApi` (`components/reader/renderers/readAloud.ts`,
+  [contracts/read-aloud-surface.md](contracts/read-aloud-surface.md)), implemented by the four text renderers;
+- both stores call only that contract:
+  - the computer's `readAloudStore` / `useReadAloud` (`epubApiRef` → `readAloudApiRef`);
+  - the phone's `phoneReadAloudSession` (`ReadAloudEpubApi` → `ReadAloudSurfaceApi`);
+- capability `readAloud` on the `pdf` / `txt` / `md` surfaces (computer toolbar), and `speech` formats
+  `['epub', 'pdf', 'txt', 'md']` in core `PHONE_TOOLS`;
+- core `readAloudBlocks` (TXT blocks); the 020-5 language rule picks each section's language where the book declares
+  none;
+- the phone surface (`useReadingSurface.tsx`) gives the session the mounted renderer's api for every format, and its
+  "the reader moved" signal per format (PDF page change / scroll rest, TXT / Markdown scroll rest).
+
+**What does not change**: the native queue, host service, bridge, notification, focus, wake lock, item keys and bounds,
+the strip, the voice dialog, and the computer's menu, modes, speed and volume.
+
+**New and changed files**:
+
+```text
+source/core/src/text/read-aloud-blocks.ts                       # NEW readAloudBlocks (TXT)
+source/core/src/app-models/phone-reader-tools.ts                # speech: every text format
+source/app/components/reader/renderers/readAloud.ts             # NEW ReadAloudSurfaceApi + section / cursor types
+source/app/components/reader/renderers/epub/…                   # + getReadAloudSectionCount, nextReadAloudSection
+source/app/components/reader/renderers/pdf/pdfReadAloud.ts      # NEW page text join, sentence ranges, highlight paint
+source/app/components/reader/renderers/pdf/PdfRenderer.tsx      # implements the contract
+source/app/components/reader/renderers/txt/txtReadAloud.ts      # NEW block / offset → sentences
+source/app/components/reader/renderers/txt/TxtRenderer.tsx      # contract + transient backdrop range
+source/app/components/reader/renderers/md/mdReadAloud.ts        # NEW piece text walk, ranges, highlight paint
+source/app/components/reader/renderers/md/MdRenderer.tsx        # contract (mounts pieces up to the asked one)
+source/app/components/reader/capabilities.ts                    # readAloud on pdf / txt / md
+source/app/screens/Reader/logic/readAloud/readAloudStore.ts     # api type only
+source/app/screens/Reader/logic/hooks/useReadAloud.ts           # readAloudApiRef, TXT edit → stop
+source/app/screens/Reader/ReaderScreen.tsx                      # passes the mounted renderer's api
+source/app/screens/Reader/phone/logic/phoneReadAloudSession.ts  # api type, section count from the contract
+source/app/screens/Reader/phone/logic/useReadingSurface.tsx     # read-aloud for every format + moved signal
+```

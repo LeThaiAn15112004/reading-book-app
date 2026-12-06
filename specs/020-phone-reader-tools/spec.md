@@ -21,7 +21,7 @@ hidden, never disabled, elsewhere). "Phone today" is the phone reader after spec
 | 2 | | Edit | Edit the text of a TXT book | | | ✓ | | — | ✓ (Story 6) |
 | 3 | | Select | Select text | ✓ | ✓ | | ✓ | ✓ (the phone's normal reading mode) | Not listed (normal mode) |
 | 4 | | Search | Find in the book, jump to a match | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 2) |
-| 5 | | Read Aloud | Speak the book, the spoken text is marked | ✓ | | | | — | ✓ (Story 5) |
+| 5 | | Read Aloud | Speak the book, the spoken text is marked | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5; PDF / TXT / MD on both hosts since 2026-12-06) |
 | 6 | | Translate | Translate the selected text | ✓ | ✓ | ✓ | ✓ | — | ✓ (Story 5) |
 | 7 | Mark text | Highlight | Colour the selected text | ✓ | ✓ | ✓ | ✓ | ✓ (all four formats; TXT marks since spec 019) | Unchanged |
 | 8 | | Underline | Underline | ✓ | ✓ | ✓ | ✓ | ✓ | Unchanged |
@@ -72,7 +72,8 @@ Appearance and the progress slider. Every other tool above is switched off on th
   020-4.)
 - Q: Which translation language pairs does the phone offer? → A: A — the computer's list; each pair's model is
   downloaded on first use after the reader agrees; English ↔ Vietnamese is the reference pair for SC-009.
-- Q: Which book formats offer Read Aloud on the phone? → A: A — EPUB only, as on the computer.
+- Q: Which book formats offer Read Aloud on the phone? → A: A — EPUB only, as on the computer. **Superseded on
+  2026-12-06** (020-6 clarification): every text format — EPUB, PDF, TXT, Markdown — on the phone and on the computer.
 - Q: Where does a Snapshot picture go? → A: C — a small sheet with Save to Photos, Share and Copy. (Superseded on
   2026-12-03: Snapshot is left out on the phone.)
 - Q: Do Search and Word count use a text index made ahead, or read the book each time? → A: B — the phone builds each
@@ -106,7 +107,7 @@ them. Requirement and success-criterion ids are kept from the original 020 so ea
 | 020-3 | [020-3-pdf-drawing](020-3-pdf-drawing/spec.md) | Freehand, Eraser, Shapes | Story 3 (drawing), FR-007 – FR-009 | 020-1 | — |
 | 020-4 | [020-4-typewriter](020-4-typewriter/spec.md) | Typewriter | Story 3 (Typewriter), FR-007a | 020-1, 020-3 | Typing with phone keyboards |
 | 020-5 | [020-5-search-word-count](020-5-search-word-count/spec.md) | Search, Word count | Story 2, FR-006 – FR-006b | 020-1 | Full-text index on the phone |
-| 020-6 | [020-6-read-aloud](020-6-read-aloud/spec.md) | Read Aloud (EPUB) | Story 5, FR-019, FR-019a | 020-1 | Marking the spoken sentence |
+| 020-6 | [020-6-read-aloud](020-6-read-aloud/spec.md) | Read Aloud (every text format) | Story 5, FR-019, FR-019a | 020-1 | Marking the spoken sentence |
 | 020-7 | [020-7-translate](020-7-translate/spec.md) | Translate | Story 5, FR-018, FR-018a | 020-1 | Computer's model on the phone |
 | 020-9 | [020-9-txt-edit](020-9-txt-edit/spec.md) | Edit (TXT) | Story 6, FR-021 | 020-1 (020-5 for the index rebuild) | — |
 
@@ -148,7 +149,9 @@ phone for the formats the computer offers it in, once its sub-feature has shippe
 - **FR-014**: No tool may change the user's book file; TXT edits are kept as the app's own copy (020-9).
 - **FR-015**: All tool names, reasons and messages MUST be available in English and Vietnamese like the rest of the app.
 - **FR-016**: Every tool control MUST be at least 44 × 44 pt, have an accessible name, and announce its active state.
-- **FR-017**: The computer app's tools and behaviour MUST stay unchanged by every sub-feature.
+- **FR-017**: The computer app's tools and behaviour MUST stay unchanged by every sub-feature. One exception, decided on
+  2026-12-06: 020-6 also brings the computer's Read Aloud to PDF, TXT and Markdown (020-6 FR-019g); its EPUB behaviour
+  is unchanged.
 - **FR-022**: The phone MUST NOT offer Hand, File Attachment, Snapshot, Export PDF with annotations or Relink, in the
   Tools panel or anywhere else in the phone reader. This is a final decision for the phone, not a later phase (Snapshot:
   the phone's screenshot covers it; its FR-020 is withdrawn).

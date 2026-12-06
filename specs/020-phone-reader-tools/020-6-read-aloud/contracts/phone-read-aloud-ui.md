@@ -1,11 +1,13 @@
-# Contract: Read Aloud in the phone reader (020-6)
+# Contract: Read Aloud in the phone reader (020-6, every text format)
 
 This covers what the phone reader shows and how touches map to the phone store `phoneReadAloudStore` (research R11 –
 R13). Desktop's toolbar, `ReadAloudMenu` and `readAloudStore` are unchanged (parent FR-017).
 
 ## Entry: the Tools panel
 
-- Core `PHONE_TOOLS`: `speech` gets `shippedOnPhone: true`. It stays `kind: 'action'`, for EPUB only, with no options.
+- Core `PHONE_TOOLS`: `speech` gets `shippedOnPhone: true`. It stays `kind: 'action'`, with no options, for every text
+  format: EPUB, PDF, TXT, Markdown (clarification 2026-12-06). The surface hands the session the mounted renderer's
+  `ReadAloudSurfaceApi` ([read-aloud-surface.md](read-aloud-surface.md)), whatever the format.
 - **Row tap**: when idle, the panel closes and `start()` runs; when on, the label is "Stop reading aloud" and the tap
   runs `stop()`. A row tap never dispatches `tool-pick`, so `activeTool` is unchanged (FR-019e).
 - **Availability** (`surface.tools.availability.speech`):
@@ -18,8 +20,8 @@ R13). Desktop's toolbar, `ReadAloudMenu` and `readAloudStore` are unchanged (par
 ## Start
 
 1. Pause a playing audiobook: the shared audio store's `pause()`.
-2. `getReadAloudSegments('fromPosition')` on the EPUB api gives the section, its language and the first visible
-   sentence.
+2. `getReadAloudSegments('fromPosition')` on the surface's read-aloud api gives the section, its language and the
+   first visible sentence.
 3. `readAloud.checkVoice(lang)`:
    - `available`, or the default voice already chosen for that language this session → go to step 4;
    - otherwise open the voice dialog (layer `readAloudVoice`).
@@ -64,14 +66,15 @@ R13). Desktop's toolbar, `ReadAloudMenu` and `readAloudStore` are unchanged (par
 - `voiceFallback` → a toast once per language ("No voice for {language}: reading with the default voice").
 - **User navigation**: a turn, the slider, a TOC / bookmark / mark / search jump, or a settled scroll that leaves the
   spoken sentence off screen calls `userNavigated()`, which runs `readAloud.restart` from the first visible sentence and
-  keeps the play / pause state (scenario 3).
+  keeps the play / pause state (scenario 3). "Settled" is the format's own signal: EPUB location change, PDF page change
+  or scroll rest, TXT / Markdown scroll rest (600 ms).
 - **Selecting text, marking, any tool, opening a sheet**: no effect on reading (FR-019e).
 - **`lifecycle active` and after a WebView reload**: `readAloud.state()` → cursor to `currentKey`, status from the
   snapshot. If the snapshot belongs to another book, the store stays idle.
 
 ## End
 
-- **✕** (strip or notification), closing the book, opening another book, or a format other than EPUB → `stop`.
+- **✕** (strip or notification), closing the book, opening another book, or an audiobook → `stop`.
 - `ended { endOfBook }` → toast "End of the book"; the strip goes; the mark is cleared.
 - `ended { error }` → toast "Reading aloud stopped" (with the engine code in the dev log only); the strip goes.
 - `ended { dismissed | replaced }` → the store goes idle silently.

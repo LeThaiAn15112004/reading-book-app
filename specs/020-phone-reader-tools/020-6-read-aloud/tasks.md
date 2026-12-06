@@ -402,6 +402,78 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ---
 
+## Phase 3E: Every text format, phone and computer (clarification 2026-12-06, FR-019a / FR-019g, research R15 – R21)
+
+**Goal**: Read Aloud on PDF, TXT and Markdown, on the phone and the computer, through one renderer contract
+([contracts/read-aloud-surface.md](contracts/read-aloud-surface.md)). Nothing native changes.
+
+**Independent test**: quickstart.md device pass 10 / 10b and computer pass D1 – D6.
+
+### Tests first (must fail before their implementation)
+
+- [ ] T040 [P] [US1] Core tests `source/core/tests/text/read-aloud-blocks.test.ts` for `readAloudBlocks(text, maxChars)`:
+  - whole paragraphs only, in order, every non-blank paragraph covered once;
+  - a block never exceeds `maxChars` unless one paragraph is longer (then it is alone);
+  - offsets are UTF-16 into the input (surrogate pairs, CRLF never present — canonical `\n` text);
+  - empty / blank-only text → `[]`.
+- [ ] T041 [P] [US1] Update `source/core/tests/app-models/phone-reader-tools.test.ts`: `speech` is listed for `epub`,
+  `pdf`, `txt` and `md`, and never for an audiobook format.
+- [ ] T042 [P] [US1] Phone session tests in `source/app/platforms/native/tests/phone-read-aloud-store.test.ts` on a
+  scripted `ReadAloudSurfaceApi` (rename `FakeBook` to implement it; the section count comes from
+  `getReadAloudSectionCount`, no spine hrefs):
+  - a PDF-like book with empty pages: empty sections are skipped on start and by the look-ahead;
+  - more than `READ_ALOUD_MAX_EMPTY_SECTIONS` empty sections from the start → "Nothing to read here", nothing queued;
+  - a TXT-like book of many small sections: keys `"<block>:<sentence>"` in order across blocks, end of book after the last.
+- [ ] T043 [P] [US1] Pure renderer-side tests in `source/app/platforms/native/tests/read-aloud-surface-pure.test.ts`
+  (vitest, jsdom-free helpers only):
+  - PDF: the page-text join of `pdfReadAloud.ts` gives the same string as `buildPdfTextLayerIndex` gives for the same
+    text items (fixture items with `hasEOL`, empty strings);
+  - TXT: `txtReadAloud.ts` block → sentences with absolute offsets, and offset → (block, first sentence at or after it).
+
+### Implementation
+
+- [ ] T044 [P] [US1] Core `source/core/src/text/read-aloud-blocks.ts` (`readAloudBlocks`, max 8 000 chars), exported
+  from the core index; core `PHONE_TOOLS` `speech` formats `['epub', 'pdf', 'txt', 'md']`. Makes T040 / T041 pass.
+- [ ] T045 [US1] Shared contract `source/app/components/reader/renderers/readAloud.ts`: `ReadAloudMode`,
+  `ReadAloudSection`, `ReadAloudCursor`, `ReadAloudSurfaceApi` (contract file). The EPUB `epubjs/types.ts` re-exports the
+  section / mode types from it. EPUB api: add `getReadAloudSectionCount()` (real spine length) and
+  `nextReadAloudSection()` (= `nextSection`); EPUB behaviour unchanged.
+- [ ] T046 [US1] Phone session (`phoneReadAloudSession.ts`): `ReadAloudEpubApi` → `ReadAloudSurfaceApi`,
+  `epubApi` → `readAloudApi` in `PhoneReadAloudContext`, `realSpineLength` → `getReadAloudSectionCount()`. Keep every
+  rule. Makes T042 pass; the existing 49 store tests still pass.
+- [ ] T047 [P] [US1] PDF (research R17): `renderers/pdf/pdfReadAloud.ts` (page text join, sentence → Range on a text
+  layer, Custom Highlight paint / clear, language from `/Lang` else `recogniseRunLanguage`) and the contract on
+  `PdfRendererApi` in `PdfRenderer.tsx`:
+  - off-screen pages read with `page.getTextContent()`;
+  - `setReadAloudCursor` goes to the page (Page view) or scrolls the sentence box into view (Scroll view, zoomed);
+  - a page with no text = `segments: []`.
+- [ ] T048 [P] [US1] TXT (research R18): `renderers/txt/txtReadAloud.ts` (blocks from `readAloudBlocks`, sentences
+  with absolute offsets, language per block) and the contract on `TxtRendererApi`: the backdrop paints one transient
+  "read aloud" range (not a mark, never stored); follow through `boxForOffsets` / `scrollToOffset`.
+- [ ] T049 [P] [US1] Markdown (research R19): `renderers/md/mdReadAloud.ts` (text walk of a `data-md-seg` piece with
+  the EPUB walk, sentence → Range, Custom Highlight paint / clear) and the contract on `MdRendererApi`:
+  `getReadAloudSectionAt(i)` mounts the pieces up to `i` first (as `scrollToHeading` does); follow = scroll the range's
+  box into view.
+- [ ] T050 [US1] Computer (research R20): capability `readAloud` on `pdf` / `txt` / `md` in `capabilities.ts`;
+  `readAloudStore` takes `readAloudApiRef: MutableRefObject<ReadAloudSurfaceApi | null>` and `readAloudAvailable`
+  (`nextSection` → `nextReadAloudSection`); `useReadAloud` / `ReaderScreen.tsx` pass the mounted renderer's api ref and
+  stop with toast `stopped` on a TXT text revision change while not idle; `ReadAloudMenu` loses its "EPUB only"
+  comment. Update `spike:reader:toolbar` (`run-toolbar.mjs`) expectations: Audio shows for `pdf` / `txt` / `md`.
+- [ ] T051 [US1] Phone surface (`useReadingSurface.tsx`, `readingSurface.ts`): `readAloud` for every text format — the
+  session gets the mounted renderer's api; `chapterTitleFor` per format (EPUB chapter name, PDF "Page n" from the
+  catalogue, Markdown the heading before the piece, TXT none); "the reader moved" per format (PDF page change and
+  scroll rest, TXT / Markdown scroll rest 600 ms) calling `userNavigated()` / the visibility check as for EPUB.
+- [ ] T052 [US1] i18n: any new text (`reader.tools.readAloud.page` for the PDF chapter line) in `en` and `vi`
+  catalogues, glossary wording; `readmate/no-ui-literals` passes.
+- [ ] T053 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web`,
+  `npm run lint`, `npm run spike:reader:toolbar`, `npm run build`. Then by hand on the computer: quickstart.md D1 – D6.
+- [ ] T054 [US1] Device: `npm run android`, quickstart.md device pass 10 and 10b, and T1 on a text PDF (Page and Scroll
+  view), a TXT and a Markdown book (research R21); record the result next to the T025 trial line in `spec.md`.
+
+**Checkpoint 3E**: every text format reads aloud on both hosts; EPUB unchanged.
+
+---
+
 ## Phase 4: Polish & cross-cutting
 
 - [ ] T036 [P] Add a resetter for `readmate.phoneReadAloudPrefs.v1` to `APP_SETTINGS_RESETTERS` in `source/app/screens/Settings/logic/resetAppSettings.ts` (it removes the key and sets the store's rate to 1). Update `spike:settings:reset` expectations only if that spike lists the resetters.
@@ -409,16 +481,19 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 - [ ] T038 [P] Add one short "Read Aloud (spec 020-6)" bullet to the Mobile app section of `CLAUDE.md`:
   - a native Android TTS queue in `modules/audio-player` (`ReadAloudController`), `readAloud.*` host service and event, adapter `@app/platforms/readAloudEngine`;
   - core `app-models/phone-read-aloud.ts`, `phoneReadAloudStore`, the strip + voice dialog;
-  - not the active tool; Desktop unchanged.
+  - not the active tool; every text format (renderer contract `renderers/readAloud.ts`); the computer gains PDF / TXT /
+    Markdown, EPUB unchanged.
 
   Also update the comment "Not here yet … read aloud" in `MobileReaderScreen.tsx`.
-- [ ] T039 Run the whole gate: `npm run check` (Desktop `spike:reader:toolbar` unchanged). Check Desktop Read Aloud by hand (menu, both modes, speed, volume). Then run quickstart.md T2, T6 (memory) and device pass 13 (TalkBack), and record the results of T1 – T6 in `spec.md` (parent SC-011).
+- [ ] T039 Run the whole gate: `npm run check` (`spike:reader:toolbar` with the Audio button on `pdf` / `txt` / `md`). Check Desktop Read Aloud by hand on the four formats (menu, both modes, speed, volume). Then run quickstart.md T2, T6 (memory) and device pass 13 (TalkBack), and record the results of T1 – T6 in `spec.md` (parent SC-011).
 
 ---
 
 ## Dependencies & execution order
 
-- **Phase 1 → Phase 2 → US1 increments A → B → C → D → Phase 4.**
+- **Phase 1 → Phase 2 → US1 increments A → B → C → D → Phase 3E → Phase 4.**
+- Phase 3E: T040 – T043 tests in parallel; T044 ∥ T045; then T046; T047 ∥ T048 ∥ T049 (one renderer each); then
+  T050 (computer) ∥ T051 (phone); T052; T053; T054 (device). It needs no device result from A – D to be built.
 - Inside Phase 2:
   - T003 – T007 are tests and can be written in parallel;
   - T008 / T009 / T010 are in parallel;

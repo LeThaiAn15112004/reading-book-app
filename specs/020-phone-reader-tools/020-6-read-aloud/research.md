@@ -1,4 +1,4 @@
-# Research: 020-6 — Read Aloud on the phone (EPUB)
+# Research: 020-6 — Read Aloud (every text format)
 
 Every Technical Context unknown is resolved below. Items marked **Device check** are decided; their behaviour is
 confirmed on the reference phones by the checks named in [quickstart.md](quickstart.md). A failing check changes the
@@ -246,3 +246,143 @@ Desktop keeps its own rule: it jumps back to the spoken sentence (parent FR-017)
 - **No CPU work while paused**: no timers run while paused, and the native controller only reacts to engine callbacks.
 - **Build machine**: a Gradle build of the app with the native module uses about 4–6 GB of RAM. A real phone over USB is
   recommended over an emulator on 8 GB machines. The Kotlin unit tests (JVM) run without a device.
+
+---
+
+# Every text format (clarification 2026-12-06)
+
+R1 – R14 were decided for EPUB on the phone. The clarification of 2026-12-06 extends Read Aloud to PDF, TXT and Markdown,
+on the phone AND on the computer (spec FR-019a, FR-019g). Everything R1 – R14 built on the native side is format-free:
+- the native queue, host service and bridge engine;
+- the notification, focus and wake lock;
+- the core rules and the phone store's look-ahead / restart / resync.
+
+They take items keyed `"<section>:<sentence>"` and never look at a book. What each format adds is how the renderer
+answers for its text. R15 – R21 decide that.
+
+## R15 — One read-aloud contract for every renderer
+
+**Decision**: a shared type `ReadAloudSurfaceApi` in `components/reader/renderers/readAloud.ts`, next to
+`textSurface.ts`. Every text renderer implements it:
+
+| Member | Meaning |
+|---|---|
+| `getReadAloudSegments(mode)` | the displayed section's sentences, bounded by `viewport` / `fromPosition` / `section` (today's EPUB method) |
+| `getReadAloudSectionAt(index)` | every sentence of section `index`; `null` past the last |
+| `getReadAloudSectionCount()` | how many sections the book has |
+| `nextReadAloudSection()` | the computer's "read on": show the next section (EPUB `nextSection`) |
+| `setReadAloudCursor(cursor \| null)` | mark the sentence and bring it into view (one page turn when it is just after, else a jump) |
+| `isReadAloudCursorVisible()` | the marked sentence is on screen |
+
+- `ReadAloudSection.spineIndex` keeps its name and now means **the read-aloud section index**: an EPUB spine item, a
+  PDF page (0-based), a TXT block or a Markdown piece (R16). The item key `"<section>:<sentence>"`, its pattern and every
+  host bound are unchanged.
+- The EPUB api gets two thin members: `getReadAloudSectionCount` is the real spine length, which the phone session
+  computes today from `getSpineHrefs`; `nextReadAloudSection` is its `nextSection`. Its behaviour is unchanged.
+- Both stores take a getter of `ReadAloudSurfaceApi` instead of the EPUB api:
+  - the computer's `readAloudStore` (`epubApiRef` → `readAloudApiRef`, `isEpubSurface` → `readAloudAvailable`);
+  - the phone's session (`ReadAloudEpubApi` → `ReadAloudSurfaceApi`).
+
+  Neither store learns any format.
+- Capability: `readAloud` is added to the `pdf`, `txt` and `md` surfaces in `components/reader/capabilities.ts`. The
+  computer's toolbar shows the Audio button through it. The phone keeps its own catalogue: `speech` gets formats
+  `['epub', 'pdf', 'txt', 'md']` in core `PHONE_TOOLS`.
+
+**Alternatives considered**: a store branch per format. Rejected: it copies the queue and follow logic four times on
+two hosts, against R13.
+
+## R16 — What a "section" is in each format
+
+**Decision**:
+- **EPUB**: a spine item (unchanged).
+- **PDF**: a page; section index = 0-based page index. The key pattern allows 99 999 pages.
+- **Markdown**: a piece of `splitMdSource` (core `md/md-policy.ts`). The renderer already mounts these pieces one by
+  one, each wrapped in `data-md-seg="<index>"`, and anchors its marks in them. A short document is one piece.
+- **TXT**: a block from a new pure core rule `readAloudBlocks(text, maxChars = 8_000)`. A block is a run of whole
+  paragraphs (a paragraph = lines up to a blank line) of at most `maxChars` characters; a longer paragraph is a block
+  of its own. Each block has its UTF-16 offsets in the canonical text. A 10 MB text gives about 1 300 blocks.
+
+**Rationale**:
+- Sections bound the work of one call: one segmentation of at most a few thousand characters.
+- The look-ahead appends whole sections, as for EPUB chapters.
+- Indices stay stable while the text does not change: Markdown pieces come from the source, TXT blocks from the text
+  revision.
+
+## R17 — PDF: text, marking, follow, language
+
+**Decision**:
+- **Text of a page** is the page's pdf.js text content, joined by the same rule as the rendered text layer, which
+  search uses (`buildPdfTextLayerIndex`, `pdfSearchDom.ts`):
+  - a page not rendered (virtualised, far away) is read with `page.getTextContent()`, without drawing;
+  - once the page is displayed, the R4 guard compares its live sentence count with the queued one.
+- **Marking**: the CSS Custom Highlight API on the page's text layer, as search paints its hits. The range comes from
+  the sentence's offsets through the layer's text index. It works while the text layer is transparent.
+- **Follow**:
+  - Page view → go to the sentence's page;
+  - Scroll view → render the page if needed and scroll its box into view;
+  - phone zoomed in → the zoom viewport scrolls to the box.
+- **Reading order**: the text layer's order, as search and selection use. Columns and text boxes are not reordered
+  (spec edge case).
+- **Pages without text** (scans) count as empty sections. They are skipped up to `READ_ALOUD_MAX_EMPTY_SECTIONS` in a
+  row on start, and the look-ahead skips them as it skips empty EPUB chapters. A PDF with no text anywhere →
+  "Nothing to read here".
+- **Language**: the document's `/Lang` (spec 011 already reads it for Translate), else the language recognised from the
+  page text by spec 020-5's core rule (`recogniseRunLanguage`). A PDF has no other language field.
+
+## R18 — TXT: text, marking, follow, editing
+
+**Decision**:
+- **Text**: the canonical text (BOM stripped, `\n`), the same offsets the TXT marks use. Block `i` = `readAloudBlocks`'s
+  i-th range, and the sentences come from `segmentSectionText` on that range.
+- **Position**: `getReadingOffset()` (the first visible line) picks the block and the first visible sentence.
+- **Marking**: the backdrop that paints TXT marks with the textarea's metrics paints one more, transient range: a
+  "read aloud" style, not a note, never stored.
+- **Follow**: `boxForOffsets` tells whether the sentence is on screen, and `scrollToOffset` brings it there. On the
+  phone (Page view does not exist for TXT) it is the same scroll.
+- **Editing (computer only; the phone's TXT is read-only)**: an edit changes offsets under the queue. Any change of the
+  text revision while Read Aloud is on stops it with "Reading aloud stopped". Restarting at the caret was rejected: the
+  reader is typing, not listening.
+- **Language**: recognised per block from its text (`recogniseRunLanguage`). A TXT file declares none.
+
+## R19 — Markdown: text, marking, follow
+
+**Decision**:
+- **Text of a piece**: its rendered DOM text, with the same walk and `segmentSectionText` as EPUB
+  (`readAloudDataFor`-style over the piece element). The words read are therefore the words shown, never `#` / `*`
+  markers or link URLs (spec 020-5 R5).
+- **A piece not mounted yet**: `getReadAloudSectionAt` asks the renderer to mount the pieces up to it first, as
+  `scrollToHeading` / `scrollToAnnotation` already do, then reads the live DOM. The queued text is therefore always the
+  live text, and the R4 guard never fires for Markdown.
+- **Marking**: the CSS Custom Highlight API, like its notes (`mdAnnotations.ts`), with a range in the piece.
+- **Follow**: scroll the range's box into view.
+- **Language**: the document's `lang` if the source sets one (it does not today), else recognised per piece from its
+  text.
+
+## R20 — The computer's Read Aloud on the new formats
+
+**Decision**:
+- The computer's `readAloudStore` is unchanged in behaviour: it speaks the displayed section sentence by sentence,
+  marks and follows through the api, then `nextReadAloudSection()` and `getReadAloudSegments('section')` to go on. Only
+  its api type changes (R15).
+- `ReadAloudMenu` drops "EPUB only" from its comment and its disabled reason. The toast `reader.tools.readAloud.epubOnly`
+  stays for any surface without the capability: the placeholder surface and audiobooks.
+- `useReadAloud` takes `readAloudApiRef` from the reader screen: the ref of whichever renderer is mounted.
+- The TXT edit rule (R18) is wired in `useReadAloud`: a text revision change while not idle → `stop()` + toast
+  `stopped`.
+
+**Rationale**: the clarification asks for "the same as EPUB" on the computer. The store already does everything through
+the renderer api, so the work is in the renderers (R16 – R19).
+
+## R21 — Device and desktop checks for the new formats
+
+**Decision**:
+- **Phone, FR-023 trial**: T1 is repeated on a text PDF (Page and Scroll view), a TXT and a Markdown book. The R2 switch
+  stays ONE constant for the phone: if marking fails on any format, the phone reads without marks everywhere. A switch
+  per format was rejected: the reader would meet two behaviours for one tool.
+- **Computer**: a manual pass of the menu, both modes, speed and volume on each new format, and the TXT edit stop.
+  `spike:reader:toolbar` gains the Audio button for `pdf` / `txt` / `md`.
+- **Unit tests**:
+  - core `readAloudBlocks`;
+  - the phone session on a scripted `ReadAloudSurfaceApi` for a PDF (empty pages skipped, more than 5 in a row → "nothing
+    to read") and a TXT (blocks);
+  - the renderer pieces that are pure: the PDF page-text join rule, and TXT block / offset → sentence mapping.

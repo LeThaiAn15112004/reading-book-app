@@ -1,4 +1,4 @@
-# Data model: 020-6 — Read Aloud on the phone (EPUB)
+# Data model: 020-6 — Read Aloud (every text format)
 
 There is no SQLite change and no migration. Read Aloud stores only one preference (the speed); everything else lives
 for the session.
@@ -9,7 +9,7 @@ One spoken unit: one segment of core `segmentSectionText`, as the computer speak
 
 | Field | Type | Rule |
 |---|---|---|
-| `key` | string | `"<spineIndex>:<segmentIndex>"`, both non-negative integers (`^\d{1,5}:\d{1,6}$`); unique in a session |
+| `key` | string | `"<section>:<segmentIndex>"`, both non-negative integers (`^\d{1,5}:\d{1,6}$`); unique in a session. The section is the read-aloud section of research R16: EPUB spine item, PDF page (0-based), TXT block, Markdown piece |
 | `text` | string | 1–1 000 characters (segments are ≤ 250 today); has a letter or digit |
 
 The items of one batch share `lang` (the section's language, BCP-47, ≤ 35 characters) and `chapterTitle` (≤ 200
@@ -89,6 +89,20 @@ devices.
 | `readAloudReducer(state, event)` | status / cursor from native events, stale `sessionId` ignored |
 | `restartAfterNavigation(status)` | `restart-playing` · `restart-paused` · `none` (idle) |
 
+| `readAloudBlocks(text, maxChars = 8_000)` | TXT: `{ start, end }[]` UTF-16 ranges of whole paragraphs, each ≤ `maxChars` unless one paragraph is longer; they cover every non-blank paragraph in order (research R16) |
+
 Constants: `READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 2]` (moved from the Desktop store, which re-exports it),
 `READ_ALOUD_LOOKAHEAD_CHARS = 20_000`, `READ_ALOUD_LOW_WATER_CHARS = 10_000`, `READ_ALOUD_MAX_EMPTY_SECTIONS = 5` (as
 Desktop: image-only sections skipped before giving up).
+
+## Read-aloud section per format (research R16)
+
+| Format | Section | Index | Language |
+|---|---|---|---|
+| EPUB | spine item | real spine index (no synthetic cover) | the section's `lang` / `xml:lang`, else the book's |
+| PDF | page | 0-based page index | document `/Lang`, else recognised from the page text |
+| TXT | `readAloudBlocks` range | block index | recognised from the block text |
+| Markdown | `splitMdSource` piece (`data-md-seg`) | piece index | recognised from the piece text |
+
+The language rule is spec 020-5's core rule: declared, then the book's, then recognised. It is reduced by the phone
+session to a tag the host accepts (`speechLang`). Nothing of this is stored.
