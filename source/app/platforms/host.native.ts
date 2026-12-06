@@ -9,7 +9,8 @@ import type { AppFeature } from './host-types'
 const MOBILE_UNAVAILABLE: ReadonlySet<AppFeature> = new Set<AppFeature>([
   'cloudSources',
   'urlImport',
-  'audiobooks',
+  // Spec 022 (T044): 'audiobooks' is available — single-file audiobooks play through the native player. The Desktop-only
+  // audio surfaces stay off: ZIP import, transcription, the mini player (and its shortcuts, `keyboardShortcuts`).
   'audiobookZipImport',
   'audiobookTranscription',
   'annotationTransfer',

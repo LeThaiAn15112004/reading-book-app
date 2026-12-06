@@ -100,6 +100,7 @@ export function LibraryScreen() {
     closeUrlDialog,
     handleFromDevice,
     handleFromUrl,
+    handleFromCloud,
     handleUrlSubmit,
     handleConflictDiscard,
     handleConflictOpenExisting,
@@ -246,6 +247,7 @@ export function LibraryScreen() {
             onSearchChange={setSearchQuery}
             onFromDevice={handleFromDevice}
             onFromUrl={handleFromUrl}
+            onFromCloud={handleFromCloud}
             bootError={bootError}
             onRetryBoot={() => navigate('/', { replace: true })}
             onOpenBook={openReader}

@@ -14,7 +14,12 @@
  *   (g) `checkReachable` with a fake fetch: all fail → false, one 500 → true; the request carries no data;
  *   (h) the connectivity monitor with a fake OS signal / check / clock follows the core reducer end to end,
  *       including "OS offline → no check".
- * Later tasks add the URL fetcher (T020) and model download / sweep scenarios (T048). See README.md.
+ * T020 (URL fetcher, US1), through `https://local.test/…` mapped onto the local server:
+ *   (i) a server that never answers + the check fails → `offline`, `downloadStarted: false`, the app goes offline;
+ *   (j) the same with the check succeeding → `server_unreachable`, the app stays online;
+ *   (k) an HTML page → `not_direct_file`; (l) a 404 → `http_status` with a translated message (no raw text);
+ *   (m0) a stall mid-body → `offline`, `downloadStarted: true`, and no temp file is left (FR-007).
+ * Later tasks add model download / sweep scenarios (T048). See README.md.
  *
  * `--quick` skips the real-time 15 s run. Exits 1 on any failed scenario.
  */
@@ -24,6 +29,10 @@ import { isNetworkFailureError } from '@core'
 import { guardedFetch, onFailureObserved } from '../../network/guarded-fetch.ts'
 import { checkReachable } from '../../network/reachability-check.ts'
 import { createConnectivityMonitor } from '../../network/connectivity-monitor.ts'
+import { HttpUrlFetcher, UrlFetchError } from '../../adapters/http-url-fetcher.ts'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 
 const quick = process.argv.includes('--quick')
 const results = []
@@ -416,6 +425,107 @@ await scenario('(h) stop() leaves no timer', async () => {
   monitor.stop()
   assert.equal(time.activeTimers(), 0)
 })
+
+console.log('spike:network:main — URL fetcher (US1)')
+
+const urlServer = await startServer({
+  '/never': () => {},
+  '/page': (_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end('<html></html>')
+  },
+  '/book.epub': (_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/epub+zip' })
+    res.end(Buffer.alloc(2048))
+  },
+  '/stall.epub': (_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/epub+zip', 'content-length': '100000' })
+    res.write(Buffer.alloc(4096))
+  },
+})
+/** `https://local.test/<path>` → the local HTTP server (the fetcher accepts only https). */
+const mappedFetch = (input, init) => {
+  const u = new URL(String(input))
+  return fetch(urlServer.url(u.pathname), init)
+}
+const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'rb-spike-network-'))
+
+function urlFetcherWith({ reachable }) {
+  const { monitor, time, env } = makeMonitor({ reachable })
+  const fetcher = new HttpUrlFetcher({
+    fetchImpl: mappedFetch,
+    resolveFailure: (f) => monitor.resolveFailure(f),
+    startEarlyCheck: () => monitor.startEarlyCheck(),
+    tempRoot: () => tempRoot,
+    noResponseMs: 400,
+    noDataMs: 400,
+  })
+  return { fetcher, monitor, time, env }
+}
+
+async function expectUrlError(promise, code) {
+  try {
+    await promise
+    assert.fail(`expected ${code}`)
+  } catch (err) {
+    if (err?.code === 'ERR_ASSERTION') throw err
+    assert.ok(err instanceof UrlFetchError, `not a UrlFetchError: ${err?.stack ?? err}`)
+    assert.equal(err.code, code, err.message)
+    return err
+  }
+}
+
+await scenario('(i) no answer + nothing reachable → offline, downloadStarted false, the app goes offline', async () => {
+  const { fetcher, monitor, time, env } = urlFetcherWith({ reachable: false })
+  const t0 = Date.now()
+  const err = await expectUrlError(fetcher.fetch('https://local.test/never'), 'offline')
+  assert.equal(err.downloadStarted, false)
+  assert.ok(Date.now() - t0 < 2_000)
+  assert.ok(env.checks >= 1)
+  assert.equal(monitor.state().raw, 'offline')
+  assert.equal(monitor.state().reason, 'network-failure')
+  await time.advance(3_000)
+  assert.equal(monitor.isOnline(), false)
+  assert.ok(!/fetch|abort|ECONN|TypeError/i.test(err.message), err.message)
+})
+
+await scenario('(j) no answer but the internet works → server_unreachable, the app stays online', async () => {
+  const { fetcher, monitor, time } = urlFetcherWith({ reachable: true })
+  await expectUrlError(fetcher.fetch('https://local.test/never'), 'server_unreachable')
+  await time.advance(3_000)
+  assert.equal(monitor.isOnline(), true)
+})
+
+await scenario('(k) an HTML page → not_direct_file (unchanged)', async () => {
+  const { fetcher } = urlFetcherWith({ reachable: true })
+  await expectUrlError(fetcher.fetch('https://local.test/page'), 'not_direct_file')
+})
+
+await scenario('(l) a 404 → http_status with a translated message, no raw text', async () => {
+  const { fetcher, env } = urlFetcherWith({ reachable: true })
+  const err = await expectUrlError(fetcher.fetch('https://local.test/missing'), 'http_status')
+  assert.match(err.message, /404/)
+  assert.ok(!/Download failed/.test(err.message))
+  assert.equal(env.checks, 0, 'an HTTP refusal needs no reachability check')
+})
+
+await scenario('(m0) a stall mid-body → offline, downloadStarted true, no temp file left', async () => {
+  const { fetcher } = urlFetcherWith({ reachable: false })
+  const err = await expectUrlError(fetcher.fetch('https://local.test/stall.epub'), 'offline')
+  assert.equal(err.downloadStarted, true)
+  const left = (await readdir(tempRoot)).filter((n) => n.startsWith('rb-import-'))
+  assert.deepEqual(left, [])
+})
+
+await scenario('a good download lands in one temp file', async () => {
+  const { fetcher } = urlFetcherWith({ reachable: true })
+  const result = await fetcher.fetch('https://local.test/book.epub')
+  assert.equal(result.suggestedFileName, 'book.epub')
+  await rm(result.tempPath, { force: true })
+})
+
+await urlServer.close()
+await rm(tempRoot, { recursive: true, force: true })
 
 const failed = results.filter((r) => !r.ok)
 console.log(`\n${results.length - failed.length}/${results.length} scenarios passed`)

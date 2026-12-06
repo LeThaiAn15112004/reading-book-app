@@ -375,3 +375,29 @@
   margin-bottom: 8px;
   background: var(--lib-slot-bg, var(--lib-bg-mid));
 }
+
+/*
+ * Spec 022 (T043): the phone audiobook player (`screens/AudioBook/phone/`). The shared timeline's seek bar gets a 48 dp
+ * touch band and a thumb a finger can find; the player keeps clear of the home indicator. Theme tokens only.
+ */
+[data-mobile-host] .phone-audio-player main {
+  padding-bottom: calc(16px + var(--app-safe-bottom, env(safe-area-inset-bottom)));
+}
+[data-mobile-host] .phone-audio-player [data-audio-seek] {
+  height: 48px;
+  margin: 0;
+  touch-action: none;
+  accent-color: var(--lib-accent, currentColor);
+}
+[data-mobile-host] .phone-audio-player [data-audio-seek]::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+}
+[data-mobile-host] .phone-audio-player [data-audio-note-marker] {
+  width: 32px;
+  height: 32px;
+}
+[data-mobile-host] .phone-audio-player .phone-audio-cover {
+  /* Square, at most 60 % of the width (the class) and never so tall that the controls leave the screen. */
+  max-width: min(320px, 38vh);
+}

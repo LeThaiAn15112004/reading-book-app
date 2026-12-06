@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { uiText, useT, type UiText } from '../../i18n'
+import { useIsOnline } from '../../hooks/app/connectivityStore'
 
 const FORMAT_TAGS = ['EPUB', 'PDF', 'TXT', 'MD'] as const
 
@@ -43,6 +44,7 @@ export function ImportUrlDialog({
   submitError = null,
 }: ImportUrlDialogProps) {
   const t = useT()
+  const online = useIsOnline()
   const titleId = useId()
   const errorId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -165,6 +167,13 @@ export function ImportUrlDialog({
               ))}
             </div>
           </div>
+
+          {online ? null : (
+            // Spec 021 (Story 1 sc. 1): offline, the link is still accepted — the job waits for the connection.
+            <p role="status" className="mt-5 mb-0 text-[13px] leading-relaxed text-lib-muted">
+              {t('network.url.dialogOffline')}
+            </p>
+          )}
 
           <div className="mt-6 flex justify-end gap-2.5">
             <button

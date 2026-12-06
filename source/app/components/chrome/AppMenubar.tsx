@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type DragEvent,
@@ -14,6 +15,7 @@ import {
   cloudProviderUnavailableLabel,
   useCloudProviderAvailability,
 } from '../../hooks/app/cloudProviderAvailabilityStore'
+import { useIsOnline } from '../../hooks/app/connectivityStore'
 import { flushRegisteredSession } from '../../screens/Reader/logic'
 import {
   useAppNav,
@@ -78,6 +80,9 @@ function CloudSourcesMenuItem({
   const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null)
   // Spec 010 KL-1: a provider this build does not offer is listed but cannot be opened (no Connect button anywhere).
   const availability = useCloudProviderAvailability()
+  // Spec 021: offline, the providers stay listed but cannot be opened (their file lists need the internet).
+  const online = useIsOnline()
+  const offlineDetailId = useId()
   const wrapperRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -210,28 +215,45 @@ function CloudSourcesMenuItem({
                 }}
                 aria-hidden
               />
+              {online ? null : (
+                <span id={offlineDetailId} className="sr-only">
+                  {t('network.cloud.entryDetail')}
+                </span>
+              )}
               {CLOUD_PROVIDER_ITEMS.map((item) => {
                 const unavailable = cloudProviderUnavailableLabel(t, availability[item.provider])
+                // Spec 021 (FR-003): offline, the entry stays in the menu and in the keyboard order but cannot be chosen.
+                const offlineNote = unavailable === null && !online
+                  ? t('network.cloud.entryLabel', { provider: item.label })
+                  : null
                 return (
                   <button
                     key={item.id}
                     type="button"
                     role="menuitem"
                     disabled={unavailable !== null}
-                    aria-disabled={unavailable !== null}
+                    aria-disabled={unavailable !== null || offlineNote !== null}
+                    aria-describedby={offlineNote ? offlineDetailId : undefined}
                     title={
                       unavailable
                         ? t('chrome.nav.providerUnavailable', { provider: item.label, reason: unavailable })
                         : undefined
                     }
-                    className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md border-none bg-transparent px-2.5 text-left text-[13px] text-lib-text-strong transition-colors hover:bg-white/5 focus-visible:bg-white/5 focus-visible:outline-none disabled:cursor-default disabled:text-lib-muted disabled:hover:bg-transparent"
+                    className="flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md border-none bg-transparent px-2.5 py-1 text-left text-[13px] text-lib-text-strong transition-colors hover:bg-white/5 focus-visible:bg-white/5 focus-visible:outline-none disabled:cursor-default disabled:text-lib-muted disabled:hover:bg-transparent aria-disabled:cursor-default aria-disabled:text-lib-muted aria-disabled:hover:bg-transparent"
                     onClick={() => {
-                      if (unavailable) return
+                      if (unavailable || offlineNote) return
                       setOpen(false)
                       onSelectProvider(item.id)
                     }}
                   >
-                    <span>{item.label}</span>
+                    {offlineNote ? (
+                      <span className="flex min-w-0 flex-col">
+                        <span>{item.label}</span>
+                        <span className="text-[11px] font-medium text-lib-muted">{offlineNote}</span>
+                      </span>
+                    ) : (
+                      <span>{item.label}</span>
+                    )}
                     {unavailable ? (
                       <span className="text-[11px] font-medium text-lib-muted">{unavailable}</span>
                     ) : null}

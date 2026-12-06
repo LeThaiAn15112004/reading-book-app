@@ -209,7 +209,7 @@ heard position (minus rewind on resume). An AIFF and a renamed non-audio file ar
 
 ### Tests for User Story 1 ⚠️ (write first, they must fail)
 
-- [ ] T025 [P] [US1] Write `NATIVE/tests/import-audio.test.ts`: phone import of an audio file on the fake host — copy →
+- [X] T025 [P] [US1] Write `NATIVE/tests/import-audio.test.ts`: phone import of an audio file on the fake host — copy →
   digest → duplicate check (same content already in the Library → existing duplicate handling) → `audio.probe` →
   details / cover / chapters → row with `file_format` from the parser's container + codec accepted by core
   `audio-probe`, `metadata_json.durationSeconds`
@@ -219,11 +219,11 @@ heard position (minus rewind on resume). An AIFF and a renamed non-audio file ar
   leaves no row, no copy and no cover; a cancel during copy, probe or details reading leaves nothing, and the final
   "Saving" step is not cancellable (FR-005, spec 016); a cover that is JPEG is stored as PNG, one over 4 MB after
   conversion or one that does not decode → no stored cover.
-- [ ] T026 [P] [US1] Write `NATIVE/tests/overlay-audio-progress.test.ts`: `overlay.saveAudioProgress` /
+- [X] T026 [P] [US1] Write `NATIVE/tests/overlay-audio-progress.test.ts`: `overlay.saveAudioProgress` /
   `getAudioProgress` on the phone store through core `audioProgressPatch` + `updateAudioProgress` (restricted to audio
   rows), `percent` mirrored, a `trackId` refused, a non-audio book refused — the phone store passes the audio progress
   fixtures of T014 through the contract runner, like Desktop.
-- [ ] T027 [P] [US1] Write `NATIVE/tests/bridge-audio.test.ts`: `audio.getChapters` reads only the requested ranges
+- [X] T027 [P] [US1] Write `NATIVE/tests/bridge-audio.test.ts`: `audio.getChapters` reads only the requested ranges
   (count bytes served by the fake local server: an MP3's ID3 header, an M4B's `moov` at the END of the file, never the
   whole file), maps through core `audio-chapters-map`, returns `[]` for a file without marks; `audio.getTracks` → `[]`;
   every audio API not on the phone (`removeAudiobook`, multi-track, `zipImport`, `transcription`, `miniPlayer`) still
@@ -231,21 +231,21 @@ heard position (minus rewind on resume). An AIFF and a renamed non-audio file ar
 
 ### Implementation for User Story 1
 
-- [ ] T028 [P] [US1] Create `NATIVE/bridge/audio-details.ts`: a random-access `ITokenizer` over ranged reads of the
+- [X] T028 [P] [US1] Create `NATIVE/bridge/audio-details.ts`: a random-access `ITokenizer` over ranged reads of the
   local server (reuse `NATIVE/bridge/ranged-book.ts`; `@tokenizer/range` if T005 kept it) and
   `readAudioDetails(bookId)` → `{ container, codec, title?, artists?, album?, genres?, picture?, rawChapters }` with
   `music-metadata` `parseFromTokenizer(…, { duration: false })` — never the whole file.
-- [ ] T029 [P] [US1] Create `NATIVE/bridge/audio.ts`: the phone `audio` bridge group — `getChapters(bookId)` (T028 +
+- [X] T029 [P] [US1] Create `NATIVE/bridge/audio.ts`: the phone `audio` bridge group — `getChapters(bookId)` (T028 +
   core `audio-chapters-map`; the store still runs `normalizeChapters` against the real duration: all or nothing),
   `getTracks` → `[]`; leave Notes methods answering `NOT_AVAILABLE_ON_PLATFORM` until T061, and every other method as in
   T027. Replace `unavailableGroup('audio')` in `NATIVE/bridge/index.ts` / `NATIVE/create-api.ts` with it. Makes T027
   pass. (depends on T028)
-- [ ] T030 [US1] Accept audio extensions in the phone picker: `NATIVE/host/file-service.ts` `IMPORTABLE_EXTENSIONS`
+- [X] T030 [US1] Accept audio extensions in the phone picker: `NATIVE/host/file-service.ts` `IMPORTABLE_EXTENSIONS`
   gains the audio extensions (the host does not import core: list them literally with a comment pointing to
   `CORE/audio/audio-formats.ts`) and the matching MIME types for `expo-document-picker`; the WebView asks only for
   `phoneImportableAudioFormats({ allowPending: import.meta.env.DEV })` + text formats (T012), so a release build offers no
   `pending` format and a development build offers them for the device verification of T078. AIFF / `.aif` never offered.
-- [ ] T031 [US1] Add the audio branch to `NATIVE/bridge/import.ts` (inside the spec 016 queue, steps shown with
+- [X] T031 [US1] Add the audio branch to `NATIVE/bridge/import.ts` (inside the spec 016 queue, steps shown with
   progress): after the native copy + digest + duplicate check → `audio.probe { bookId }` (proves it plays, gives the
   duration) → `readAudioDetails` → core `audio-probe` acceptance on the PARSER's `{ extension, container, codec }` only
   (research R2: the probe never decides the format) → cover (embedded picture drawn into a canvas and exported as PNG;
@@ -254,60 +254,62 @@ heard position (minus rewind on resume). An AIFF and a renamed non-audio file ar
   the final "Saving" step is not (spec 016). ANY refusal removes the copy and cover (`files.removeBook`) and reports a code + params that the
   renderer translates (reasons: `aiff_not_supported`, `format_not_supported`, `not_playable`, `format_not_verified`).
   Makes T025 pass. (depends on T021, T028, T030, T013)
-- [ ] T032 [P] [US1] Accept audio rows in `NATIVE/stores/library-store.ts` (list / get / insert keep audio
+- [X] T032 [P] [US1] Accept audio rows in `NATIVE/stores/library-store.ts` (list / get / insert keep audio
   `file_format`, `durationSeconds` read through core `books-json`) and make `NATIVE/bridge/library.ts`
   `openBookContent` for an audio book a preflight only: check the copy exists (missing → the same `missing_file` code the
   opening screen already handles), return an empty buffer — never read the audio bytes.
-- [ ] T033 [US1] Implement audio progress in `NATIVE/stores/overlay-store.ts` and `NATIVE/bridge/overlay.ts`
+- [X] T033 [US1] Implement audio progress in `NATIVE/stores/overlay-store.ts` and `NATIVE/bridge/overlay.ts`
   (`saveAudioProgress`, `getAudioProgress`, and audio progress included in what `getSessionState` returns) with core
   `CORE/db/overlay` / `CORE/db/audio` statements and core `audioProgressPatch` — no phone copy of the rules. Makes T026
   pass.
-- [ ] T034 [P] [US1] Listening summary for the Library (research R13): add pure `audioSessionSummaryFromState(state)` to
+- [X] T034 [P] [US1] Listening summary for the Library (research R13): add pure `audioSessionSummaryFromState(state)` to
   `CORE/db/library/codec.ts` (next to `sessionSummaryFromState`) → `{ lastReadAt: audioProgress.updatedAt,
   progressPercent: percent (0–100), lastReadLocation: a non-empty label }` or `undefined` when there is no
   `audioProgress`; tests in `CORE_TESTS/db/library-codec.test.ts` (create or extend). Use it in
   `NATIVE/bridge/dto.ts` for audio formats ONLY, so a listened audiobook appears in the `recent` chip and in Continue
   Reading with its listening progress; `NATIVE/tests/stores.test.ts` gets the case. Desktop's
   `source/app/platforms/electron/ipc/library.ipc.ts` mapping is not touched (FR-001).
-- [ ] T035 [US1] "Read again" for audiobooks on the phone (research R13): `restartBook` in
+- [X] T035 [US1] "Read again" for audiobooks on the phone (research R13): `restartBook` in
   `NATIVE/stores/library-store.ts` of an audio row runs core `restartReading` AND an `updateAudioProgress` patch with
   `positionSeconds: 0` (core `audioProgressPatch`, keeping `playbackRate`) in the SAME transaction; core
   `restartReading` itself is unchanged (Desktop untouched). Test in `NATIVE/tests/stores.test.ts`: after "Read again"
   the player opens at 0 s (not counting rewind on resume), status `reading`. (depends on T033)
-- [ ] T036 [P] [US1] Add the import refusal and progress texts to `I18N/import.ts` (refusal reasons of T031, "Reading
+- [X] T036 [P] [US1] Add the import refusal and progress texts to `I18N/import.ts` (refusal reasons of T031, "Reading
   audio details…", "Checking that it plays…") and the audiobook marker / duration label texts to `I18N/library.ts`;
   render the T031 codes in `source/app/components/import/importQueueText.ts`.
-- [ ] T037 [US1] Show audiobooks in the phone Library: audiobook marker (icon + text label, not colour only) and
+- [X] T037 [US1] Show audiobooks in the phone Library: audiobook marker (icon + text label, not colour only) and
   duration (`formatPlaybackTime` from `metadata_json.durationSeconds`, nothing when absent) on grid items of
   `source/app/screens/Library/phone/MobileLibraryHub.tsx` and rows of `MobileBookList.tsx`; listening progress in
   `PhoneContinueCarousel.tsx` from the summary of T034, and "Read again" through `library.restartBook` (T035);
   audiobooks match the existing filter chips. Desktop Library untouched. (depends on T032, T034, T035, T036)
-- [ ] T038 [P] [US1] Limit the phone book menu for audiobooks in
+- [X] T038 [P] [US1] Limit the phone book menu for audiobooks in
   `source/app/screens/Library/components/book/PhoneBookSheet.tsx` to the Desktop audiobook actions (remove, collections,
   favorite, details); no "Import / Export annotations", no text-only entries.
-- [ ] T039 [P] [US1] Create the phone player texts in `I18N/audiobook-player.ts` (new keys under a `phone` group: play,
+- [X] T039 [P] [US1] Create the phone player texts in `I18N/audiobook-player.ts` (new keys under a `phone` group: play,
   pause, skip back / forward with seconds, speed, chapters, Book / Chapter scope, listening options, "No chapters",
   remaining time) — en and vi with the same shape.
-- [ ] T040 [US1] Create `source/app/screens/AudioBook/phone/MobileAudioBookScreen.tsx` (lazy, like
+- [X] T040 [US1] Create `source/app/screens/AudioBook/phone/MobileAudioBookScreen.tsx` (lazy, like
   `screens/Reader/phone/MobileReaderScreen.tsx`): one column — cover (`BookCover`), title / author, current chapter name,
   the shared `AudioTimeline` (draggable, elapsed + remaining, Book / Chapter scope switch from the store), large controls
   skip back / play-pause / skip forward (≥ 48 dp, lengths from `skipLengths.ts`), and a row for speed, chapters, listening
   options (sleep and Notes buttons are added by T055 / T064). Calls `audioPlayerStore.load(bookId)` and drives only the
   store; NEVER disposes the session on unmount (research R10; `endAudioSession()` ends it). Back leaves the screen.
   (depends on T018, T039)
-- [ ] T041 [P] [US1] Create the phone sheets in `source/app/screens/AudioBook/phone/components/`:
+- [X] T041 [P] [US1] Create the phone sheets in `source/app/screens/AudioBook/phone/components/`:
   `PhoneChaptersSheet.tsx` (chapter list, current marked, tap → chapter start; none → "No chapters", never guessed),
   `PhoneSpeedSheet.tsx` (core `PLAYBACK_RATES`), `PhoneListeningOptionsSheet.tsx` (skip lengths, rewind on resume, mute —
   the same `listeningPrefsStore`); each a bottom sheet registered with `useBackClose`; open-sheet state in
   `source/app/screens/AudioBook/phone/logic/phoneAudioSheetStore.ts` (zustand, UI state only — reason written in
   `contracts/phone-audiobook-ui.md`). (depends on T040)
-- [ ] T042 [US1] Route audio books to the phone player in `source/app/screens/ReaderRoute.tsx`: look up the format
+  _Done: the three sheets live in one file, `source/app/screens/AudioBook/phone/components/PhoneAudioSheets.tsx`
+  (`PhoneChaptersSheet`, `PhoneSpeedSheet`, `PhoneListeningOptionsSheet`), each a `MobileSheet` (its own `useBackClose`)._
+- [X] T042 [US1] Route audio books to the phone player in `source/app/screens/ReaderRoute.tsx`: look up the format
   BEFORE the host branch; on the Mobile host lazy-load `MobileAudioBookScreen` for `isAudioFormat`, else
   `MobileReaderScreen`; both through `ReaderOpeningScreen` (spec 017: audiobook preflight = T032, errors and actions per
   cause). Desktop branch unchanged. (depends on T040)
-- [ ] T043 [P] [US1] Phone styles for the player and sheets in `source/app/styles/phone.css` (rules under
+- [X] T043 [P] [US1] Phone styles for the player and sheets in `source/app/styles/phone.css` (rules under
   `[data-mobile-host]`, theme tokens only, 48 dp targets, safe-area insets).
-- [ ] T044 [US1] Turn the feature on: remove `'audiobooks'` from `MOBILE_UNAVAILABLE` in
+- [X] T044 [US1] Turn the feature on: remove `'audiobooks'` from `MOBILE_UNAVAILABLE` in
   `source/app/platforms/host.native.ts`; check no Desktop-only audio entry appears on the phone (ZIP, Transcribe,
   Transcript tab, mini-player, shortcuts — FR-022). (depends on T016, T031, T042)
 - [ ] T045 [US1] Device check on the mid-range reference phone (development build): quickstart D1 — 300 MB MP3 with

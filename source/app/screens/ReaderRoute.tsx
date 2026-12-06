@@ -12,6 +12,8 @@ import { ReaderScreen } from './Reader/ReaderScreen'
  * the import there and Desktop never loads this code (R10, checked on the `vite build` output).
  */
 const MobileReaderScreen = lazy(() => import('./Reader/phone/MobileReaderScreen'))
+/** Spec 022: the phone audiobook player, a separate chunk for the same reason. */
+const MobileAudioBookScreen = lazy(() => import('./AudioBook/phone/MobileAudioBookScreen'))
 
 /** A book's format never changes, so it is looked up once per id. */
 const formatByBookId = new Map<string, string>()
@@ -21,7 +23,8 @@ const UNKNOWN = 'unknown'
  * `/reader/:bookId` — picks the screen by the book's format: the audiobook player for audio, the
  * existing `ReaderScreen` for everything else (which is rendered exactly as before; for an unknown
  * or missing book it shows its own error state). On the Mobile host (never by width) the Mobile Reader replaces
- * `ReaderScreen`; audiobooks are not in the Mobile first release.
+ * `ReaderScreen`, and the phone audiobook player replaces `AudioBookScreen` (spec 022). The format is looked up BEFORE the
+ * host branch, so both hosts route by it.
  */
 export function ReaderRoute() {
   const { bookId } = useParams<{ bookId: string }>()
@@ -50,14 +53,14 @@ export function ReaderRoute() {
     }
   }, [bookId])
 
+  if (bookId && cached === undefined) return <div className="flex-1" aria-busy="true" />
   if (isMobileHost()) {
     return (
       <Suspense fallback={<div className="flex-1" aria-busy="true" />}>
-        <MobileReaderScreen />
+        {cached !== undefined && isAudioFormat(cached) ? <MobileAudioBookScreen /> : <MobileReaderScreen />}
       </Suspense>
     )
   }
   if (!bookId) return <ReaderScreen />
-  if (cached === undefined) return <div className="flex-1" aria-busy="true" />
   return isAudioFormat(cached) ? <AudioBookScreen bookId={bookId} /> : <ReaderScreen />
 }

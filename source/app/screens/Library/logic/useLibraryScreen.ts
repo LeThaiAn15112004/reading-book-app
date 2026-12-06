@@ -1,5 +1,5 @@
 // @refresh reset
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   useCollections,
@@ -8,12 +8,14 @@ import {
   useLibraryView,
   useZipImportStore,
 } from '../../../hooks/library/index.js'
+import { CLOUD_STUB_NAV_PROVIDER, type LibraryCloudStubNavId } from '../../../hooks/library/libraryView'
 import {
   bulkAddSummary,
   bulkFavoriteTarget,
   bulkResult,
   favoriteChanges,
   removalKindOf,
+  type ExternalLibraryProvider,
   type LibraryBook,
   type MessageRef,
 } from '@core'
@@ -176,6 +178,17 @@ export function useLibraryScreen() {
     if (zipImportedNonce > 0) void refreshLibrary()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh only when the counter changes
   }, [zipImportedNonce])
+
+  /** Spec 021 (FR-003): a cloud entry of the Import dropdown opens that provider's Cloud Sources panel (same path as the menu bar). */
+  const handleFromCloud = useCallback(
+    (provider: ExternalLibraryProvider) => {
+      const id = (Object.keys(CLOUD_STUB_NAV_PROVIDER) as LibraryCloudStubNavId[]).find(
+        (key) => CLOUD_STUB_NAV_PROVIDER[key] === provider,
+      )
+      if (id) handleStubNav(id)
+    },
+    [handleStubNav],
+  )
 
   const libraryNavRef = useRef({
     activeId: sidebarActive,
@@ -683,6 +696,7 @@ export function useLibraryScreen() {
     closeUrlDialog,
     handleFromDevice,
     handleFromUrl,
+    handleFromCloud,
     handleUrlSubmit,
     handleCancelImport,
     handleConflictDiscard,

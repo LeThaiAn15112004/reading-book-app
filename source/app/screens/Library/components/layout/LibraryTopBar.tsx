@@ -1,3 +1,4 @@
+import type { ExternalLibraryProvider } from '@core'
 import { ImportMenu } from '../../../../components/import'
 import { useT } from '../../../../i18n'
 import { isFeatureAvailable } from '../../../../platforms/host'
@@ -13,6 +14,8 @@ type LibraryTopBarProps = {
   onRemoveRecentSearch: (query: string) => void
   onFromDevice: () => void
   onFromUrl: () => void
+  /** Spec 021: a cloud entry of the Import dropdown opens that provider's Cloud Sources panel. */
+  onFromCloud?: (provider: ExternalLibraryProvider) => void
 }
 
 /** SCR-01 top bar: search (with recent searches) + UX-IMP entry (Add file / Import URL). */
@@ -24,6 +27,7 @@ export function LibraryTopBar({
   onRemoveRecentSearch,
   onFromDevice,
   onFromUrl,
+  onFromCloud,
 }: LibraryTopBarProps) {
   const t = useT()
   return (
@@ -40,6 +44,7 @@ export function LibraryTopBar({
         size="md"
         onFromDevice={onFromDevice}
         onFromUrl={onFromUrl}
+        onFromCloud={onFromCloud}
       />
 
       {/* Library-level annotation import: the file decides which book it belongs to (specs/006-annotation-import-export). */}

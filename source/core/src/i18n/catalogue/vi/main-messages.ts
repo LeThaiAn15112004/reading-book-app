@@ -33,6 +33,13 @@ export const vi = {
     audioNotPlayable: 'Thiết bị này không phát được “{name}”. Không có gì được thêm.',
     audioNotVerified: 'Sách nói {format} chưa được hỗ trợ trên thiết bị này. Không có gì được thêm.',
     tooLargeForDev: 'Sách lớn hơn 20 MB chỉ mở được trong ứng dụng đã cài, không mở được trong Expo Go.',
+    tooLarge: 'Tệp này lớn hơn 100 MB, mức tối đa có thể tải xuống.',
+    httpStatus: 'Máy chủ từ chối tải xuống (HTTP {status}).',
+    redirectWithoutLocation: 'Máy chủ chuyển hướng lượt tải xuống mà không cho biết địa chỉ mới.',
+    notDirectFile: 'Liên kết này mở một trang web, không phải tệp sách. Hãy dùng liên kết trực tiếp tới tệp.',
+    offline:
+      'Chưa thể tải sách lúc này — việc này cần kết nối internet — sách sẽ được thêm khi có mạng trở lại',
+    serverUnreachable: 'Không liên lạc được với máy chủ này dù internet vẫn hoạt động. Kiểm tra liên kết hoặc thử lại sau.',
     quitConfirm: {
       title: 'Vẫn đang nhập sách',
       message: { other: 'Còn {count} lượt nhập đang chạy hoặc đang chờ. Thoát và hủy các lượt nhập này?' },

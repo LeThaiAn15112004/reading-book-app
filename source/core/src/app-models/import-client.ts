@@ -30,6 +30,14 @@ export type ImportErrorCode =
   | 'interrupted'
   /** Spec 017 (US4): a cloud-drive placeholder ("online-only") that cannot be read now. Retryable once it is synced. */
   | 'not_available_offline'
+  /** Spec 021: no internet connection (confirmed by the reachability check); a URL / cloud job waits for it. */
+  | 'offline'
+  /** Spec 021 (R2): this server did not answer although the internet works. Not retried by itself. */
+  | 'server_unreachable'
+  /** Spec 021: three started download attempts lost the connection. Retryable (Try again resets the count). */
+  | 'connection_dropped'
+  /** Spec 021: a restored cloud job whose provider is no longer linked. */
+  | 'cloud_account_unlinked'
 
 /** Platform-agnostic import outcome for Library import UX hook. */
 export type ImportClientResult = {

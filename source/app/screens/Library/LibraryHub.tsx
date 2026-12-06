@@ -3,7 +3,7 @@ import { allSelected, bulkFavoriteTarget, pruneSelection } from '@core'
 import { useLibrarySelectionStore } from './logic/librarySelectionStore'
 import { DesktopSelectionBar } from './components/browse/DesktopSelectionBar'
 import { BulkCollectionChooser, type BookSelection } from './components/browse'
-import type { CollectionSummary, LibraryBook } from '@core'
+import type { CollectionSummary, ExternalLibraryProvider, LibraryBook } from '@core'
 import { useSearchHistoryStore } from '../../hooks/library/index.js'
 import { useT } from '../../i18n'
 import { ImportAddedNote, ImportPlaceholderItems } from '../../components/import/LibraryImportPlaceholders'
@@ -34,6 +34,8 @@ export type LibraryHubProps = {
   onSearchChange: (value: string) => void
   onFromDevice: () => void
   onFromUrl: () => void
+  /** Spec 021: a cloud entry of the Import dropdown (Desktop); the phone hub ignores it. */
+  onFromCloud?: (provider: ExternalLibraryProvider) => void
   bootError?: string
   onRetryBoot: () => void
   onOpenBook: (bookId: string) => void
@@ -57,6 +59,7 @@ export function LibraryHub({
   onSearchChange,
   onFromDevice,
   onFromUrl,
+  onFromCloud,
   bootError,
   onRetryBoot,
   onOpenBook,
@@ -124,6 +127,7 @@ export function LibraryHub({
           onRemoveRecentSearch={removeRecentSearch}
           onFromDevice={onFromDevice}
           onFromUrl={onFromUrl}
+          onFromCloud={onFromCloud}
         />
 
         <div className="flex min-h-0 flex-1">
@@ -132,7 +136,7 @@ export function LibraryHub({
               {bootError ? <BootErrorBanner message={bootError} onRetry={onRetryBoot} /> : null}
 
               {isEmpty ? (
-                <LibraryEmptyState onFromDevice={onFromDevice} onFromUrl={onFromUrl} />
+                <LibraryEmptyState onFromDevice={onFromDevice} onFromUrl={onFromUrl} onFromCloud={onFromCloud} />
               ) : books !== null ? (
                 <>
                   {continueBooks.length > 0 ? (

@@ -26,6 +26,8 @@ The screen drives only `audioPlayerStore` and NEVER disposes the session on unmo
 
 ## Bottom sheets — `screens/AudioBook/phone/components/`
 
+Chapters, Speed and Listening options are in `PhoneAudioSheets.tsx`; each is a `MobileSheet` (one `useBackClose` layer).
+
 | Sheet | Content | Back layer |
 |---|---|---|
 | `PhoneChaptersSheet` | chapter list, current marked, tap → chapter start; none → "No chapters" (never guessed) | `audioChapters` |

@@ -219,14 +219,14 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
 
 ### Tests for User Story 1 ⚠️ (write first, they must fail)
 
-- [ ] T019 [P] [US1] Write `CORE_TESTS/i18n/offline-wording.test.ts` (SC-007, research R12):
+- [X] T019 [P] [US1] Write `CORE_TESTS/i18n/offline-wording.test.ts` (SC-007, research R12):
   - for `en` and `vi`, walk every string under `network.*`, plus the keys `main.messages.import.quitConfirm.network*`
     added in US2;
   - assert none matches `/\berror\b|\bfailed\b|lỗi|thất bại/i`;
   - assert every key NOT ending in `Label` or `Short` has three parts separated by the catalogue's separator ` — `;
   - assert the reassurance phrase key appears only under `network.queue.*` and `network.cloud.panel.*`;
   - assert `en` and `vi` have the same key set.
-- [ ] T020 [P] [US1] Extend `MAIN/spikes/network/run-network-main.mjs` with the URL fetcher scenarios, using a
+- [X] T020 [P] [US1] Extend `MAIN/spikes/network/run-network-main.mjs` with the URL fetcher scenarios, using a
   monitor whose `checkFn` is scripted:
   - (i) a server that never answers + check fails → `fetch` throws `UrlFetchError` code `offline`, `downloadStarted:
     false`, after ≈ 15 s, and the monitor's raw state is offline (`reason = 'network-failure'`);
@@ -236,7 +236,7 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
 
 ### Implementation for User Story 1
 
-- [ ] T021 [P] [US1] Fill `I18N/network.ts` (en + vi) with the US1 texts of contracts/offline-ui.md, each a
+- [X] T021 [P] [US1] Fill `I18N/network.ts` (en + vi) with the US1 texts of contracts/offline-ui.md, each a
   three-part sentence (part 1 — part 2 — part 3) or a `…Label` / `…Short` label (parts 1–2) with its `…Detail`
   (part 3):
   - `label.needsConnection`;
@@ -248,7 +248,7 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
   - `speech.needsDownload` and `speech.downloadDisabled`.
 
   vi follows the glossary (no "bạn"). T019 must pass for these keys.
-- [ ] T022 [US1] Switch `MAIN/adapters/http-url-fetcher.ts` to `guardedFetch`:
+- [X] T022 [US1] Switch `MAIN/adapters/http-url-fetcher.ts` to `guardedFetch`:
   - remove the single `DOWNLOAD_IDLE_TIMEOUT_MS` timer (keep the export only if other modules still import it,
     otherwise move the cloud caller to `NO_DATA_LIMIT_MS`);
   - call `startEarlyCheck()` 10 s into a request that has no headers yet;
@@ -260,12 +260,12 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
   - keep the temp-file removal on every failure path (FR-007).
 
   Record the file.
-- [ ] T023 [US1] In `MAIN/ipc/import.ipc.ts` `importFromUrl`: return `importFailure('offline', tMain(…))` with
+- [X] T023 [US1] In `MAIN/ipc/import.ipc.ts` `importFromUrl`: return `importFailure('offline', tMain(…))` with
   `downloadStarted` for code `offline`, and `importFailure('server_unreachable', tMain(…))` for that code. Add
   `downloadStarted?: boolean` to `ImportResult` and `'offline' | 'server_unreachable' | 'connection_dropped' |
   'cloud_account_unlinked'` to `ImportErrorCode` in `MAIN/ipc/api-types.ts`. Mirror the two new codes in
   `CORE/app-models/import-client.ts` if it lists codes. Record the files.
-- [ ] T024 [US1] Turn the Import control into ONE "Import" button with a dropdown (FR-003, research R9 "Import
+- [X] T024 [US1] Turn the Import control into ONE "Import" button with a dropdown (FR-003, research R9 "Import
   dropdown"):
   - in `APP/components/import/ImportMenu.tsx`, remove the separate wide-viewport buttons and use the dropdown (today's
     `ImportDropdown`, generalised) on every width, for both sizes `md` (top bar) and `lg` (empty state);
@@ -289,7 +289,7 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
   Also, in `APP/components/import/ImportUrlDialog.tsx`, offline, show `network.url.dialogOffline` above the Add button;
   Add still queues the job (Story 1 sc. 1). Add `import.menu.importButton` (+ an aria label) to
   `I18N/import.ts` (en + vi).
-- [ ] T025 [P] [US1] In `APP/components/chrome/AppMenubar.tsx`, the Cloud Sources provider entries
+- [X] T025 [P] [US1] In `APP/components/chrome/AppMenubar.tsx`, the Cloud Sources provider entries
   (`cloud-google-drive` / `cloud-dropbox` / `cloud-onedrive`) offline stay in the menu with `aria-disabled="true"`,
   cannot be activated, and show `network.cloud.entryLabel` with `entryDetail` (param = the provider's display name).
   They are never hidden (FR-003).

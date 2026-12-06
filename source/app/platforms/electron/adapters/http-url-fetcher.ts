@@ -1,8 +1,12 @@
-import type {
-  UrlDocumentFetcher,
-  UrlFetchOptions,
-  UrlFetchResult,
+import {
+  isNetworkFailureError,
+  type NetworkFailure,
+  type NetworkVerdict,
+  type UrlDocumentFetcher,
+  type UrlFetchOptions,
+  type UrlFetchResult,
 } from '@core'
+import { NO_DATA_LIMIT_MS } from '@core/config'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -12,33 +16,43 @@ import { Readable, Transform } from 'node:stream'
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 import { pipeline } from 'node:stream/promises'
 import { tMain } from '../i18n/main-translate'
+import { guardedFetch } from '../network/guarded-fetch'
+import { resolveFailure, startEarlyCheck } from '../network/connectivity-monitor'
 
 /** Stable error codes for FR-13 / E4 (mapped to ImportResult). */
 export type UrlFetchErrorCode =
   | 'scheme'
-  | 'timeout'
   | 'too_large'
-  | 'network'
   | 'not_direct_file'
+  /** The server said no (HTTP error, redirect without a target, too many redirects, empty body). */
   | 'http_status'
   /** The caller aborted `options.signal`. */
   | 'cancelled'
+  /** Spec 021: no connection (confirmed by the reachability check); the job waits for it. */
+  | 'offline'
+  /** Spec 021: this server did not answer although the internet works (R2); never retried by itself. */
+  | 'server_unreachable'
+  /** The downloaded bytes could not be written to the temp file. */
+  | 'save_failed'
 
 export class UrlFetchError extends Error {
   readonly code: UrlFetchErrorCode
+  /** Spec 021: with `offline`, whether the download had started (response headers received). */
+  readonly downloadStarted: boolean
 
-  constructor(code: UrlFetchErrorCode, message: string) {
+  constructor(code: UrlFetchErrorCode, message: string, downloadStarted = false) {
     super(message)
     this.name = 'UrlFetchError'
     this.code = code
+    this.downloadStarted = downloadStarted
   }
 }
 
 /**
- * Idle timeout: the download fails only when no response / no bytes arrive for this long, so a
- * large file on a slow but steady connection is not cut off.
+ * Spec 021: the no-data limit of every download now lives in the guarded fetch (`NO_DATA_LIMIT_MS`); kept as an alias
+ * for the cloud download race until it moves to the guarded fetch too.
  */
-export const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000
+export const DOWNLOAD_IDLE_TIMEOUT_MS = NO_DATA_LIMIT_MS
 export const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
 export const MAX_REDIRECTS = 5
 
@@ -110,7 +124,7 @@ function createByteCountTransform(
     transform(chunk, _enc, cb) {
       total += chunk.length
       if (total > maxBytes) {
-        cb(new UrlFetchError('too_large', 'File exceeds the maximum download size (100 MB).'))
+        cb(new UrlFetchError('too_large', tMain('main.messages.import.tooLarge')))
         return
       }
       onChunk(total)
@@ -124,88 +138,87 @@ async function removeQuietly(filePath: string | undefined): Promise<void> {
   await fsp.rm(filePath, { force: true }).catch(() => {})
 }
 
-const TIMEOUT_MESSAGE = (): string => tMain('main.messages.import.stalled')
 const CANCELLED_MESSAGE = (): string => tMain('main.messages.import.downloadCancelled')
+
+/** Test seams (the spike); the app uses the real guarded fetch and connectivity monitor. */
+export type HttpUrlFetcherDeps = {
+  fetchImpl?: typeof fetch
+  resolveFailure?: (failure: NetworkFailure) => Promise<NetworkVerdict>
+  startEarlyCheck?: () => void
+  tempRoot?: () => string
+  /** Shortened limits for the spike. */
+  noResponseMs?: number
+  noDataMs?: number
+}
 
 /**
  * Main-process HTTPS direct-file downloader (SDS §2.6 / FR-13 / T2.4).
- * Streams to a temp path with scheme allowlist, idle timeout, size limit, bounded redirects,
- * caller cancel (`options.signal`) and byte progress (`options.onProgress`).
- * T2.10: on failure after a partial write, removeQuietly deletes the temp file.
+ * Streams to a temp path with scheme allowlist, size limit, bounded redirects, caller cancel (`options.signal`) and
+ * byte progress (`options.onProgress`). Spec 021: every request goes through the guarded fetch (15 s without a
+ * response, 30 s without data); a connection-kind failure is turned into `offline` (nothing reachable — the job waits)
+ * or `server_unreachable` (only this server) by the connectivity monitor's reachability check. No raw error text
+ * reaches the reader (FR-005). T2.10 / FR-007: on any failure the temp file is removed.
  */
 export class HttpUrlFetcher implements UrlDocumentFetcher {
+  private readonly deps: HttpUrlFetcherDeps
+
+  constructor(deps: HttpUrlFetcherDeps = {}) {
+    this.deps = deps
+  }
+
+  /** The final error of a guarded-fetch failure, after the reachability check. */
+  private async errorOfFailure(failure: NetworkFailure): Promise<UrlFetchError> {
+    const verdict = await (this.deps.resolveFailure ?? resolveFailure)(failure)
+    switch (verdict.kind) {
+      case 'cancelled':
+        return new UrlFetchError('cancelled', CANCELLED_MESSAGE())
+      case 'offline':
+        return new UrlFetchError('offline', tMain('main.messages.import.offline'), verdict.started)
+      case 'refused':
+        return verdict.reason === 'server_unreachable'
+          ? new UrlFetchError('server_unreachable', tMain('main.messages.import.serverUnreachable'))
+          : new UrlFetchError('http_status', tMain('main.messages.import.httpStatus', { status: verdict.httpStatus ?? 0 }))
+    }
+  }
+
   async fetch(url: string, options: UrlFetchOptions = {}): Promise<UrlFetchResult> {
     let current = assertHttpsUrl(url.trim())
     if (options.signal?.aborted) {
       throw new UrlFetchError('cancelled', CANCELLED_MESSAGE())
     }
-    const tempRoot = app.getPath('temp')
+    const tempRoot = this.deps.tempRoot?.() ?? app.getPath('temp')
     let tempPath: string | undefined
     let wroteFile = false
-
-    const controller = new AbortController()
-    /** Why `controller` was aborted — decides between `timeout` and `cancelled`. */
-    let abortCause: 'timeout' | 'cancelled' | null = null
-    const abortWith = (cause: 'timeout' | 'cancelled') => {
-      if (abortCause) return
-      abortCause = cause
-      controller.abort()
+    const guard = {
+      // The core port types the signal structurally; Main always passes a real AbortSignal.
+      signal: options.signal as AbortSignal | undefined,
+      noResponseMs: this.deps.noResponseMs,
+      noDataMs: this.deps.noDataMs,
+      fetchImpl: this.deps.fetchImpl,
+      // R2: start the reachability check 10 s into a request without headers, so the verdict is ready at 15 s.
+      onSlowResponse: this.deps.startEarlyCheck ?? startEarlyCheck,
     }
 
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const armIdleTimeout = () => {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => abortWith('timeout'), DOWNLOAD_IDLE_TIMEOUT_MS)
-    }
-
-    const onExternalAbort = () => abortWith('cancelled')
-    options.signal?.addEventListener('abort', onExternalAbort, { once: true })
-
-    /** Map an abort (ours or the caller's) to its stable error; null when `err` is not an abort. */
-    const abortError = (err: unknown): UrlFetchError | null => {
-      const isAbort =
-        controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')
-      if (!isAbort) return null
-      return abortCause === 'cancelled'
-        ? new UrlFetchError('cancelled', CANCELLED_MESSAGE())
-        : new UrlFetchError('timeout', TIMEOUT_MESSAGE())
-    }
-
-    armIdleTimeout()
     try {
       let redirects = 0
-      let response: Response | undefined
+      let response: Response
 
       for (;;) {
-        try {
-          response = await fetch(current.href, {
-            method: 'GET',
-            redirect: 'manual',
-            signal: controller.signal,
-            headers: { Accept: '*/*' },
-          })
-        } catch (err) {
-          throw (
-            abortError(err) ??
-            new UrlFetchError(
-              'network',
-              err instanceof Error ? err.message : tMain('main.messages.import.networkError'),
-            )
-          )
-        }
-        armIdleTimeout()
+        response = await guardedFetch(
+          current.href,
+          { method: 'GET', redirect: 'manual', headers: { Accept: '*/*' } },
+          guard,
+        )
 
         if (response.status >= 300 && response.status < 400) {
+          void response.body?.cancel().catch(() => {})
           const location = response.headers.get('location')
           if (!location) {
-            throw new UrlFetchError(
-              'http_status',
-              `Redirect without Location (HTTP ${response.status}).`,
-            )
+            throw new UrlFetchError('http_status', tMain('main.messages.import.redirectWithoutLocation'))
           }
           redirects += 1
           if (redirects > MAX_REDIRECTS) {
-            throw new UrlFetchError('network', tMain('main.messages.import.tooManyRedirects'))
+            throw new UrlFetchError('http_status', tMain('main.messages.import.tooManyRedirects'))
           }
           // Re-validate scheme on every hop (no http/file downgrade).
           current = assertHttpsUrl(new URL(location, current).href)
@@ -215,20 +228,15 @@ export class HttpUrlFetcher implements UrlDocumentFetcher {
         break
       }
 
-      if (!response || !response.ok) {
-        const status = response?.status ?? 0
-        throw new UrlFetchError(
-          'http_status',
-          status ? `Download failed (HTTP ${status}).` : tMain('main.messages.import.downloadFailed'),
-        )
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {})
+        throw new UrlFetchError('http_status', tMain('main.messages.import.httpStatus', { status: response.status }))
       }
 
       const contentType = response.headers.get('content-type')
       if (isHtmlContentType(contentType)) {
-        throw new UrlFetchError(
-          'not_direct_file',
-          'URL does not point to a direct file (HTML page received).',
-        )
+        void response.body?.cancel().catch(() => {})
+        throw new UrlFetchError('not_direct_file', tMain('main.messages.import.notDirectFile'))
       }
 
       let totalBytes: number | null = null
@@ -237,14 +245,15 @@ export class HttpUrlFetcher implements UrlDocumentFetcher {
         const len = Number(contentLengthHeader)
         if (Number.isFinite(len)) {
           if (len > MAX_DOWNLOAD_BYTES) {
-            throw new UrlFetchError('too_large', 'File exceeds the maximum download size (100 MB).')
+            void response.body?.cancel().catch(() => {})
+            throw new UrlFetchError('too_large', tMain('main.messages.import.tooLarge'))
           }
           totalBytes = len
         }
       }
 
       if (!response.body) {
-        throw new UrlFetchError('network', tMain('main.messages.import.emptyResponse'))
+        throw new UrlFetchError('http_status', tMain('main.messages.import.emptyResponse'))
       }
 
       const suggestedFileName =
@@ -254,11 +263,8 @@ export class HttpUrlFetcher implements UrlDocumentFetcher {
 
       tempPath = path.join(tempRoot, `rb-import-${randomUUID()}-${suggestedFileName}`)
 
-      const nodeStream = Readable.fromWeb(
-        response.body as unknown as NodeWebReadableStream,
-      )
+      const nodeStream = Readable.fromWeb(response.body as unknown as NodeWebReadableStream)
       const counter = createByteCountTransform(MAX_DOWNLOAD_BYTES, (received) => {
-        armIdleTimeout()
         try {
           options.onProgress?.(received, totalBytes)
         } catch {
@@ -271,14 +277,9 @@ export class HttpUrlFetcher implements UrlDocumentFetcher {
       try {
         await pipeline(nodeStream, counter, out)
       } catch (err) {
-        if (err instanceof UrlFetchError) throw err
-        throw (
-          abortError(err) ??
-          new UrlFetchError(
-            'network',
-            err instanceof Error ? err.message : tMain('main.messages.import.writeDownloadFailed'),
-          )
-        )
+        if (err instanceof UrlFetchError || isNetworkFailureError(err)) throw err
+        // Not the network: the temp file could not be written.
+        throw new UrlFetchError('save_failed', tMain('main.messages.import.writeDownloadFailed'))
       }
 
       return {
@@ -289,13 +290,10 @@ export class HttpUrlFetcher implements UrlDocumentFetcher {
     } catch (err) {
       if (wroteFile) await removeQuietly(tempPath)
       if (err instanceof UrlFetchError) throw err
-      throw (
-        abortError(err) ??
-        new UrlFetchError('network', err instanceof Error ? err.message : tMain('main.messages.import.downloadFailed'))
-      )
-    } finally {
-      if (timer) clearTimeout(timer)
-      options.signal?.removeEventListener('abort', onExternalAbort)
+      if (isNetworkFailureError(err)) throw await this.errorOfFailure(err.failure)
+      if (options.signal?.aborted) throw new UrlFetchError('cancelled', CANCELLED_MESSAGE())
+      console.warn('[import] URL download failed', err)
+      throw new UrlFetchError('http_status', tMain('main.messages.import.downloadFailed'))
     }
   }
 }

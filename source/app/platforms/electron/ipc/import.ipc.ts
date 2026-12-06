@@ -624,7 +624,7 @@ function cancelJob(input: unknown): CancelImportJobResultDto {
 
 async function importFromUrl(sender: WebContents, url: unknown): Promise<ImportResult> {
   if (typeof url !== 'string' || !url.trim()) {
-    return importFailure('scheme', 'URL is required.')
+    return importFailure('scheme', tMain('main.messages.import.invalidUrl'))
   }
 
   const trimmed = url.trim()
@@ -660,9 +660,14 @@ async function importFromUrl(sender: WebContents, url: unknown): Promise<ImportR
     return await importDownloadedFile(tempPath, { sourceUrl: trimmed })
   } catch (err) {
     if (err instanceof UnsupportedFormatError) return unsupportedResult(err)
-    if (err instanceof UrlFetchError) return importFailure(err.code, err.message)
+    if (err instanceof UrlFetchError) {
+      // Spec 021: `offline` carries whether the download had started (an attempt counts only then).
+      return err.code === 'offline'
+        ? { ...importFailure('offline', err.message), downloadStarted: err.downloadStarted }
+        : importFailure(err.code, err.message)
+    }
     console.warn('[import] URL import failed', err)
-    return importFailure('network', tMain('main.messages.import.downloadFileFailed'))
+    return importFailure('save_failed', tMain('main.messages.import.downloadFileFailed'))
   } finally {
     endCancellable(URL_CANCEL_KEY, controller)
     // T2.10: always drop download temp (success copy, duplicate, cancel or error).

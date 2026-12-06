@@ -35,6 +35,15 @@ export const en = {
     audioNotVerified: '{format} audiobooks are not supported on this device yet. Nothing was added.',
     /** Spec 017 (US4): Expo Go (development only) opens books up to 20 MB. */
     tooLargeForDev: 'Books larger than 20 MB open only in the installed app, not in Expo Go.',
+    /** Spec 021 (FR-005): reader-facing reasons of a URL / cloud download; never a raw error text. */
+    tooLarge: 'This file is larger than 100 MB, the most a download can be.',
+    httpStatus: 'The server refused the download (HTTP {status}).',
+    redirectWithoutLocation: 'The server redirected the download without saying where to.',
+    notDirectFile: 'This link opens a web page, not a book file. Use a direct link to the file.',
+    /** Spec 021 (FR-016): three parts — what can't be done — it needs a connection — what will happen. */
+    offline:
+      'The book can’t be downloaded right now — it needs an internet connection — it will be added when you’re back online',
+    serverUnreachable: 'Couldn’t reach this server, although the internet works. Check the link or try again later.',
     quitConfirm: {
       title: 'Imports are still running',
       message: { one: '{count} import is still running or waiting. Quit and cancel it?', other: '{count} imports are still running or waiting. Quit and cancel them?' },
