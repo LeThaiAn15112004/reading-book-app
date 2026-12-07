@@ -51,10 +51,13 @@ import { MobileSheet } from './components/MobileSheet'
 import { MobileTocSheet } from './components/MobileTocSheet'
 import { MobileToolFixDialog } from './components/MobileToolFixDialog'
 import { MobileToolsSheet } from './components/MobileToolsSheet'
+import { MobileTranslationSheet } from './components/MobileTranslationSheet'
 import { MobileTypewriterFormatRow } from './components/MobileTypewriterFormatRow'
 import { MobileTypewriterSessionSheet, type TypewriterSessionSheet } from './components/MobileTypewriterSheets'
 import { MobileTypewriterTextField } from './components/MobileTypewriterTextField'
 import { useBookIndexing } from '../logic/hooks/useBookIndexing'
+import { useReaderTranslation } from '../logic/hooks/useReaderTranslation'
+import { useTranslationStore } from '../logic/translation/translationStore'
 import { useTypewriterEditorStore } from '../logic/pdfTypewriter/typewriterEditorStore'
 import { typewriterFormatValues } from '../logic/pdfTypewriter/typewriterFormatValues'
 import { TOOL_LABEL } from './components/phoneToolMeta'
@@ -188,7 +191,8 @@ export default function MobileReaderScreen() {
     [dispatch, handleScrolled, startTextMark, closeMarkTextOnTap],
   )
 
-  const reader = useReadingSurface({ events, surfaceRef, layersOpen: layers.length > 0 })
+  // Spec 020-7: the Translate sheet leaves the page selectable (a new selection re-translates), so it does not count.
+  const reader = useReadingSurface({ events, surfaceRef, layersOpen: layers.some((layer) => layer !== 'translate') })
   const { surface, opening } = reader
   surfaceNowRef.current = surface
   bookIdRef.current = reader.bookId
@@ -202,6 +206,27 @@ export default function MobileReaderScreen() {
     resetFor(reader.bookId ?? null)
     return () => resetFor(null)
   }, [reader.bookId, resetFor])
+
+  // Spec 020-7: the computer's translation store, as on the computer (context, progress, per-book source and reset).
+  const showReaderToast = useCallback((message: string | null) => showToast(message), [showToast])
+  const translation = useReaderTranslation({ bookId: reader.bookId, setToast: showReaderToast })
+  // The Translate tool IS the store's Translate mode (`setMode` mirrors it: turning the tool off closes the sheet).
+  const translateToolOn = activeTool === 'translate'
+  useEffect(() => {
+    if (useTranslationStore.getState().mode !== translateToolOn) useTranslationStore.getState().setMode(translateToolOn)
+  }, [translateToolOn])
+  // The sheet is the layer `translate`: open while the store has a popover; closed by the chrome (another sheet, Back,
+  // a new book) → the store closes too, which stops a running translation (FR-018h).
+  const translateLayerOpen = layers.includes('translate')
+  const translateLayerWasOpen = useRef(false)
+  useEffect(() => {
+    if (translation.popoverOpen) openLayer('translate')
+    else closeLayer('translate')
+  }, [translation.popoverOpen, openLayer, closeLayer])
+  useEffect(() => {
+    if (translateLayerWasOpen.current && !translateLayerOpen && useTranslationStore.getState().popover) translation.close()
+    translateLayerWasOpen.current = translateLayerOpen
+  }, [translateLayerOpen, translation])
 
   // Spec 020-6: the Read Aloud strip while reading aloud; the "no voice" dialog is its own layer (Back closes it).
   const readAloudStatus = surface?.readAloud?.status ?? 'idle'
@@ -482,7 +507,7 @@ export default function MobileReaderScreen() {
 
   const has = (layer: (typeof layers)[number]) => layers.includes(layer)
   /** The chip stays over the page, but not over a sheet or dialog (contracts/tools-ui.md); a note being typed is not one. */
-  const covered = layers.some((layer) => layer !== 'selection' && layer !== 'typewriterEdit')
+  const covered = layers.some((layer) => layer !== 'selection' && layer !== 'typewriterEdit' && layer !== 'translate')
   const openTools = () => {
     // One layer at a time: a selection is dropped before the Tools panel opens (spec 020-1 edge case).
     if (surface.selection) surface.clearSelection()
@@ -565,6 +590,13 @@ export default function MobileReaderScreen() {
             const mark = surface.selection?.beginText(kind)
             if (mark) startTextMark(mark, 'bar')
           }}
+          onTranslate={(text, lang) => {
+            // The selection layer closes FIRST: a layer closes every layer above it, so the sheet opened over it would go
+            // with it (as for the Replace / Insert input bar).
+            phoneChrome.get().closeLayer('selection')
+            translation.openForSelection({ text, lang })
+            phoneChrome.get().openLayer('translate')
+          }}
         />
       ) : null}
 
@@ -584,6 +616,8 @@ export default function MobileReaderScreen() {
           onCancel={() => closeLayer('markText')}
         />
       ) : null}
+
+      {has('translate') && translation.popoverOpen ? <MobileTranslationSheet onClose={translation.close} /> : null}
 
       {has('tools') ? (
         <MobileToolsSheet

@@ -14,7 +14,7 @@ const MOBILE_UNAVAILABLE: ReadonlySet<AppFeature> = new Set<AppFeature>([
   'audiobookZipImport',
   'audiobookTranscription',
   'annotationTransfer',
-  'storageSettings',
+  // Spec 020-7 FR-018f: 'storageSettings' is available — the phone's More → Storage lists its translation models.
   'notificationSettings',
   'keyboardShortcuts',
   'updates',

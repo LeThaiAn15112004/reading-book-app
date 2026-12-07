@@ -39,6 +39,7 @@ export function MobileSelectionBar({
   onColorChange,
   onCopy,
   onTextMark,
+  onTranslate,
 }: {
   selection: SurfaceSelection
   lastColorHex: string
@@ -46,6 +47,8 @@ export function MobileSelectionBar({
   onCopy: (text: string) => void
   /** Spec 020-2: Replace / Insert — the screen snapshots the selection and opens the input bar. */
   onTextMark: (kind: TextMarkKind) => void
+  /** Spec 020-7 FR-018d: Translate the selection (the sheet opens; the selection is cleared). */
+  onTranslate: (text: string, lang: string) => void
 }) {
   const t = useT()
   const color = hex6(lastColorHex)
@@ -142,6 +145,18 @@ export function MobileSelectionBar({
           aria-label={t('reader.phone.selection.copy')}
         >
           <MobileReaderIcon name="copy" />
+        </button>
+        <button
+          type="button"
+          className={iconButton}
+          onPointerDown={keepSelection}
+          onClick={() => {
+            onTranslate(selection.text, selection.lang)
+            selection.close()
+          }}
+          aria-label={t('reader.phone.translate.action')}
+        >
+          <MobileReaderIcon name="translate" />
         </button>
         <span aria-hidden className="my-0.5 h-px w-6 shrink-0 bg-lib-border" />
         <button type="button" className={`${iconButton} text-lib-muted`} onClick={selection.close} aria-label={t('reader.phone.selection.close')}>

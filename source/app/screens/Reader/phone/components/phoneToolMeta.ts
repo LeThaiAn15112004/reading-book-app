@@ -56,6 +56,8 @@ export function toolIcon(id: PhoneToolId): MobileReaderIconName {
       return 'typewriter'
     case 'speech':
       return 'speech'
+    case 'translate':
+      return 'translate'
     default:
       return 'tools'
   }

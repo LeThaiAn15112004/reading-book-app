@@ -4,6 +4,7 @@ import { ImportQueueCard } from './components/import/ImportQueueCard'
 import { AppToast } from './components/chrome/AppToast'
 import { timeRouteChange } from './hooks/app/responsivenessTiming'
 import { startTranslationProgress } from './screens/Reader/logic/translation/translationStore'
+import { useTranslationModelReadyToast } from './hooks/app/useTranslationModelReadyToast'
 import { MiniPlayerBar } from './components/audio/MiniPlayerBar'
 import { startMiniPlayerSync } from './screens/AudioBook/logic/miniPlayerSync'
 import { startMediaSessionBridge } from './screens/AudioBook/logic/mediaSessionBridge'
@@ -61,6 +62,8 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
   }, [])
   // Spec 020-7 FR-018i: translation model loads are followed for the whole session ("{model} is ready" on any screen).
   useEffect(() => startTranslationProgress(), [])
+  // Spec 020-7 FR-018f: a phone model download that finishes is announced on every screen (no-op on the computer).
+  useTranslationModelReadyToast()
   // Spec 018: the listening session reaches Main (floating window, tray) for the whole app session — Desktop only.
   useEffect(() => startMiniPlayerSync(), [])
   // Spec 018 US3: the same session in the system's media controls (media flyout, media keys).

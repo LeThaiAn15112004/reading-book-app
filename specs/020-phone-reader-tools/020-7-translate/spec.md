@@ -6,7 +6,7 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Implemented (2026-12-07) — device trials D0 / D1 / T1 / T2 / M1 / P1 pending (tasks T002, T018, T025, T039, T052 – T054)
 
 **Depends on**: 020-1 (Tools panel; Translate is also offered from the selection bar).
 

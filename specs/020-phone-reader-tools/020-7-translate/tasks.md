@@ -271,14 +271,14 @@ announces it, and D0's pass rule still holds.
 
 ### Increment B — prompt and line (FR-018, FR-018e; Acceptance 2, 6; edge cases)
 
-- [ ] T040 [US1] In `host/translation-models-service.ts`, add the lifecycle and network parts:
+- [X] T040 [US1] In `host/translation-models-service.ts`, add the lifecycle and network parts:
   - pause between chunks on `lifecycle` `background` (`pausedBecause: 'background'`) and resume on `active`;
   - a fetch error while `expo-network` reports no connection → `paused` / `'offline'`, resumed on the "connected" event or `active`; the line does not move;
   - check `NO_SPACE` (free < remaining + 200 MB) when confirmed and before each file;
   - add `translationModels.networkInfo` → `{ connected, cellular }` and `storageInfo` → `{ freeBytes }` (`Paths.availableDiskSpace`).
 
   A Wi-Fi → mobile-data switch changes nothing. T026 passes in full. Update `bridge/translation-models.ts` to call the real `networkInfo` / `storageInfo`.
-- [ ] T041 [US1] Extend the shared store `translationStore.ts`; when `translationModels` (from `@app/platforms/translationModels`) is `null` (the computer), the new step is skipped entirely.
+- [X] T041 [US1] Extend the shared store `translationStore.ts`; when `translationModels` (from `@app/platforms/translationModels`) is `null` (the computer), the new step is skipped entirely.
   - Before translating, resolve the route through `phoneTranslationRoute` and ask `translationModels.status(modelId)`:
     - `missing` → status `'needs-download'` with `download = { modelId, sizeBytes, cellular, noSpace? }`, from `networkInfo` / `storageInfo` + `downloadPrompt`;
     - `waiting` / `downloading` / `paused` → `modelState` with no request;
@@ -286,45 +286,50 @@ announces it, and D0's pass rule still holds.
   - Add `confirmDownload()` → `translationModels.download` and then show `modelState`; `cancelDownload()` → `translationModels.cancel`; "Not now" → keep `needs-download`.
   - A `computer-only` target is refused with `reader-phone.translate.computerOnly`.
   - Subscribe to `translationModels.onChange`: when the current route's model becomes `ready`, translate the waiting selection.
-- [ ] T042 [US1] Wire the worker's memory handling in `bridge/translation.ts`: send `unloadIdle` to the worker on the host lifecycle `background` and on the 020-5 `memoryLow` signal (the existing bridge listener). Terminate and recreate the worker after a load failure.
+  - Done (2026-12-07): `status` gains `needs-download` / `downloading-model` / `computer-only`, with `download` (prompt: size, cellular, offline, no space, previous failure) and `modelState`; `confirmDownload` / `cancelDownload` / `handleModelChange`; the subscription starts with `startTranslationProgress()`. "Not now" closes the sheet (nothing is sent anywhere).
+- [X] T042 [US1] Wire the worker's memory handling in `bridge/translation.ts`: send `unloadIdle` to the worker on the host lifecycle `background` and on the 020-5 `memoryLow` signal (the existing bridge listener). Terminate and recreate the worker after a load failure.
 
 **Checkpoint B**: on the trial page, a confirmed download pauses in the background and resumes, survives a force-stop,
 pauses offline, and the line orders two models.
 
 ### Increment C — the reader UI (FR-018b, FR-018d, FR-018h; Acceptance 1, 3, 5, 8)
 
-- [ ] T043 [US1] Create `source/app/screens/Reader/phone/components/MobileTranslationSheet.tsx` per [contracts/phone-translate-ui.md](contracts/phone-translate-ui.md) §2:
+- [X] T043 [US1] Create `source/app/screens/Reader/phone/components/MobileTranslationSheet.tsx` per [contracts/phone-translate-ui.md](contracts/phone-translate-ui.md) §2:
   - `MobileSheet`, max height 55 % of the viewport, the page under it scrollable;
   - header: source `LanguageCombobox` · Swap · target `LanguageCombobox`, with `computer-only` targets disabled plus their reason;
   - body by status: `translating` / `loading-model`, `done` (selectable text, Copy, Listen through `toggleSpeak`), `needs-download` (prompt text with size, the mobile-data line, the no-space line without a Download button, the offline line), `waiting` / `downloading` / `paused` (text + Cancel; the sheet can close), `error` (+ Retry);
   - every control ≥ 44 pt and named; progress text in `aria-live="polite"`, whole-percent changes only.
-- [ ] T044 [US1] In `source/app/screens/Reader/phone/MobileReaderScreen.tsx`:
+  - Built without `MobileSheet`: that sheet has a full-screen backdrop, which would make the page under it unselectable (contract §2 wants it selectable). `MobileTranslationSheet` is its own bottom panel (≤ 55 dvh, z below the selection bar, `useBackClose`). `LanguageCombobox` gained an optional `disabledReason` (the computer never passes it).
+- [X] T044 [US1] In `source/app/screens/Reader/phone/MobileReaderScreen.tsx`:
   - mount the sheet as the chrome layer `'translate'` with `useBackClose`; closing it calls the store's `close()` (stops the running translation, FR-018h);
   - call `useTranslationStore.getState().setContext({ setToast })` with the phone reader's toast;
   - call `resetForNewBook(bookId)` on open, as the computer's Reader does.
-- [ ] T045 [P] [US1] Add a Translate button to `source/app/screens/Reader/phone/components/MobileSelectionBar.tsx` (normal reading and every Mark text tool's bar). It calls `useTranslationStore.getState().openForSelection({ text, lang })` with the selection's language hint (EPUB `lang`, PDF `/Lang`, `''` for TXT / Markdown), then clears the selection bar.
-- [ ] T046 [P] [US1] Make the Tools row pick `translate` as the active tool in `MobileToolsSheet.tsx`, `phoneToolMeta.ts` and `MobileReaderIcons.tsx`, with the chip label "Translate" and the announcement "Translate mode on / off" from T014. Keep `MobileActiveToolChip.tsx`'s ✕ behaviour.
-- [ ] T047 [US1] In `source/app/screens/Reader/phone/logic/useReadingSurface.tsx`, when `activeTool === 'translate'`, pass the four renderers' existing `translateModeActive = true` and `onTranslateDragEnd = (info) => useTranslationStore.getState().openForSelection(info)` (EPUB, PDF, TXT, Markdown, as `ReaderScreen.tsx` does), and show no selection bar. Mirror `activeTool === 'translate'` into `useTranslationStore.setMode`. Never pass stand-in callbacks (spec 019 rule).
+  - The screen reuses the computer's `useReaderTranslation` (context, app-wide progress, `resetForNewBook`); the layer `translate` does not count as covering the page (selection watch and the chip stay on); the selection bar path closes the `selection` layer BEFORE opening `translate` (a layer closes every layer above it).
+- [X] T045 [P] [US1] Add a Translate button to `source/app/screens/Reader/phone/components/MobileSelectionBar.tsx` (normal reading and every Mark text tool's bar). It calls `useTranslationStore.getState().openForSelection({ text, lang })` with the selection's language hint (EPUB `lang`, PDF `/Lang`, `''` for TXT / Markdown), then clears the selection bar.
+- [X] T046 [P] [US1] Make the Tools row pick `translate` as the active tool in `MobileToolsSheet.tsx`, `phoneToolMeta.ts` and `MobileReaderIcons.tsx`, with the chip label "Translate" and the announcement "Translate mode on / off" from T014. Keep `MobileActiveToolChip.tsx`'s ✕ behaviour.
+- [X] T047 [US1] In `source/app/screens/Reader/phone/logic/useReadingSurface.tsx`, when `activeTool === 'translate'`, pass the four renderers' existing `translateModeActive = true` and `onTranslateDragEnd = (info) => useTranslationStore.getState().openForSelection(info)` (EPUB, PDF, TXT, Markdown, as `ReaderScreen.tsx` does), and show no selection bar. Mirror `activeTool === 'translate'` into `useTranslationStore.setMode`. Never pass stand-in callbacks (spec 019 rule).
+  - Deviation (as built): the renderers' `translateModeActive` drag path is not passed on the phone. It follows a pointer drag, while a phone selection is made with a long press and handles; instead the finished pending selection is translated once (`autoMarkStep`, the Mark text tools' rule), with its language hint, and no selection bar shows. `setMode` mirrors `activeTool === 'translate'` in `MobileReaderScreen`.
 
 **Checkpoint C**: quickstart P1 steps 1, 8, 9, 10, 12 pass on the phone; the computer's Reader is unchanged
 (`spike:reader:toolbar`).
 
 ### Increment D — More → Storage and the "ready" message on every screen (FR-018f, FR-018g; Acceptance 4, 7)
 
-- [ ] T048 [US1] Remove `'storageSettings'` from `MOBILE_UNAVAILABLE` in `source/app/platforms/host.native.ts`, and add `case 'storage': return <PhoneStorageSettings />` to `source/app/screens/Settings/phone/PhoneSettingsSectionPage.tsx` (update the comment that says Storage is never visible on the phone: 020-7 FR-018f).
-- [ ] T049 [US1] Create `source/app/screens/Settings/phone/logic/translationModelsStore.ts` (zustand, phone only):
+- [X] T048 [US1] Remove `'storageSettings'` from `MOBILE_UNAVAILABLE` in `source/app/platforms/host.native.ts`, and add `case 'storage': return <PhoneStorageSettings />` to `source/app/screens/Settings/phone/PhoneSettingsSectionPage.tsx` (update the comment that says Storage is never visible on the phone: 020-7 FR-018f).
+- [X] T049 [US1] Create `source/app/screens/Settings/phone/logic/translationModelsStore.ts` (zustand, phone only):
   - `models: ModelStatus[]` (ready first, then the line), `totalReadyBytes`, `removing: string | null`, `error: MessageKey | null`;
   - `load()` → `translationModels.list()`; `subscribe()` → `onChange` upserts;
   - `remove(id)`, `cancel(id)`, `retry(id)` (= `download`).
 
   It holds no download logic.
-- [ ] T050 [US1] Create `source/app/screens/Settings/phone/PhoneStorageSettings.tsx` per contract §3. It shows ONE card, "Translation models":
+- [X] T050 [US1] Create `source/app/screens/Settings/phone/PhoneStorageSettings.tsx` per contract §3. It shows ONE card, "Translation models":
   - the total line;
   - rows with name / size / state (Ready, Waiting, `{percent}%`, Paused, Failed: reason) and Remove / Cancel / Retry;
   - the empty state.
 
   Remove opens a confirmation with the name and freed size; confirm → `remove`; `busy` shows the busy message. The list and total refresh from the host answer. Controls are ≥ 44 pt (the phone `.settings-action` hooks of spec 014).
-- [ ] T051 [US1] Announce downloads that finish anywhere in the app. Add a small hook `source/app/hooks/app/useTranslationModelReadyToast.ts`, mounted once in `App.tsx`. When `translationModels` is non-null (phone), it subscribes to `onChange` and calls `appToastStore.show('reader.translation.modelReady', { name })` when a model becomes `ready`. Avoid a double toast: when the shared store already announced the same model (T023 / T041), it marks it shown in the toast store.
+- [X] T051 [US1] Announce downloads that finish anywhere in the app. Add a small hook `source/app/hooks/app/useTranslationModelReadyToast.ts`, mounted once in `App.tsx`. When `translationModels` is non-null (phone), it subscribes to `onChange` and calls `appToastStore.show('reader.translation.modelReady', { name })` when a model becomes `ready`. Avoid a double toast: when the shared store already announced the same model (T023 / T041), it marks it shown in the toast store.
+  - Calls `announcePhoneModelReady` (store) only on a change from the line (waiting / downloading / paused) into `ready`; skipped when the open sheet waits for that model (it translates instead); `announceOnce('model-ready:' + id)` prevents a double message.
 
 **Checkpoint D**: quickstart P1 steps 2, 3, 11 pass: the Storage list, Cancel, Remove with confirmation, the total,
 and the toast on the Library.
@@ -334,8 +339,11 @@ and the toast on the Library.
 - [ ] T052 [US1] Run quickstart **T2** (NLLB vi → ja, 3 runs) on the trial phone. Record the result and the date in quickstart § Results and the parent spec's trial results.
   - **Pass**: set `phoneMultilingualTranslation: true` in `source/core/src/config/features.ts`; change the gate test of T005 to expect `true`, with the message naming this trial's date; commit both with the result.
   - **Fail**: leave both as they are, and check that vi → ja shows "Available on the computer only".
+  - Not done here: device trial (T2) — `phoneMultilingualTranslation` stays `false`; vi → ja shows "Available on the computer only".
 - [ ] T053 [US1] Run quickstart **M1** on the phone (`baseline`, `download` with the largest model the phone offers, `translate`, `load`), then `npm run spike:translation:responsiveness -- --file <pulled timing file> --compare baseline,<label>` for each label. Record the tables in quickstart § Results.
+  - Not done here: device measurement (M1).
 - [ ] T054 [US1] Run quickstart **P1** in full (steps 1–12) on the trial phone, and record each step's result in quickstart § Results.
+  - Not done here: device pass (P1).
 
 **Checkpoint (story)**: D0, D1, T1, T2, M1 and P1 are recorded; SC-009, SC-009a and SC-009b pass on both hosts.
 
@@ -343,11 +351,12 @@ and the toast on the Library.
 
 ## Phase 4: Polish & cross-cutting
 
-- [ ] T055 [P] Add the reason for `translationModelsStore` to `specs/008-shared-core-architecture/contracts/phone-ui.md`: it mirrors host-owned download state that the computer does not have, and the shared store is per-reader.
-- [ ] T056 [P] Add a note under FR-010 of `specs/014-mobile-settings-layout/spec.md`: "Storage is shown on the phone since 020-7 FR-018f (translation models only)".
-- [ ] T057 [P] Add a "Translate (020-7)" section to `docs/implementation_plan/phone_reader.md`: the engine in the WebView worker, the manifest, the host service, the loopback route, the adapter, the sheet / tool / Storage, the trials, and the computer's FR-018i change.
-- [ ] T058 [P] Add a paragraph to `CLAUDE.md` (Mobile app → phone reader), summarising 020-7: the rules not to "simplify" (remote models off in the worker, a hash per file before `ready`, only the line's head downloads, the computer's download outlives the panel through Main's model watchers), the new scripts `translation:manifest`, `spike:translation:main` and `spike:translation:responsiveness`, and the gate `phone-multilingual-translation-gate`.
-- [ ] T059 Run `npm run check` and `npm run check:desktop-baseline` from the repository root (with the committed `ads.config.json`), fix every failure caused by 020-7, and mark the spec's checklist / status as implemented.
+- [X] T055 [P] Add the reason for `translationModelsStore` to `specs/008-shared-core-architecture/contracts/phone-ui.md`: it mirrors host-owned download state that the computer does not have, and the shared store is per-reader.
+- [X] T056 [P] Add a note under FR-010 of `specs/014-mobile-settings-layout/spec.md`: "Storage is shown on the phone since 020-7 FR-018f (translation models only)".
+- [X] T057 [P] Add a "Translate (020-7)" section to `docs/implementation_plan/phone_reader.md`: the engine in the WebView worker, the manifest, the host service, the loopback route, the adapter, the sheet / tool / Storage, the trials, and the computer's FR-018i change.
+- [X] T058 [P] Add a paragraph to `CLAUDE.md` (Mobile app → phone reader), summarising 020-7: the rules not to "simplify" (remote models off in the worker, a hash per file before `ready`, only the line's head downloads, the computer's download outlives the panel through Main's model watchers), the new scripts `translation:manifest`, `spike:translation:main` and `spike:translation:responsiveness`, and the gate `phone-multilingual-translation-gate`.
+- [X] T059 Run `npm run check` and `npm run check:desktop-baseline` from the repository root (with the committed `ads.config.json`), fix every failure caused by 020-7, and mark the spec's checklist / status as implemented.
+  - Done (2026-12-07, on the committed tree with the committed `ads.config.json`): `npm run check` ✅ (core 1710, mobile 460, boundaries, platform adapters, builds, build-split); `check:desktop-baseline` 24/25 — the only failure is the pre-existing "no new or removed migration" (031 of spec 020-5). `spike:reader:toolbar` still fails on the audiobook `transcript` rail, as before 020-7 (not a Reader toolbar change of 020-7). Status: implemented; the device trials T002, T018, T039, T052 – T054 (D0, D1 steps, T1, T2, M1, P1) remain for a person with the computer / trial phone.
 
 ---
 

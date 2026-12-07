@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { longPressAction, phoneTool, type PhoneToolId } from '@core'
 import { useT } from '../../../../i18n'
 import { withLongPress } from '../../../../platforms/longPress'
@@ -131,9 +132,24 @@ export function MobileUndoRedoChip({ barsVisible, history }: { barsVisible: bool
 /** Announces "{tool} on" when a tool is picked, without moving focus (parent FR-016). Always mounted. */
 export function ActiveToolAnnouncer({ tool }: { tool: PhoneToolId | null }) {
   const t = useT()
+  // Spec 020-7: Translate is a mode — "Translate mode on" / "Translate mode off" (the off line only right after it).
+  const [previous, setPrevious] = useState(tool)
+  const [translateOff, setTranslateOff] = useState(false)
+  if (tool !== previous) {
+    setPrevious(tool)
+    setTranslateOff(previous === 'translate' && tool === null)
+  }
+  const text =
+    tool === 'translate'
+      ? t('reader.phone.translate.modeOn')
+      : tool
+        ? t('reader.phone.tools.on', { tool: t(TOOL_LABEL[tool]) })
+        : translateOff
+          ? t('reader.phone.translate.modeOff')
+          : ''
   return (
     <div role="status" aria-live="polite" className="sr-only">
-      {tool ? t('reader.phone.tools.on', { tool: t(TOOL_LABEL[tool]) }) : ''}
+      {text}
     </div>
   )
 }

@@ -215,6 +215,8 @@ in Vietnamese; switch back → English.
   no literal interface text.
 - **FR-010**: Sections hidden on the phone MUST stay hidden (not shown as disabled rows). The list MUST contain only the
   existing phone sections (Appearance, Privacy, Advanced, About); no new section (e.g. Account, Reading) is added.
+  *Note (spec 020-7 FR-018f): Storage is shown on the phone since 020-7 (translation models only, its own phone page
+  `PhoneStorageSettings`; the computer's Storage page is unchanged).*
 - **FR-011**: The frame MUST NOT change what any setting does, where it is stored, or when it is saved, and MUST NOT add,
   remove or reorder controls inside a section. Changing the look and touch size of the shared building blocks
   (FR-014) is allowed; changing a single section's own layout is not. Sole exception: the Density option is hidden on

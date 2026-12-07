@@ -151,6 +151,14 @@ is not enough.
   (`activeTool`, one at a time, reset when another book opens) and the layers `tools` / `toolOptions` / `toolFix` — the
   active tool decides what a touch on the page does, so Back, the gestures and the selection must read it from the one
   chrome state too.
+- **`screens/Settings/phone/logic/translationModelsStore.ts`** (spec 020-7, FR-018f / FR-018g). Mirrors the host's
+  translation-model list for More → Storage: each model's state (ready / in the download line / failed), the total of
+  ready bytes, the Remove in progress and its error. The computer has no such state (Main downloads its models with no
+  line and no Storage list), and the shared `translationStore` is per-reader (the open selection, its route and its
+  request) — the Storage page shows every model whatever is open, and follows host `changed` events while it is on
+  screen, so component state would lose them between mounts of the list. It holds no download logic: every action is
+  one `translationModels` call. Spec 020-7 also adds the chrome layer `translate` (the Translate sheet) to the chrome
+  reducer above — no other new store.
 
 ### Risks to verify before building the Mobile Reader
 

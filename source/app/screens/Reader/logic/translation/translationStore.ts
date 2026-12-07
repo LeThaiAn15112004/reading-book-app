@@ -1,12 +1,17 @@
 import { create } from 'zustand'
 import {
+  downloadPrompt,
   findTranslationLanguage,
   modelDisplayName,
   normalizeTranslationLanguage,
+  phoneTranslationRoute,
   resolveTranslationRoute,
   resolveTranslationSource,
+  type ModelFailureReason,
+  type ModelStatus,
   type TtsEngine,
 } from '@core'
+import { defaultFeatures } from '@core/config'
 import { translationApi, type TranslationErrorCode, type TranslationProgress } from '../../../../bridge'
 import { createWebSpeechEngine } from '../../../../components/reader/tts/webSpeechEngine'
 import { useReadAloudStore } from '../readAloud/readAloudStore'
@@ -14,8 +19,32 @@ import { clampPanelSize, type PanelPosition, type PanelSize } from '../floatingP
 import { getT } from '../../../../i18n'
 import { useAppToastStore } from '../../../../hooks/app/appToastStore'
 import { startResponsiveness } from '../../../../hooks/app/stepTimer'
+import { translationModels } from '../../../../platforms/translationModels'
 
-export type TranslationStatus = 'idle' | 'loading-model' | 'translating' | 'done' | 'error'
+export type TranslationStatus =
+  | 'idle'
+  | 'loading-model'
+  | 'translating'
+  | 'done'
+  | 'error'
+  /** Phone only (020-7): the route's model is not on the phone; the reader is asked before anything downloads. */
+  | 'needs-download'
+  /** Phone only (020-7): the route's model is in the download line (`modelState`: waiting / downloading / paused). */
+  | 'downloading-model'
+  /** Phone only (020-7): the target needs the multilingual model, which the phone does not run (FR-018c). */
+  | 'computer-only'
+
+/** Phone only (020-7): what the download prompt shows (FR-018). */
+export type TranslationDownloadPrompt = {
+  modelId: string
+  sizeBytes: number
+  cellular: boolean
+  offline: boolean
+  /** Set when free space < size + 200 MB: no Download button. */
+  noSpace?: { freeBytes: number }
+  /** The previous download of this model failed (Retry). */
+  failed?: ModelFailureReason
+}
 
 export type TranslationLoadProgressState = {
   /** 0–100 over all model files, or null until the engine reports a total. */
@@ -178,6 +207,10 @@ type TranslationState = TranslationContext & {
    * download goes on after the panel closed, and reopening Translate for the same pair shows it. Removed on `ready`.
    */
   modelLoads: Record<string, TranslationLoadProgressState>
+  /** Phone only (020-7): the prompt shown while `status` is `needs-download`. */
+  download: TranslationDownloadPrompt | null
+  /** Phone only (020-7): the host's state of the route's model while `status` is `downloading-model`. */
+  modelState: ModelStatus | null
   speaking: boolean
   /** Where the user last dragged the panel to — null = default (centered). Not a per-book value
    *  (a layout preference), so `resetForNewBook` leaves it. */
@@ -201,6 +234,12 @@ type TranslationState = TranslationContext & {
   copyResult: () => void
   toggleSpeak: () => void
   handleProgress: (progress: TranslationProgress) => void
+  /** Phone only (020-7): starts the download of the prompted model (the reader confirmed). */
+  confirmDownload: () => Promise<void>
+  /** Phone only (020-7): takes the route's model out of the download line (its partial files are deleted). */
+  cancelDownload: () => Promise<void>
+  /** Phone only (020-7): a host `translationModels` change; the route's model becoming ready translates the selection. */
+  handleModelChange: (status: ModelStatus) => void
   /**
    * Per-book reset: closes the popover, drops the previous book's source, then loads the source remembered for
    * `bookId` (none → the selection's language / the default, as before).
@@ -249,11 +288,70 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
     })
   }
 
+  /** Bumped by every `run()`: an answer of the phone's pre-step that belongs to an older one is dropped. */
+  let preStepSeq = 0
+
+  /**
+   * Phone pre-step (020-7, `contracts/translation-models-adapter.md` §4): the route's model must be `ready` on the phone.
+   * Missing → `needs-download` with the prompt; in the line → `downloading-model`; a computer-only target → refused.
+   */
+  const phonePreStep = async (): Promise<'translate' | 'stop'> => {
+    const models = translationModels
+    if (!models) return 'translate'
+    const { sourceLang, targetLang } = get()
+    const seq = ++preStepSeq
+    const stale = () => seq !== preStepSeq || !get().popover
+    const resolved = phoneTranslationRoute(sourceLang, targetLang, { multilingualAllowed: defaultFeatures.phoneMultilingualTranslation })
+    // Same language / outside the catalogue: the bridge answers it like Main.
+    if (resolved.kind === 'unsupported') return 'translate'
+    if (resolved.kind === 'computer-only') {
+      set({ status: 'computer-only', routeModelId: null, download: null, modelState: null, result: null, error: null, progress: null })
+      return 'stop'
+    }
+    const { model } = resolved
+    const status = await models.status(model.modelId).catch(() => null)
+    if (stale()) return 'stop'
+    if (status?.state === 'ready') return 'translate'
+    if (status && (status.state === 'waiting' || status.state === 'downloading' || status.state === 'paused')) {
+      set({ status: 'downloading-model', routeModelId: model.modelId, modelState: status, download: null, result: null, error: null, progress: null })
+      return 'stop'
+    }
+    const [network, storage] = await Promise.all([
+      models.networkInfo().catch(() => ({ connected: false, cellular: false })),
+      models.storageInfo().catch(() => ({ freeBytes: 0 })),
+    ])
+    if (stale()) return 'stop'
+    const prompt = downloadPrompt(model, { cellular: network.cellular, freeBytes: storage.freeBytes })
+    set({
+      status: 'needs-download',
+      routeModelId: model.modelId,
+      modelState: null,
+      result: null,
+      error: null,
+      progress: null,
+      download: {
+        modelId: model.modelId,
+        sizeBytes: prompt.sizeBytes,
+        cellular: network.cellular,
+        offline: !network.connected,
+        ...(prompt.kind === 'no-space' ? { noSpace: { freeBytes: prompt.freeBytes } } : {}),
+        ...(status?.failed ? { failed: status.failed.reason } : {}),
+      },
+    })
+    return 'stop'
+  }
+
   const run = async () => {
     const { popover, sourceLang, targetLang } = get()
     if (!popover) return
     cancelInFlight()
     stopSpeaking()
+    set({ download: null, modelState: null })
+
+    // Spec 020-7 (FR-018, FR-018a): on the phone a model is downloaded only after the reader confirmed it. The computer
+    // (no `translationModels`) skips this step entirely.
+    if (translationModels && (await phonePreStep()) !== 'translate') return
+    if (get().popover !== popover) return
 
     const route = resolveTranslationRoute(sourceLang, targetLang)
     const requestId = crypto.randomUUID()
@@ -346,6 +444,8 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
     requestId: null,
     routeModelId: null,
     modelLoads: {},
+    download: null,
+    modelState: null,
     speaking: false,
     panelPosition: readStoredPanelPosition(),
     panelDragging: false,
@@ -364,7 +464,8 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
     close: () => {
       cancelInFlight()
       stopSpeaking()
-      set({ popover: null, status: 'idle', progress: null, result: null, error: null })
+      preStepSeq++
+      set({ popover: null, status: 'idle', progress: null, result: null, error: null, download: null, modelState: null, routeModelId: null })
     },
 
     setSourceLang: (code) => {
@@ -462,6 +563,59 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
       if (current) set({ status: 'loading-model', progress: next })
     },
 
+    confirmDownload: async () => {
+      const { download } = get()
+      if (!translationModels || !download || download.noSpace) return
+      const answer = await translationModels.download(download.modelId).catch(() => null)
+      if (get().download?.modelId !== download.modelId) return
+      if (answer?.ok === false && answer.code === 'ALREADY_READY') {
+        void run()
+        return
+      }
+      if (answer?.ok === false && answer.code === 'NO_SPACE') {
+        const storage = await translationModels.storageInfo().catch(() => ({ freeBytes: 0 }))
+        set({ download: { ...download, noSpace: { freeBytes: storage.freeBytes } } })
+        return
+      }
+      if (!answer?.ok) return
+      const status = await translationModels.status(download.modelId).catch(() => null)
+      if (get().download?.modelId !== download.modelId) return
+      if (status?.state === 'ready') {
+        void run()
+        return
+      }
+      set({
+        status: 'downloading-model',
+        download: null,
+        modelState: status ?? { modelId: download.modelId, state: 'waiting', totalBytes: download.sizeBytes, doneBytes: 0 },
+      })
+    },
+
+    cancelDownload: async () => {
+      const modelId = get().modelState?.modelId ?? get().routeModelId
+      if (!translationModels || !modelId) return
+      await translationModels.cancel(modelId).catch(() => {})
+      // Back to the prompt ("Nothing was downloaded").
+      if (get().popover) void run()
+    },
+
+    handleModelChange: (status) => {
+      const { popover, routeModelId, status: current } = get()
+      if (!popover || routeModelId !== status.modelId) return
+      if (current === 'downloading-model') {
+        if (status.state === 'ready') {
+          void run()
+          return
+        }
+        if (status.state === 'missing') {
+          // Failed (Retry) or cancelled elsewhere (More → Storage): back to the prompt, with the reason.
+          void run()
+          return
+        }
+        set({ modelState: status })
+      }
+    },
+
     resetForNewBook: (bookId) => {
       get().close()
       set({ sourceLocked: false, sourceLang: FALLBACK_SOURCE, bookId: bookId ?? null })
@@ -515,4 +669,19 @@ export function startTranslationProgress(): void {
   if (progressStarted) return
   progressStarted = true
   translationApi.onProgress((progress) => useTranslationStore.getState().handleProgress(progress))
+  // Spec 020-7 (phone): the host's download line — the route's model becoming ready translates the waiting selection.
+  translationModels?.onChange((status) => useTranslationStore.getState().handleModelChange(status))
+}
+
+/**
+ * Spec 020-7 (T051, FR-018g): "{model} is ready" for a phone download that finished — unless the open panel is the one
+ * waiting for it (it translates instead). `announceOnce` keeps one message per model even when both the store and the
+ * app-wide hook see the same `ready`.
+ */
+export function announcePhoneModelReady(modelId: string): void {
+  const { popover, routeModelId } = useTranslationStore.getState()
+  if (popover && routeModelId === modelId) return
+  const t = getT()
+  const ref = modelDisplayName(modelId)
+  useAppToastStore.getState().announceOnce(`model-ready:${modelId}`, 'reader.tools.translate.modelReady', { name: t(ref.key, ref.params) })
 }

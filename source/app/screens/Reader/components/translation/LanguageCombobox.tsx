@@ -17,6 +17,11 @@ type LanguageComboboxProps = {
   /** Lets the popover know a list is open, so Escape closes the list rather than the popover. */
   onOpenChange?: (open: boolean) => void
   align?: 'left' | 'right'
+  /**
+   * Spec 020-7 (phone): a reason when a language cannot be picked (e.g. "Available on the computer only"); the option is
+   * listed, disabled, with the reason. The computer never passes it.
+   */
+  disabledReason?: (code: string) => string | null
 }
 
 type OptionRow = { key: string; language: TranslationLanguage; group: 'recent' | 'all' }
@@ -36,6 +41,7 @@ export function LanguageCombobox({
   recentCodes = [],
   onOpenChange,
   align = 'left',
+  disabledReason,
 }: LanguageComboboxProps) {
   const t = useT()
   const id = useId()
@@ -83,7 +89,7 @@ export function LanguageCombobox({
   }
 
   const pick = (row: OptionRow | undefined) => {
-    if (!row) return
+    if (!row || disabledReason?.(row.language.code)) return
     closeList(true)
     onChange(row.language.code)
   }
@@ -217,6 +223,7 @@ export function LanguageCombobox({
               const showHeader = index === 0 || rows[index - 1]?.group !== row.group
               const selected = row.language.code === value
               const active = index === activeIndex
+              const reason = disabledReason?.(row.language.code) ?? null
               return (
                 <li key={row.key} role="presentation">
                   {showHeader && !query.trim() ? (
@@ -229,9 +236,10 @@ export function LanguageCombobox({
                     data-index={index}
                     role="option"
                     aria-selected={selected}
+                    aria-disabled={reason ? true : undefined}
                     className={`flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-[12px] ${
                       active ? 'bg-lib-accent-soft text-lib-text-strong' : 'text-lib-text'
-                    }`}
+                    } ${reason ? 'cursor-not-allowed opacity-55' : ''}`}
                     // Keep focus in the search box so the keyboard keeps working after a hover.
                     onMouseDown={(event) => event.preventDefault()}
                     onMouseMove={() => {
@@ -244,6 +252,7 @@ export function LanguageCombobox({
                       {row.language.nativeName !== row.language.name ? (
                         <span className="ml-1.5 text-lib-muted">{row.language.nativeName}</span>
                       ) : null}
+                      {reason ? <span className="block text-[11px] text-lib-muted">{reason}</span> : null}
                     </span>
                     {selected ? (
                       <svg className="size-3.5 shrink-0 text-lib-accent" viewBox="0 0 20 20" fill="currentColor" aria-hidden>

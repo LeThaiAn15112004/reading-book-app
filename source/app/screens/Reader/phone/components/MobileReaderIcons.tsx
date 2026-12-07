@@ -49,6 +49,8 @@ export type MobileReaderIconName =
   | 'textSize'
   | 'formatMore'
   | 'speech'
+  | 'translate'
+  | 'swap'
   | 'play'
   | 'pause'
 
@@ -211,6 +213,14 @@ const PATHS: Record<MobileReaderIconName, ReactNode> = {
       <path d="M16 9c1 .9 1 5.1 0 6M18.3 6.7c2.2 2.2 2.2 8.4 0 10.6" />
     </>
   ),
+  // Spec 020-7: Translate (two glyphs: "A" and a character).
+  translate: (
+    <>
+      <path d="M4 5h8M8 3.5V5M10.5 5c-.6 3.4-2.8 6.2-6 7.7M6.2 8.3c1 1.7 2.6 3.2 4.6 4.2" />
+      <path d="m12 20 3.75-9 3.75 9M13.3 17h4.9" />
+    </>
+  ),
+  swap: <path d="M7 7h12l-3-3M17 17H5l3 3" />,
   play: <path d="M7.5 5.2v13.6a.7.7 0 0 0 1.06.6l11-6.8a.7.7 0 0 0 0-1.2l-11-6.8a.7.7 0 0 0-1.06.6Z" />,
   pause: <path d="M8 5.5v13M16 5.5v13" strokeWidth="2.6" />,
   /** Spec 020-2: Insert text (a caret over the line). */

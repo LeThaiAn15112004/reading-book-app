@@ -494,6 +494,20 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   `typewriterEdit` (tap / Back / Done commit), the input mode picked by the keyboard trial (`typewriterInputMode.ts`:
   `field` = an IME-proof textarea until in-place typing passes on Gboard / Samsung) and never written into the PDF
   (the Mobile store accepts the kind with Main's rule); map in `phone_reader.md` "Typewriter (spec 020-4)".
+  **Translate (spec 020-7, `specs/020-phone-reader-tools/020-7-translate/`)**: the computer's models on the phone, on
+  the device only — transformers.js web + ONNX Runtime WASM (one thread, q8) in a WebView module worker
+  (`platforms/native/translation/`), model files downloaded by the host service `translationModels.*`
+  (`host/translation-models-service.ts`) and served by the loopback route `/models/{token}/…`; the shared
+  `translationStore` asks before any download (`needs-download`), the sheet is the layer `translate`
+  (`MobileTranslationSheet`), Translate is an active tool and a selection-bar button, More → Storage lists the models
+  (`PhoneStorageSettings`). Rules not to "simplify": remote models stay OFF in the worker (`allowRemoteModels = false`,
+  `local_files_only`); a file is hashed against the pinned manifest before it leaves `models/.partial/` and a model is
+  `ready` only when every file verified; only the head of the download line downloads; on the computer a model download
+  outlives the panel through Main's model watchers (FR-018i — the worker parks a loading model, never disposes it).
+  Scripts: `translation:manifest` (regenerates core `config/translation-model-manifest.ts`, never in CI),
+  `spike:translation:main`, `spike:translation:responsiveness`. The multilingual model stays off on the phone until
+  the device trial passes (gate `source/core/tests/config/phone-multilingual-translation-gate.test.ts`). Map in
+  `phone_reader.md` "Translate (spec 020-7)".
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core

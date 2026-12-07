@@ -42,6 +42,8 @@ export interface ActiveMark {
 
 export interface SurfaceSelection {
   text: string
+  /** Spec 020-7: the selection's language hint for Translate (EPUB `lang`, PDF `/Lang`; '' for TXT / Markdown). */
+  lang: string
   /** Mark the selection in one step (FR-015); clears it. */
   mark: (kind: MarkKind, colorHex: string) => void
   /** Mark it as a highlight, then open the mark's panel on its note. */

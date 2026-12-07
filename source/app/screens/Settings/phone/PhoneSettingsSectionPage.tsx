@@ -4,6 +4,7 @@ import { useT } from '../../../i18n'
 import { AboutSettings, AdvancedSettings, AppearanceSettings, PrivacySettings, SettingsPlaceholder } from '../components'
 import type { SettingsSectionId } from '../logic/settingsNavStore'
 import { PhoneSettingsHeader } from './PhoneSettingsHeader'
+import { PhoneStorageSettings } from './PhoneStorageSettings'
 
 export type PhoneSettingsSectionPageProps = {
   section: { id: SettingsSectionId; labelKey: MessageKey }
@@ -23,8 +24,11 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
       return <AdvancedSettings />
     case 'about':
       return <AboutSettings />
+    case 'storage':
+      // Spec 020-7 FR-018f: the phone's own Storage page (translation models), not the computer's.
+      return <PhoneStorageSettings />
     default:
-      // Storage / Notifications / Keyboard are never visible on the phone (FR-010).
+      // Notifications / Keyboard are never visible on the phone (FR-010).
       return <SettingsPlaceholder />
   }
 }

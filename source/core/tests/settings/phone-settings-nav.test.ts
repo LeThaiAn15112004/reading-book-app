@@ -15,7 +15,7 @@ describe('sectionFromParam (spec 014)', () => {
 
   it('returns null for an unknown id or one hidden on this host', () => {
     expect(sectionFromParam('nope', PHONE)).toBeNull()
-    expect(sectionFromParam('storage', PHONE)).toBeNull()
+    expect(sectionFromParam('keyboard', PHONE)).toBeNull()
   })
 
   it('is case-sensitive', () => {

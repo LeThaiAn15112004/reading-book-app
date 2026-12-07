@@ -75,6 +75,7 @@ import { useReaderAnnotations } from '../../logic/reader-core/useReaderAnnotatio
 import { useReaderCore } from '../../logic/reader-core/useReaderCore'
 import { useTxtOpeningReport } from '../../logic/reader-core/useTxtOpeningReport'
 import { currentChapterName, formatPlaceDetail } from '../../logic/readerPlace'
+import { useTranslationStore } from '../../logic/translation/translationStore'
 import { MobileTypewriterDraft } from '../components/MobileTypewriterDraft'
 import { usePhoneReaderChromeStore } from './phoneReaderChromeStore'
 import { usePhoneReadAloudStore } from './phoneReadAloudStore'
@@ -934,10 +935,17 @@ export function useReadingSurface({
           : format === 'txt'
             ? (live.txtSelection?.text ?? null)
             : null
+  const pendingLang =
+    format === 'epub'
+      ? (highlights.selectionMenu?.selection.lang ?? '')
+      : format === 'pdf'
+        ? (pdfSelectionMenu.menu?.selection.lang ?? '')
+        : ''
   const selection: SurfaceSelection | null =
     pendingText !== null && pendingText.trim()
       ? {
           text: pendingText,
+          lang: pendingLang,
           mark: (kind, colorHex) => void markPending(kind, colorHex),
           note: (colorHex) => {
             const id = markPending('highlight', colorHex)
@@ -973,7 +981,21 @@ export function useReadingSurface({
     const pending = textTool ? beginTextMark(textTool) : null
     if (pending) eventsRef.current.onTextMarkRequest(pending)
   }, [pendingKey, markTool, textTool, markStore, markPending, beginTextMark])
-  const shownSelection = markTool || textTool ? null : selection
+
+  // ── Translate tool active (spec 020-7 FR-018d) ───────────────────────────────────────────────────────────────
+  // As a Mark text tool: each finished selection is translated at once (the sheet opens) and no selection bar shows.
+  // The renderers' own Translate-mode paths (spec 011) follow a pointer drag; on the phone a selection is made with a
+  // long press and handles, so the finished pending selection is what is translated, once per selection.
+  const translateTool = activeTool === 'translate'
+  const autoTranslatedRef = useRef<string | null>(null)
+  useEffect(() => {
+    const step = autoMarkStep(autoTranslatedRef.current, pendingKey, translateTool)
+    autoTranslatedRef.current = step.markedKey
+    if (!step.mark || pendingText === null) return
+    useTranslationStore.getState().openForSelection({ text: pendingText, lang: pendingLang })
+    clearSelection()
+  }, [pendingKey, translateTool, pendingText, pendingLang, clearSelection])
+  const shownSelection = markTool || textTool || translateTool ? null : selection
 
   // ── Moving ───────────────────────────────────────────────────────────────────────────────────────────────────
   const atStart =
