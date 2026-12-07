@@ -151,9 +151,11 @@ export async function startMobileBridge(transport: HostTransport): Promise<{ api
   void ctx.bookIndexer.resumeAtStartup().catch((error: unknown) => console.warn('[bridge] book index resume failed', error))
   // Spec 020-5 (T021): the book index trial page (`/spike/book-index`, development builds only) runs its SQL checks
   // through the real Mobile SQL driver. Never set in a release build.
-  if (import.meta.env.DEV) (window as Window & { __readmateDevSql?: unknown }).__readmateDevSql = ctx.db
+  // Trial builds only: development, or `npm run android:trial` (`VITE_READMATE_TRIALS=1`, see `App.tsx`).
+  const trials = import.meta.env.DEV || import.meta.env.VITE_READMATE_TRIALS === '1'
+  if (trials) (window as Window & { __readmateDevSql?: unknown }).__readmateDevSql = ctx.db
   // Spec 020-7 (T038): the translation trial page (`/spike/translation`) unloads the model through the real worker.
-  if (import.meta.env.DEV) (window as Window & { __readmateDevTranslation?: unknown }).__readmateDevTranslation = getTranslationRuntime()
+  if (trials) (window as Window & { __readmateDevTranslation?: unknown }).__readmateDevTranslation = getTranslationRuntime()
   const log: BridgeCallLog = { calls: {}, notAvailable: {} }
   return { api: withCallLog(api, log), log }
 }

@@ -265,7 +265,7 @@ announces it, and D0's pass rule still holds.
 
   Interface text is in the catalogue or `// i18n-ignore: development trial page`.
 - [ ] T039 [US1] Run quickstart **T1** on the trial phone (development build from `npm run android`). Record the device, Android / WebView versions, each run's time, the first-run load time, the peak WebView memory (`adb shell dumpsys meminfo <package>`), pass / fail and the date: in quickstart § Results, in this task and in the parent spec's trial results (SC-011). **If it fails, stop here**: research R14 (fallback re-plan with ML Kit) replaces increments B – D.
-  - Not done here: device trial (T1) for the person with the trial phone; the trial page is `/spike/translation` in a development build.
+  - Not done here: device trial (T1) for the person with the trial phone; the trial page is `/spike/translation` in a trial build (`npm run android:trial`; `npm run android` builds the UI in production mode, without the trial pages).
 
 **Checkpoint A**: T1 passed and recorded; `npm run mobile:test`, `mobile:typecheck:web`, `check:build-split` pass.
 

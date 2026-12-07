@@ -146,7 +146,7 @@ build any more: the apps consume its source through the `@core` alias.
 
 Mobile app (`source/app/platforms/native`, see its `README.md`): `npm run build:web` (WebView UI → `web-dist/`, gitignored,
 then copied into the local-server module), `npm run dev:web` (watch), `npm run dev:mobile` (Expo Go, development only),
-`npm run android` (builds the WebView UI, then the native build with the local server — `expo run:android` alone packages whatever UI is already in `ui-assets/web-ui`), `mobile:typecheck` (Expo host: root `tsconfig.json`),
+`npm run android` (builds the WebView UI, then the native build with the local server — `expo run:android` alone packages whatever UI is already in `ui-assets/web-ui`), `npm run android:trial` (the same with the device trial pages `/spike/translation`, `/spike/book-index`, `/spike/typewriter` — `build-web.mjs --trials`, `VITE_READMATE_TRIALS=1`; never for a release), `mobile:typecheck` (Expo host: root `tsconfig.json`),
 `mobile:typecheck:web` (WebView side: `tsconfig.native.json`), `mobile:test` (vitest: host services, bridge, stores,
 contract fixtures), `mobile:lint` (the native folder keeps its own Expo ESLint config).
 

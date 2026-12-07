@@ -11,6 +11,14 @@ const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(appRoot, 'web-dist')
 const shipped = path.join(appRoot, 'modules', 'local-server', 'ui-assets', 'web-ui')
 const feasibility = process.argv.includes('--feasibility')
+// --trials: the same production build plus the device trial pages (`/spike/translation`, `/spike/book-index`,
+// `/spike/typewriter`; `App.tsx` `TRIALS`). Never for a release: `npm run android` / `build:web` rebuild without them.
+if (process.argv.includes('--trials')) {
+  process.env.VITE_READMATE_TRIALS = '1'
+  console.log('Trial pages ON (/spike/translation, /spike/book-index, /spike/typewriter): not for a release build.')
+} else {
+  delete process.env.VITE_READMATE_TRIALS
+}
 
 await build({
   // The repository root's vite.native.config.ts sets the Vite root (this folder) and the output (web-dist/).

@@ -54,8 +54,10 @@ FR-018h fix is in scope (plan § Computer increment).
 
 ## T1 — FR-023 trial: the computer's model on the phone (FIRST, before increments B – D)
 
-1. Development build. Put `opus-mt-en-vi` on the phone with the development download (the host service without UI,
-   from the dev tools page `/spike/translation`).
+1. Trial build: `npm run android:trial` (the production WebView UI plus the trial pages — `npm run android` builds the
+   UI in production mode, where `/spike/translation` does not exist). Open the page from the computer: `chrome://inspect`
+   → the app's WebView → Console → `location.hash = '#/spike/translation'`. Put `opus-mt-en-vi` on the phone with
+   "Download en → vi" (the host service without UI) and wait for `ready · 100%`.
 2. Airplane mode on. On the dev page, translate the 500-character passage 5 times.
 3. Pass: each result appears ≤ 5 s after the request (SC-009; the first one includes the load into memory, so record
    it separately); the app is never closed; the translation equals the computer's for the same passage (spot check).

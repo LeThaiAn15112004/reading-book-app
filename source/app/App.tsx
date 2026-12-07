@@ -36,17 +36,24 @@ import { ShortcutsBridge } from './shortcuts'
 import { useAdsStore } from './hooks/app/adsStore'
 import { SpikeEpubScreen } from './spikes/epub-engine/SpikeEpubScreen'
 
-/** Spec 020-4: the Typewriter keyboard trial page — development builds only (a release build drops the import). */
-const SpikeTypewriterScreen = import.meta.env.DEV
+/**
+ * Device trial pages: in development, or in a phone UI built with `npm run android:trial` (`build-web.mjs --trials`
+ * sets `VITE_READMATE_TRIALS=1`): `npm run android` builds the WebView UI in production mode, where `DEV` is false.
+ * Any other build drops the imports.
+ */
+const TRIALS = import.meta.env.DEV || import.meta.env.VITE_READMATE_TRIALS === '1'
+
+/** Spec 020-4: the Typewriter keyboard trial page — trial builds only (see `TRIALS`). */
+const SpikeTypewriterScreen = TRIALS
   ? lazy(() => import('./spikes/typewriter-keyboard/SpikeTypewriterScreen').then((m) => ({ default: m.SpikeTypewriterScreen })))
   : null
-/** Spec 020-5 (T021): the book index device trial page — development builds only. */
-const BookIndexTrialPage = import.meta.env.DEV
+/** Spec 020-5 (T021): the book index device trial page — trial builds only. */
+const BookIndexTrialPage = TRIALS
   ? lazy(() => import('./screens/Reader/phone/debug/BookIndexTrialPage').then((m) => ({ default: m.BookIndexTrialPage })))
   : null
 
-/** Spec 020-7 (T038): the translation device trial page — development builds on the phone only. */
-const TranslationTrialPage = import.meta.env.DEV
+/** Spec 020-7 (T038): the translation device trial page — trial builds on the phone only. */
+const TranslationTrialPage = TRIALS
   ? lazy(() => import('./screens/Reader/phone/debug/TranslationTrialPage').then((m) => ({ default: m.TranslationTrialPage })))
   : null
 

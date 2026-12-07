@@ -14,6 +14,7 @@
     "build:web": "node source/app/platforms/native/scripts/build-web.mjs",
     "build:web:feasibility": "node source/app/platforms/native/scripts/build-web.mjs --feasibility",
     "android": "npm run build:web && expo run:android",
+    "android:trial": "node source/app/platforms/native/scripts/build-web.mjs --trials && expo run:android",
     "ios": "npm run build:web && expo run:ios",
     "typecheck": "npm run sdk:typecheck && npm run sdk:typecheck:tests && npm run desktop:typecheck && npm run e2e:typecheck && npm run mobile:typecheck && npm run mobile:typecheck:web",
     "lint": "npm run desktop:lint && npm run mobile:lint",
