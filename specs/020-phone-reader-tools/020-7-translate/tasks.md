@@ -52,8 +52,10 @@ Trials and measurements close the story (**E**).
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `npm run sdk:test`, `npm run mobile:test`, `npm run mobile:typecheck:web`, `npm run typecheck`, `npm run lint` and `npm run check:desktop-baseline` from the repository root, and record any failure that exists before the change in this task (do not fix unrelated ones). Note: a local-only `source/app/platforms/native/ads/ads.config.json` with `enabled: true` makes `ads-config.test.ts` / `app-config.test.ts` fail. That is not caused by 020-7: run with the committed file (`git stash push -- <file>` … `git stash pop`).
+- [X] T001 Run `npm run sdk:test`, `npm run mobile:test`, `npm run mobile:typecheck:web`, `npm run typecheck`, `npm run lint` and `npm run check:desktop-baseline` from the repository root, and record any failure that exists before the change in this task (do not fix unrelated ones). Note: a local-only `source/app/platforms/native/ads/ads.config.json` with `enabled: true` makes `ads-config.test.ts` / `app-config.test.ts` fail. That is not caused by 020-7: run with the committed file (`git stash push -- <file>` … `git stash pop`).
+  - **Baseline (2026-12-07, before 020-7 code)**: lint ✅; `sdk:test` ✅; `mobile:test` 3 failures unrelated to 020-7 (`ads-config` / `app-config` from the local-only `ads.config.json`, `import-audio` "cancel during details reading" flaky); `typecheck` fails with TS2322 in `transcription-service.ts` (166 / 208 / 582) from uncommitted spec 021 / transcription work; `check:desktop-baseline` 1 of 25 fails: "no new or removed migration" (031 of spec 020-5). On the committed 020-7 tree (with the committed `ads.config.json`): typecheck ✅, `sdk:test` 1710 ✅, `mobile:test` 459 ✅, `check:desktop-baseline` 24/25 (only the 031 check).
 - [ ] T002 Build and install a development build on the FR-023 trial phone with `npm run android`. Record in this task the device model, Android version, RAM and the Android System WebView version (`chrome://version` in the WebView, or `adb shell dumpsys package com.google.android.webview | grep versionName`).
+  - Not done here: needs the trial phone (device step for the person running the trials).
 
 ---
 
@@ -61,29 +63,29 @@ Trials and measurements close the story (**E**).
 
 ### Tests first (must fail before their implementation)
 
-- [ ] T003 [P] Create `source/core/tests/app-models/phone-translation.test.ts` for `source/core/src/app-models/phone-translation.ts` (T010):
+- [X] T003 [P] Create `source/core/tests/app-models/phone-translation.test.ts` for `source/core/src/app-models/phone-translation.ts` (T010):
   - `phoneTranslationRoute('en', 'vi', { multilingualAllowed: false })` → `{ kind: 'route' }` with the `Xenova/opus-mt-en-vi` manifest entry;
   - `('vi', 'ja', { multilingualAllowed: false })` → `{ kind: 'computer-only' }`; with `true` → a route on `Xenova/nllb-200-distilled-600M` with the FLORES hints of `resolveTranslationRoute`;
   - an unknown code → `{ kind: 'unsupported' }`; same source and target → `{ kind: 'unsupported' }`;
   - `downloadPrompt(model, { cellular, freeBytes })` → `{ kind: 'ask', sizeBytes, cellular }` when `freeBytes ≥ totalBytes + 200 MB` (200 × 1024 × 1024), else `{ kind: 'no-space', sizeBytes, freeBytes }`;
   - `modelDisplayName('Xenova/opus-mt-en-vi')` → the catalogue names "English → Vietnamese" (through the i18n params, not a literal); `modelDisplayName(NLLB_MODEL_ID)` → the multilingual name key;
   - `MODEL_FILE_SET` equals exactly `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json`, `onnx/encoder_model_quantized.onnx`, `onnx/decoder_model_merged_quantized.onnx`.
-- [ ] T004 [P] Create `source/core/tests/config/translation-model-manifest.test.ts`:
+- [X] T004 [P] Create `source/core/tests/config/translation-model-manifest.test.ts`:
   - every value of `OPUS_PAIRS` (read through `resolveTranslationRoute` over every catalogue pair) and `NLLB_MODEL_ID` has an entry;
   - each entry has `revision` matching `^[0-9a-f]{40}$`, exactly the `MODEL_FILE_SET` files, `sizeBytes` integers ≥ 1, `sha256` matching `^[0-9a-f]{64}$`, and `totalBytes` = the sum of its files;
   - `multilingual` is true only for NLLB;
   - the `Xenova/opus-mt-en-vi` total is between 100 and 115 MB (measured 106.6 MB on 2026-12-06).
-- [ ] T005 [P] Create `source/core/tests/config/phone-multilingual-translation-gate.test.ts`: `defaultFeatures.phoneMultilingualTranslation` is `false` with the message "stays false until the FR-018c trial passes (specs/020-phone-reader-tools/020-7-translate/quickstart.md T2)". Model it on `tests/config/audiobook-transcription-gate.test.ts`.
-- [ ] T006 [P] Extend `source/core/tests/app-models/phone-reader-tools.test.ts` and `phone-reader-chrome.test.ts`:
+- [X] T005 [P] Create `source/core/tests/config/phone-multilingual-translation-gate.test.ts`: `defaultFeatures.phoneMultilingualTranslation` is `false` with the message "stays false until the FR-018c trial passes (specs/020-phone-reader-tools/020-7-translate/quickstart.md T2)". Model it on `tests/config/audiobook-transcription-gate.test.ts`.
+- [X] T006 [P] Extend `source/core/tests/app-models/phone-reader-tools.test.ts` and `phone-reader-chrome.test.ts`:
   - `translate` has kind `'mode'`, `shippedOnPhone: true`, formats `['epub', 'pdf', 'txt', 'md']`, no options;
   - `isModeTool('translate')` is true; `isMarkTool` / `isDrawTool` stay false for it;
   - picking it in the chrome reducer sets `activeTool = 'translate'`, `open-book` resets it, picking another tool replaces it;
   - the new layer `'translate'` opens / closes like the other sheets and is closed first by Back.
-- [ ] T007 [P] Extend the step-timing test in `source/core/tests/perf/` (the file that covers `perf/step-timing.ts`): the flow `'responsiveness'` accepts the steps `'page-turn'`, `'route-change'` and `'translate'`, and a context of `{ host, label }` only.
+- [X] T007 [P] Extend the step-timing test in `source/core/tests/perf/` (the file that covers `perf/step-timing.ts`): the flow `'responsiveness'` accepts the steps `'page-turn'`, `'route-change'` and `'translate'`, and a context of `{ host, label }` only.
 
 ### Implementation
 
-- [ ] T008 Write `source/scripts/translation-model-manifest.mjs` (developer script, never in CI) and add `"translation:manifest": "node source/scripts/translation-model-manifest.mjs"` to `package.json`. It:
+- [X] T008 Write `source/scripts/translation-model-manifest.mjs` (developer script, never in CI) and add `"translation:manifest": "node source/scripts/translation-model-manifest.mjs"` to `package.json`. It:
   - collects every model id from core (`OPUS_PAIRS` through the catalogue + `NLLB_MODEL_ID`) by importing `source/core/src/services/translation/translation-languages.ts` with the repo's alias loader (as the spikes do);
   - for each, GETs `https://huggingface.co/api/models/{id}` (the `sha` = revision) and `https://huggingface.co/api/models/{id}/tree/{sha}?recursive=1`;
   - keeps the `MODEL_FILE_SET` files with `size` and `lfs.oid` (LFS files) or the SHA-256 of the downloaded small JSON files (non-LFS: fetch `resolve/{sha}/{path}` and hash);
@@ -91,10 +93,10 @@ Trials and measurements close the story (**E**).
   - writes `source/core/src/config/translation-model-manifest.ts` (sorted by id, header comment "generated by … on {date}; do not edit") exporting `TRANSLATION_MODEL_MANIFEST: Readonly<Record<string, TranslationModelManifestEntry>>`.
 
   Sends no user data; uses a generic User-Agent.
-- [ ] T009 Run `npm run translation:manifest` and commit the generated `source/core/src/config/translation-model-manifest.ts`. Export it from `source/core/src/config/index.ts`. Declare `TranslationModelManifestEntry = { modelId, revision, multilingual, files: { path, sizeBytes, sha256 }[], totalBytes }` in the same file. T004 passes.
-- [ ] T010 Create `source/core/src/app-models/phone-translation.ts` (pure: no DOM, no timers, no fetch) with `MODEL_FILE_SET`, the `ModelStatus` type (`{ modelId, state: 'missing' | 'waiting' | 'downloading' | 'paused' | 'ready', totalBytes, doneBytes, pausedBecause?: 'background' | 'offline', failed?: { reason: 'hash_mismatch' | 'http_4xx' | 'no_space' }, linePosition?: number }`), `phoneTranslationRoute`, `downloadPrompt` and `modelDisplayName`. Export it from `source/core/src/app-models/index.ts`. T003 passes.
-- [ ] T011 [P] Add `phoneMultilingualTranslation: false` to `FeatureFlags` and `defaultFeatures` in `source/core/src/config/features.ts`, with the comment "020-7 FR-018c: true only after the trial passes (see tests/config/phone-multilingual-translation-gate.test.ts)". Do NOT touch the local-only `audiobookZipImportEnabled` line of the working copy. T005 passes.
-- [ ] T012 [P] In `source/core/src/app-models/phone-reader-tools.ts`:
+- [X] T009 Run `npm run translation:manifest` and commit the generated `source/core/src/config/translation-model-manifest.ts`. Export it from `source/core/src/config/index.ts`. Declare `TranslationModelManifestEntry = { modelId, revision, multilingual, files: { path, sizeBytes, sha256 }[], totalBytes }` in the same file. T004 passes.
+- [X] T010 Create `source/core/src/app-models/phone-translation.ts` (pure: no DOM, no timers, no fetch) with `MODEL_FILE_SET`, the `ModelStatus` type (`{ modelId, state: 'missing' | 'waiting' | 'downloading' | 'paused' | 'ready', totalBytes, doneBytes, pausedBecause?: 'background' | 'offline', failed?: { reason: 'hash_mismatch' | 'http_4xx' | 'no_space' }, linePosition?: number }`), `phoneTranslationRoute`, `downloadPrompt` and `modelDisplayName`. Export it from `source/core/src/app-models/index.ts`. T003 passes.
+- [X] T011 [P] Add `phoneMultilingualTranslation: false` to `FeatureFlags` and `defaultFeatures` in `source/core/src/config/features.ts`, with the comment "020-7 FR-018c: true only after the trial passes (see tests/config/phone-multilingual-translation-gate.test.ts)". Do NOT touch the local-only `audiobookZipImportEnabled` line of the working copy. T005 passes.
+- [X] T012 [P] In `source/core/src/app-models/phone-reader-tools.ts`:
   - add `'mode'` to `PhoneToolKind`;
   - change the row to `tool('translate', 'navigate', ALL, 'mode', true)`;
   - add `isModeTool(id)`;
@@ -102,15 +104,15 @@ Trials and measurements close the story (**E**).
   - add the layer `'translate'`.
 
   T006 passes.
-- [ ] T013 [P] Add the flow `'responsiveness'` and steps `'page-turn' | 'route-change' | 'translate'` to `source/core/src/perf/step-timing.ts` (and its type lists). T007 passes.
-- [ ] T014 [P] Add every 020-7 string to `source/core/src/i18n/catalogue/en/` and `vi/`, with the same shape in both:
+- [X] T013 [P] Add the flow `'responsiveness'` and steps `'page-turn' | 'route-change' | 'translate'` to `source/core/src/perf/step-timing.ts` (and its type lists). T007 passes.
+- [X] T014 [P] Add every 020-7 string to `source/core/src/i18n/catalogue/en/` and `vi/`, with the same shape in both:
   - `reader-phone.ts` → `translate.*`: the sheet, Download / Not now, the prompt with `{pair}` `{size}`, mobile-data line, no-space line, offline line, Waiting / `{percent}%` / Paused (background / offline), Cancel, Retry, "Available on the computer only", the chip's "Translate mode on / off";
   - `settings.ts` → `storage.translationModels.*`: the card title, total "{count} models · {size}" as a `{ one, other }` plural, row states, Remove / Cancel / Retry, the confirmation title + body with `{name}` `{size}`, busy message, empty state;
   - `reader.ts` → `translation.modelReady` "{name} is ready" and `translation.multilingualModel`;
   - `chrome.ts` (or the toast's area) → nothing else.
 
   Follow `specs/012-app-ui-i18n/contracts/glossary.md` (no "bạn"); `npm run sdk:test` (glossary anchors) passes.
-- [ ] T015 Create `source/app/hooks/app/appToastStore.ts` (zustand: `message: { key, params } | null`, `show(key, params)` replaces the current one, auto-clear after 4 000 ms with the timer reset on each show) and `source/app/components/chrome/AppToast.tsx`:
+- [X] T015 Create `source/app/hooks/app/appToastStore.ts` (zustand: `message: { key, params } | null`, `show(key, params)` replaces the current one, auto-clear after 4 000 ms with the timer reset on each show) and `source/app/components/chrome/AppToast.tsx`:
   - `role="status"`, `aria-live="polite"`, text through `useT()`;
   - phone: bottom, above `PhoneNav` / the reader bars and the ad slot, below sheets, with `[data-mobile-host]` rules in `source/app/styles/phone.css`;
   - computer: bottom-centre, above `MiniPlayerBar`.
@@ -134,27 +136,28 @@ there:
 
 ### Increment 0 — measure the computer as it is (SC-009a / SC-009b on the computer)
 
-- [ ] T016 [US1] Record the responsiveness steps with the spec 016 timer (`startStep` from `source/app/hooks/app/stepTimer.ts`; a no-op unless timing is on). In every case the context is `{ host, label }`, never a title / id / path, and the label comes from `localStorage['readmate.devTimingLabel']` (default `'baseline'`).
+- [X] T016 [US1] Record the responsiveness steps with the spec 016 timer (`startStep` from `source/app/hooks/app/stepTimer.ts`; a no-op unless timing is on). In every case the context is `{ host, label }`, never a title / id / path, and the label comes from `localStorage['readmate.devTimingLabel']` (default `'baseline'`).
   - **`page-turn`**: start when the computer's Reader and the phone reader issue a turn (`source/app/screens/Reader/ReaderScreen.tsx` turn handlers; `MobileReaderScreen.tsx` / `logic/usePhonePageGestures.ts`); end on the renderer's next location change (`relocated` / page change callback).
   - **`route-change`**: in `source/app/App.tsx`, from the location change to the next animation frame after the new screen's first render.
   - **`translate`**: in the shared store, from `translationApi.translate` to its result.
-- [ ] T017 [US1] Write `source/app/platforms/electron/spikes/translation/run-responsiveness.mjs` and add `"spike:translation:responsiveness"` to `package.json`, with the same runner line as `spike:import:timing`. It:
+- [X] T017 [US1] Write `source/app/platforms/electron/spikes/translation/run-responsiveness.mjs` and add `"spike:translation:responsiveness"` to `package.json`, with the same runner line as `spike:import:timing`. It:
   - reads `{userData}/logs/timing.jsonl` (Desktop) or a file passed with `--file` (phone lines pulled with `adb`);
   - keeps the flow `responsiveness`, groups by `label` and step, and prints median / max / count;
   - with `--compare baseline,<label>`, exits non-zero when the label's median > 120 % of the baseline median or any single step > baseline max + 500 ms;
   - exits non-zero if any line carries a field other than the allowed ones (no book can be named, as in `run-import-timing.mjs`).
 - [ ] T018 [US1] Run quickstart **D0** on the computer (baseline / translate / download with an OPUS pair and with NLLB). Record the table in quickstart § Results and in this task. If `translate` or `download` fails the pass rule, open the profile (DevTools Performance) and write the cause here. T024 then applies; otherwise mark T024 "not needed".
+  - Not done here: needs the computer run by a person (DevTools Performance); the tooling (T016 / T017) is in place.
 
 ### Increment 1 — the computer: a download no longer waits on the panel (FR-018i; parent FR-017 exception)
 
-- [ ] T019 [US1] Test first: write `source/app/platforms/electron/spikes/translation/run-translation-main.mjs` + `"spike:translation:main"` in `package.json`. It drives the real `translation-service.ts` with a stubbed `node:worker_threads` Worker (scriptable messages) and a fake `WebContents`, and checks:
+- [X] T019 [US1] Test first: write `source/app/platforms/electron/spikes/translation/run-translation-main.mjs` + `"spike:translation:main"` in `package.json`. It drives the real `translation-service.ts` with a stubbed `node:worker_threads` Worker (scriptable messages) and a fake `WebContents`, and checks:
   - (a) after `cancelTranslation(id)` of a request whose model is loading, later `progress` messages for that model still reach the window, up to `ready`;
   - (b) the window that never asked gets nothing;
   - (c) `releaseTranslationWorker()` returns `false` while a model load runs and `true` after `ready`;
   - (d) a load failure clears the watchers.
 
   It must fail before T020.
-- [ ] T020 [US1] In `source/app/platforms/electron/translation/translation-service.ts`:
+- [X] T020 [US1] In `source/app/platforms/electron/translation/translation-service.ts`:
   - add `modelWatchers: Map<string, Set<WebContents>>`, filled in `translate()` with the route's `modelId` and the sender;
   - in `handleWorkerMessage`, a `progress` message with no pending entry goes to the watchers of `message.modelId` (skip destroyed senders);
   - on `ready` (and on an `error` message for a load), clear that model's watchers;
@@ -162,9 +165,9 @@ there:
   - `releaseTranslationWorker()` returns `false` while `loadingModels.size > 0`.
 
   T019 (a)(b)(c)(d) pass.
-- [ ] T021 [US1] In `source/app/platforms/electron/translation/translation.worker.ts`, `serviceFor(modelId)` changes: when the previous `resident` is still `loading`, it is not disposed but moved to `parked: Map<string, LocalTranslationService>`; when its status leaves `loading` (`onStatusChange`), call `unload()` then `dispose()` and remove it from `parked`. A request for a parked model takes it back as `resident`. Extend T019 with a scripted pair switch: (e) the first model's load is not disposed while loading.
-- [ ] T022 [US1] Add approved entries for `translation-service.ts` and `translation.worker.ts` (reason: "020-7 FR-018i — a model download outlives the panel; parent FR-017 exception") to `source/scripts/desktop-main-changes.json`. `npm run check:desktop-baseline` passes.
-- [ ] T023 [US1] Make the shared store, `source/app/screens/Reader/logic/translation/translationStore.ts`, follow every model load:
+- [X] T021 [US1] In `source/app/platforms/electron/translation/translation.worker.ts`, `serviceFor(modelId)` changes: when the previous `resident` is still `loading`, it is not disposed but moved to `parked: Map<string, LocalTranslationService>`; when its status leaves `loading` (`onStatusChange`), call `unload()` then `dispose()` and remove it from `parked`. A request for a parked model takes it back as `resident`. Extend T019 with a scripted pair switch: (e) the first model's load is not disposed while loading.
+- [X] T022 [US1] Add approved entries for `translation-service.ts` and `translation.worker.ts` (reason: "020-7 FR-018i — a model download outlives the panel; parent FR-017 exception") to `source/scripts/desktop-main-changes.json`. `npm run check:desktop-baseline` passes.
+- [X] T023 [US1] Make the shared store, `source/app/screens/Reader/logic/translation/translationStore.ts`, follow every model load:
   - add `modelLoads: Record<string, TranslationLoadProgressState>`;
   - `handleProgress` records EVERY event under `progress.modelId` before the `requestId` filter;
   - `ready` / an error removes the entry;
@@ -173,7 +176,9 @@ there:
 
   In `source/app/screens/Reader/components/translation/TranslationPopover.tsx`, read the progress from `modelLoads` for the current route; the look is unchanged.
 - [ ] T024 [US1] (Only if T018 found a freeze during a translation or a load.) Fix the cause named in T018 in `translation-service.ts` / `translation.worker.ts` / `translationStore.ts`, without changing what Translate does or shows. Add the files to T022's approvals. Otherwise mark this task "not needed (D0 passed)".
+  - Waiting for T018 (only if D0 finds a freeze).
 - [ ] T025 [US1] Run quickstart **D1** (steps 1–4) and `npm run spike:translation:main`, `npm run spike:translation:source`, `npm run spike:reader:toolbar`, `npm run check:desktop-baseline`. Record the results in quickstart § Results.
+  - Automated part (2026-12-07): `spike:translation:main` 5/5 ✅; `spike:translation:responsiveness -- --self-test` ✅; `check:desktop-baseline` 24/25 (only the pre-existing migration-031 check). `spike:translation:source` stops at `no such module: fts5` (node:sqlite without FTS5 on migration 031 — spec 020-5, not 020-7); `spike:reader:toolbar` fails on the audiobook `transcript` rail (uncommitted transcription work, not 020-7). D1 steps 1–4 need a person at the computer.
 
 **Checkpoint (computer)**: on the computer, a download goes on when the panel closes, reopening shows it, the toast
 announces it, and D0's pass rule still holds.
@@ -182,7 +187,7 @@ announces it, and D0's pass rule still holds.
 
 #### Tests first (must fail before their implementation)
 
-- [ ] T026 [P] [US1] Create `source/app/platforms/native/tests/translation-models-service.test.ts` for `host/translation-models-service.ts`, with the fake host fs of `tests/fake-host.ts` + a scriptable fake `fetch` (ranges, 200 instead of 206, 4xx, network error) + a fake lifecycle and network source. One case per row of [contracts/host-translation-models.md](contracts/host-translation-models.md) § Tests:
+- [X] T026 [P] [US1] Create `source/app/platforms/native/tests/translation-models-service.test.ts` for `host/translation-models-service.ts`, with the fake host fs of `tests/fake-host.ts` + a scriptable fake `fetch` (ranges, 200 instead of 206, 4xx, network error) + a fake lifecycle and network source. One case per row of [contracts/host-translation-models.md](contracts/host-translation-models.md) § Tests:
   - validation refusals for `modelId` (`^[A-Za-z0-9-]{1,64}/[A-Za-z0-9._-]{1,96}$`, no `..`), `revision` (`^[0-9a-f]{40}$`), `files` (1–8, only `MODEL_FILE_SET` paths, no duplicates), `sizeBytes` (integer 1 … 2 GiB per file, total ≤ 3 GiB), `sha256` (`^[0-9a-f]{64}$`);
   - the URL is `https://huggingface.co/{modelId}/resolve/{revision}/{path}`;
   - the line order; 4 MiB ranges; resume at the partial length after a re-hash; a `200` on resume restarts the file;
@@ -194,28 +199,29 @@ announces it, and D0's pass rule still holds.
   - `NO_SPACE` (free < remaining + 200 MB);
   - the `changed` events: at most one per 500 ms while downloading, plus one on `ready`;
   - `translation-models.json` is written atomically and read back.
-- [ ] T027 [P] [US1] Create `source/app/platforms/native/tests/translation-bridge.test.ts` for `bridge/translation.ts`, with a fake worker port and a `node:sqlite` overlay store (as the other bridge tests):
+- [X] T027 [P] [US1] Create `source/app/platforms/native/tests/translation-bridge.test.ts` for `bridge/translation.ts`, with a fake worker port and a `node:sqlite` overlay store (as the other bridge tests):
   - `SAME_LANGUAGE`, `UNSUPPORTED_LANGUAGE` (incl. a `computer-only` pair while the flag is false), empty / > 20 000 chars → `INVALID_ARGUMENT`;
   - a model that is not `ready` → `MODEL_LOAD_FAILED` and no worker message;
   - a ready model → the worker's result;
   - `cancel` aborts the worker request; progress after the cancel still reaches `onProgress` with the original `requestId`;
   - `getSourceLanguage` / `setSourceLanguage` with the computer's rules (catalog code only, audiobook refused, `null` forgets, other `reading_state_json` keys untouched).
-- [ ] T028 [P] [US1] Create `source/app/platforms/native/tests/translation-models-adapter.test.ts` for `bridge/translation-models.ts`:
+- [X] T028 [P] [US1] Create `source/app/platforms/native/tests/translation-models-adapter.test.ts` for `bridge/translation-models.ts`:
   - `download(modelId)` sends the core manifest entry unchanged;
   - `remove` is refused with `busy` while a translation with that model runs, and otherwise asks the worker to `release(modelId)` BEFORE calling the host;
   - `onChange` relays host events.
 
 #### Implementation
 
-- [ ] T029 [US1] In Kotlin `LoopbackServer.kt`, add the route `GET /models/{token}/{org}/{name}/{file…}`. Matched on the raw path, it serves only final files under `{documents}/models/` (never `.partial`), with the existing `sendRanged` (`206` / `416`), `Cache-Control: no-store`, and `application/json` for `.json`, else `application/octet-stream`. Rules:
+- [X] T029 [US1] In Kotlin `LoopbackServer.kt`, add the route `GET /models/{token}/{org}/{name}/{file…}`. Matched on the raw path, it serves only final files under `{documents}/models/` (never `.partial`), with the existing `sendRanged` (`206` / `416`), `Cache-Control: no-store`, and `application/json` for `.json`, else `application/octet-stream`. Rules:
   - a wrong token → `403`;
   - `{org}` / `{name}` must match `[A-Za-z0-9._-]+` and not be `.` / `..`;
   - `{file…}` must be one of the six `MODEL_FILE_SET` paths (literal copy, with a comment naming core `phone-translation.ts`);
   - a missing file → `404`.
+  - Kotlin unit tests (`:local-server:testDebugUnitTest`) 15/15 ✅ incl. two model-route tests; iOS answers 404 for `/models/…`.
 
   `LocalServerModule.kt` passes the documents root, as for books. Confirm the iOS server answers `404` for `/models/…` (it is not built).
-- [ ] T030 [US1] Create `source/app/platforms/native/host/translation-models-file.ts`: read / write `{documents}/translation-models.json` (version 1, shape in the contract) atomically (write a temp file, then rename), tolerate a missing / corrupt file (→ empty), and on read downgrade a `ready` entry whose files are missing or of the wrong size to `missing`.
-- [ ] T031 [US1] Create `source/app/platforms/native/host/translation-models-service.ts` for the requests `translationModels.list | status | download | cancel | remove`, validated exactly as T026. It:
+- [X] T030 [US1] Create `source/app/platforms/native/host/translation-models-file.ts`: read / write `{documents}/translation-models.json` (version 1, shape in the contract) atomically (write a temp file, then rename), tolerate a missing / corrupt file (→ empty), and on read downgrade a `ready` entry whose files are missing or of the wrong size to `missing`.
+- [X] T031 [US1] Create `source/app/platforms/native/host/translation-models-service.ts` for the requests `translationModels.list | status | download | cancel | remove`, validated exactly as T026. It:
   - keeps the line in `translation-models.json`;
   - downloads only the head: 4 MiB `Range` fetches appended to `models/.partial/{org}/{name}/{file}`, incremental `Sha256` from `host/sha256.ts`, re-hash of an existing partial file before resuming;
   - moves a verified file to `models/{org}/{name}/{file}`;
@@ -225,8 +231,8 @@ announces it, and D0's pass rule still holds.
   - resumes the head at start-up.
 
   T026's non-lifecycle cases pass.
-- [ ] T032 [US1] Register the service and the event `translationModels` in `source/app/platforms/native/host/host-runtime.ts` and `host/protocol.ts`, following `readAloud` / `audio`. Without the local-server module (Expo Go), answer `NOT_AVAILABLE_ON_PLATFORM`.
-- [ ] T033 [P] [US1] Create `source/app/platforms/native/translation/web-translation-engine.ts`, a `TranslationEngineLoader` built on `@huggingface/transformers` (web build). It sets:
+- [X] T032 [US1] Register the service and the event `translationModels` in `source/app/platforms/native/host/host-runtime.ts` and `host/protocol.ts`, following `readAloud` / `audio`. Without the local-server module (Expo Go), answer `NOT_AVAILABLE_ON_PLATFORM`.
+- [X] T033 [P] [US1] Create `source/app/platforms/native/translation/web-translation-engine.ts`, a `TranslationEngineLoader` built on `@huggingface/transformers` (web build). It sets:
   - `env.allowRemoteModels = false`, `env.allowLocalModels = true`, `env.useBrowserCache = false`;
   - `env.localModelPath = {baseUrl}/models/{token}/`;
   - `env.backends.onnx.wasm.wasmPaths` = the bundled `ort-wasm-simd-threaded.mjs` / `.wasm` URLs;
@@ -234,22 +240,24 @@ announces it, and D0's pass rule still holds.
   - and loads with `pipeline('translation', modelId, { dtype: 'q8', device: 'wasm' })`.
 
   The engine's `translate` / `dispose` match the computer's `TransformersTranslationEngine` (same `max_new_tokens`, `src_lang` / `tgt_lang` only for multilingual). Takes no book data at construction.
-- [ ] T034 [US1] Create `source/app/platforms/native/translation/translation.worker.ts` (module worker):
+- [X] T034 [US1] Create `source/app/platforms/native/translation/translation.worker.ts` (module worker):
   - one core `LocalTranslationService` per model, `idleUnloadMs: 300_000`, one resident model, a parked load like T021;
   - messages `translate { id, text, route }`, `cancel { id }`, `release { modelId }` (dispose, then answer), `unloadIdle` (unload a model with no pending request);
   - posts progress with the first requester's id, as on the computer.
 
   Started lazily on the first translation from `bridge/translation.ts` with `new Worker(new URL('../translation/translation.worker.ts', import.meta.url), { type: 'module' })`, as `indexing/count-part.ts` does.
-- [ ] T035 [US1] In the root `vite.native.config.ts`, make the WebView build ship `node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs` and `.wasm` as hashed assets and pass their URLs to T033 (Vite `?url` imports of the two files). Keep `@huggingface/transformers` out of the initial chunk: only the worker imports it. Run `npm run build:web` and `npm run check:build-split`: no translation worker or transformers code in the Desktop bundle, no `onnxruntime-node` in the WebView bundle. Record the `web-dist` size difference in this task.
-- [ ] T036 [US1] Create `source/app/platforms/native/bridge/translation.ts`, the phone `translation` group with the `DesktopApi['translation']` shape:
+- [X] T035 [US1] In the root `vite.native.config.ts`, make the WebView build ship `node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs` and `.wasm` as hashed assets and pass their URLs to T033 (Vite `?url` imports of the two files). Keep `@huggingface/transformers` out of the initial chunk: only the worker imports it. Run `npm run build:web` and `npm run check:build-split`: no translation worker or transformers code in the Desktop bundle, no `onnxruntime-node` in the WebView bundle. Record the `web-dist` size difference in this task.
+  - Done (2026-12-07): `onnxruntime-web/webgpu` is aliased to ONNX Runtime's WASM-only bundle in the WebView build (the WebGPU bundle would ship the 27 MB `asyncify` WASM); `ort-wasm-simd-threaded.mjs` (24 kB) + `.wasm` (14.3 MB, 3.7 MB gzip) are hashed assets imported with `?url` by the worker only; `transformers.web` (538 kB) and `translation.worker` (225 kB) are chunks referenced only by the worker. `web-dist`: 13 096 379 → 28 231 661 bytes (+15.1 MB, almost all the WASM binary). `check:build-split` ✅; no `onnxruntime-node` in the WebView bundle.
+- [X] T036 [US1] Create `source/app/platforms/native/bridge/translation.ts`, the phone `translation` group with the `DesktopApi['translation']` shape:
   - pre-checks as Main (`SAME_LANGUAGE`, `UNSUPPORTED_LANGUAGE` through `phoneTranslationRoute` with `defaultFeatures.phoneMultilingualTranslation`, `sanitizeTranslationInput`, 20 000 chars);
   - host `status` ≠ `ready` → `MODEL_LOAD_FAILED`;
   - otherwise the worker;
   - progress relayed with the original `requestId`.
+  - `bridge/stub.ts` (the Expo Go stand-in without a host channel) keeps `translation` in its feature groups: removing it would make `window.api.translation` undefined there and crash the reader; with no host there is nothing to translate anyway.
 
   Add `getTranslationSource` / `setTranslationSource` to `source/app/platforms/native/stores/overlay-store.ts`, using the shared `selectTranslationSource` / `patchTranslationSource` statements with the computer's rules. Replace `unavailableGroup('translation')` in `source/app/platforms/native/bridge/index.ts` (and drop `'translation'` from `bridge/stub.ts`). T027 passes.
-- [ ] T037 [US1] Create `source/app/platforms/native/bridge/translation-models.ts` (the `TranslationModelsAdapter` of the contract; `networkInfo` / `storageInfo` may answer fixed values until T041), `source/app/platforms/translationModels.native.ts` (re-export) and `source/app/platforms/translationModels.electron.ts` (`export const translationModels: TranslationModelsAdapter | null = null`). Put the adapter type in a shared file under `source/app/platforms/` (no suffix). `npm run check:platform-adapters` passes, and T028 passes.
-- [ ] T038 [US1] Create the development trial page `source/app/screens/Reader/phone/debug/TranslationTrialPage.tsx`. It is registered in `source/app/App.tsx` as `/spike/translation` only when `import.meta.env.DEV` and the phone host, like `BookIndexTrialPage`. It has:
+- [X] T037 [US1] Create `source/app/platforms/native/bridge/translation-models.ts` (the `TranslationModelsAdapter` of the contract; `networkInfo` / `storageInfo` may answer fixed values until T041), `source/app/platforms/translationModels.native.ts` (re-export) and `source/app/platforms/translationModels.electron.ts` (`export const translationModels: TranslationModelsAdapter | null = null`). Put the adapter type in a shared file under `source/app/platforms/` (no suffix). `npm run check:platform-adapters` passes, and T028 passes.
+- [X] T038 [US1] Create the development trial page `source/app/screens/Reader/phone/debug/TranslationTrialPage.tsx`. It is registered in `source/app/App.tsx` as `/spike/translation` only when `import.meta.env.DEV` and the phone host, like `BookIndexTrialPage`. It has:
   - "Download en → vi" / "Download NLLB" (calls `translationModels.download`, shows % and state);
   - a text box prefilled empty (the tester pastes the 500-character passage);
   - "Translate × 5" (en → vi or vi → ja) showing each run's ms and the first-run load ms;
@@ -257,6 +265,7 @@ announces it, and D0's pass rule still holds.
 
   Interface text is in the catalogue or `// i18n-ignore: development trial page`.
 - [ ] T039 [US1] Run quickstart **T1** on the trial phone (development build from `npm run android`). Record the device, Android / WebView versions, each run's time, the first-run load time, the peak WebView memory (`adb shell dumpsys meminfo <package>`), pass / fail and the date: in quickstart § Results, in this task and in the parent spec's trial results (SC-011). **If it fails, stop here**: research R14 (fallback re-plan with ML Kit) replaces increments B – D.
+  - Not done here: device trial (T1) for the person with the trial phone; the trial page is `/spike/translation` in a development build.
 
 **Checkpoint A**: T1 passed and recorded; `npm run mobile:test`, `mobile:typecheck:web`, `check:build-split` pass.
 

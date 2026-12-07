@@ -134,6 +134,31 @@ export const en = {
     externalLink: 'Links to other sites do not open in this release.',
     formatUnsupported: 'This book’s format does not open on the phone.',
   },
+  /** Spec 020-7: Translate on the phone (`contracts/phone-translate-ui.md`). */
+  translate: {
+    action: 'Translate',
+    sheet: 'Translation',
+    close: 'Close translation',
+    source: 'Selected text',
+    prompt:
+      'To translate {pair}, download its language model ({size}). It stays on this phone and can be removed in More → Storage.',
+    mobileData: 'You are on mobile data.',
+    noSpace: 'Not enough free space ({free} free, {size} needed).',
+    offline: 'A download is needed. Connect to the internet to download {pair} ({size}).',
+    download: 'Download',
+    notNow: 'Not now',
+    waiting: '{pair}: waiting',
+    progress: '{pair}: {percent}%',
+    pausedBackground: '{pair}: paused — continues when you are back in the app',
+    pausedOffline: '{pair}: paused — continues when you are back online',
+    downloadFailed: 'The download of {pair} failed.',
+    notNowHint: 'Nothing was downloaded.',
+    cancel: 'Cancel download',
+    retry: 'Retry',
+    computerOnly: 'Available on the computer only',
+    modeOn: 'Translate mode on',
+    modeOff: 'Translate mode off',
+  },
   /** Spec 020-6: Read Aloud on the phone (`contracts/phone-read-aloud-ui.md` "Strings"). */
   readAloud: {
     start: 'Read aloud',

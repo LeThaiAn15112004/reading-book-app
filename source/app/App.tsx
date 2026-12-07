@@ -1,6 +1,9 @@
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Suspense, lazy, useEffect, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
 import { ImportQueueCard } from './components/import/ImportQueueCard'
+import { AppToast } from './components/chrome/AppToast'
+import { timeRouteChange } from './hooks/app/responsivenessTiming'
+import { startTranslationProgress } from './screens/Reader/logic/translation/translationStore'
 import { MiniPlayerBar } from './components/audio/MiniPlayerBar'
 import { startMiniPlayerSync } from './screens/AudioBook/logic/miniPlayerSync'
 import { startMediaSessionBridge } from './screens/AudioBook/logic/mediaSessionBridge'
@@ -22,7 +25,7 @@ import {
   SessionFlushBridge,
   useImmersiveReading,
 } from './components/chrome'
-import { isFeatureAvailable } from './platforms/host'
+import { isFeatureAvailable, isMobileHost } from './platforms/host'
 import { announceUiReady } from './platforms/ui-ready'
 import { LibraryScreen } from './screens/Library/LibraryScreen'
 import { ReaderRoute } from './screens/ReaderRoute'
@@ -41,6 +44,11 @@ const BookIndexTrialPage = import.meta.env.DEV
   ? lazy(() => import('./screens/Reader/phone/debug/BookIndexTrialPage').then((m) => ({ default: m.BookIndexTrialPage })))
   : null
 
+/** Spec 020-7 (T038): the translation device trial page — development builds on the phone only. */
+const TranslationTrialPage = import.meta.env.DEV
+  ? lazy(() => import('./screens/Reader/phone/debug/TranslationTrialPage').then((m) => ({ default: m.TranslationTrialPage })))
+  : null
+
 function AppChromeFrame({ children }: { children: ReactNode }) {
   const { immersive } = useImmersiveReading()
   // Spec 016: the import queue runs for the whole app session (and restores the phone's saved queue).
@@ -51,6 +59,8 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
   useEffect(() => {
     void startImportQueue()
   }, [])
+  // Spec 020-7 FR-018i: translation model loads are followed for the whole session ("{model} is ready" on any screen).
+  useEffect(() => startTranslationProgress(), [])
   // Spec 018: the listening session reaches Main (floating window, tray) for the whole app session — Desktop only.
   useEffect(() => startMiniPlayerSync(), [])
   // Spec 018 US3: the same session in the system's media controls (media flyout, media keys).
@@ -90,11 +100,27 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
         <MiniPlayerBar />
         {/* Spec 016: background import progress — above every route, inside the content area (clear of PhoneNav). */}
         <ImportQueueCard />
+        {/* Spec 020-7 (R9): the app-wide message ("{model} is ready"), on every screen. */}
+        <AppToast />
       </div>
       {/* Phone tab bar: after the content, so it stays fixed at the bottom while the screen scrolls (FR-021). */}
       {isFeatureAvailable('desktopChrome') ? null : <PhoneNav />}
     </div>
   )
+}
+
+/**
+ * Spec 020-7 (R13): developer timing of a screen change, from the render that sees the new route (this bridge renders
+ * before the routes) to the next animation frame. A no-op unless timing is on.
+ */
+function RouteTimingBridge() {
+  const { pathname } = useLocation()
+  const lastRef = useRef<string | null>(null)
+  if (lastRef.current !== pathname) {
+    if (lastRef.current !== null) timeRouteChange()
+    lastRef.current = pathname
+  }
+  return null
 }
 
 /** Once the first route after the boot splash is on screen, the phone host may hide its system splash. */
@@ -121,6 +147,7 @@ function App() {
               <ReaderChromeMenuProvider>
                 <ImmersiveReadingProvider>
                   <UiReadyBridge />
+                  <RouteTimingBridge />
                   <SessionFlushBridge />
                   <ReminderNavigationBridge />
                   <ShortcutsBridge />
@@ -148,6 +175,16 @@ function App() {
                           element={
                             <Suspense fallback={null}>
                               <BookIndexTrialPage />
+                            </Suspense>
+                          }
+                        />
+                      ) : null}
+                      {TranslationTrialPage && isMobileHost() ? (
+                        <Route
+                          path="/spike/translation"
+                          element={
+                            <Suspense fallback={null}>
+                              <TranslationTrialPage />
                             </Suspense>
                           }
                         />

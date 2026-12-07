@@ -296,6 +296,7 @@ export {
   autoMarkStep,
   fixDialogStillNeeded,
   isDrawTool,
+  isModeTool,
   isMarkTool,
   longPressAction,
   rowTapAction,
@@ -457,3 +458,18 @@ export {
   type NetworkFailureKind,
   type NetworkVerdict,
 } from './network-failure.js'
+// Spec 020-7: Translate on the phone
+export {
+  DOWNLOAD_SPACE_MARGIN_BYTES,
+  MODEL_FILE_SET,
+  downloadPrompt,
+  modelDisplayName,
+  modelPercent,
+  phoneTranslationRoute,
+  type DownloadPrompt,
+  type ModelFailureReason,
+  type ModelName,
+  type ModelState,
+  type ModelStatus,
+  type PhoneTranslationRoute,
+} from './phone-translation.js'

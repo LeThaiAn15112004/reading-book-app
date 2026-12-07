@@ -11,7 +11,8 @@ import { createAudioService } from '../host/audio-service'
 import { FakeAudioPort } from './fake-audio-port'
 import { createFileService, type ByteReader, type HostFs, type PickedDocument } from '../host/file-service'
 import { RPC_VERSION, type BootValues, type HostEvent, type ImportProgressPayload } from '../host/protocol'
-import { createRpcDispatcher } from '../host/rpc'
+import { createRpcDispatcher, type ServiceTable } from '../host/rpc'
+import type { TranslationGroupOptions } from '../bridge/translation'
 import { createSqlService, type SqlEngine, type SqlEngineConnection, type SqlParam } from '../host/sql-service'
 import { createMobileApi, prepareMobileStorage, type DesktopApi } from '../bridge'
 import { MOBILE_MIGRATIONS_WITHOUT_FTS } from './migrate-without-fts'
@@ -186,6 +187,10 @@ export interface FakeHostOptions {
   /** Expo Go mode: no local server, `files.readChunk` / `files.readCover`. Default true. */
   devChunks?: boolean
   fs?: MemoryFs
+  /** Spec 020-7: a fake translation worker for the phone `translation` group. */
+  translation?: TranslationGroupOptions
+  /** Extra host services (e.g. a fake `translationModels`). */
+  services?: ServiceTable
 }
 
 export interface FakeHost {
@@ -244,6 +249,7 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
         openUrl: async () => {},
         onReaderOpening: (opening) => gate.set(opening),
       }),
+      ...options.services,
     },
   })
   const transport: HostTransport = {
@@ -260,7 +266,7 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
   }
   const boot: BootValues = { v: 1, platform: 'android', osVersion: '15', appVersion: '1.0.0', baseUrl: null, token: null, devChunks }
   const client = createHostClient(transport, testUuid)
-  const { api, ctx } = createMobileApi({ client, boot, newId: testUuid, autoIndex: false })
+  const { api, ctx } = createMobileApi({ client, boot, newId: testUuid, autoIndex: false, translation: options.translation })
   await prepareMobileStorage(ctx, MOBILE_MIGRATIONS_WITHOUT_FTS)
   return {
     api,

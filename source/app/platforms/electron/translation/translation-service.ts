@@ -29,6 +29,34 @@ type Pending = {
 let worker: Worker | null = null
 const pending = new Map<string, Pending>()
 
+/**
+ * Spec 020-7 FR-018i (parent FR-017 exception): a model download outlives the panel. Every window that asked for a model
+ * watches its load: progress keeps reaching it after its request was cancelled (panel closed, another selection, another
+ * language, book closed), until `ready` or a load failure. A window that never asked gets nothing.
+ */
+const modelWatchers = new Map<string, Set<WebContents>>()
+/** Models being downloaded / loaded now (from the progress statuses): the worker must not be stopped under them. */
+const loadingModels = new Set<string>()
+/** Request id → its model, kept until the worker answers (also after a cancel), to tell which load failed. */
+const requestModels = new Map<string, string>()
+/** Codes of a request that failed because its model could not be loaded. */
+const LOAD_FAILURES: ReadonlySet<TranslationErrorCode> = new Set<TranslationErrorCode>([
+  'MODEL_LOAD_FAILED',
+  'NETWORK_UNAVAILABLE',
+  'WORKER_FAILED',
+])
+
+function watchModel(modelId: string, sender: WebContents): void {
+  const watchers = modelWatchers.get(modelId) ?? new Set<WebContents>()
+  watchers.add(sender)
+  modelWatchers.set(modelId, watchers)
+}
+
+function clearModel(modelId: string): void {
+  modelWatchers.delete(modelId)
+  loadingModels.delete(modelId)
+}
+
 function fail(code: TranslationErrorCode, message: string): TranslateResultDto {
   return { state: 'error', code, message }
 }
@@ -36,17 +64,45 @@ function fail(code: TranslationErrorCode, message: string): TranslateResultDto {
 function failAllPending(message: string): void {
   for (const entry of pending.values()) entry.resolve(fail('WORKER_FAILED', message))
   pending.clear()
+  // The worker is gone: so are its loads.
+  modelWatchers.clear()
+  loadingModels.clear()
+  requestModels.clear()
+}
+
+function handleProgress(message: Extract<TranslationWorkerMessage, { type: 'progress' }>): void {
+  const { modelId, event } = message
+  const targets = new Set<WebContents>(modelWatchers.get(modelId) ?? [])
+  const entry = pending.get(message.id)
+  if (entry) targets.add(entry.sender)
+  // A load nobody waits on or watches (it failed, or its window closed) is not tracked: it cannot block a removal.
+  if (targets.size === 0) {
+    loadingModels.delete(modelId)
+    return
+  }
+  if (event.status === 'ready') loadingModels.delete(modelId)
+  else loadingModels.add(modelId)
+  const progress: TranslationProgressDto = { requestId: message.id, modelId, ...event }
+  for (const sender of targets) {
+    if (!sender.isDestroyed()) sender.send(TranslationChannels.progress, progress)
+  }
+  if (event.status === 'ready') clearModel(modelId)
 }
 
 function handleWorkerMessage(message: TranslationWorkerMessage): void {
-  const entry = pending.get(message.id)
-  if (!entry) return
   if (message.type === 'progress') {
-    if (entry.sender.isDestroyed()) return
-    const progress: TranslationProgressDto = { requestId: message.id, modelId: message.modelId, ...message.event }
-    entry.sender.send(TranslationChannels.progress, progress)
+    handleProgress(message)
     return
   }
+  const modelId = requestModels.get(message.id)
+  requestModels.delete(message.id)
+  if (modelId !== undefined) {
+    // A result means the model is in memory; a load failure ends the load (FR-018i: the watchers stop there).
+    if (message.type === 'result') loadingModels.delete(modelId)
+    else if (LOAD_FAILURES.has(message.code)) clearModel(modelId)
+  }
+  const entry = pending.get(message.id)
+  if (!entry) return
   pending.delete(message.id)
   entry.resolve(
     message.type === 'result'
@@ -62,10 +118,11 @@ export function getTranslationModelsDir(): string {
 
 /**
  * Stop the idle worker so no loaded model keeps its files in use (before removing a model). The
- * next translation respawns it. Returns false while a translation is pending.
+ * next translation respawns it. Returns false while a translation is pending, and (020-7 FR-018i) while a model is
+ * being downloaded / loaded — even one whose request was cancelled — so removing another model never kills a download.
  */
 export function releaseTranslationWorker(): boolean {
-  if (pending.size > 0) return false
+  if (pending.size > 0 || loadingModels.size > 0) return false
   const current = worker
   worker = null
   if (current) void current.terminate()
@@ -119,10 +176,13 @@ export function translate(request: TranslateRequestDto, sender: WebContents): Pr
 
   return new Promise<TranslateResultDto>((resolve) => {
     pending.set(requestId, { resolve, sender })
+    requestModels.set(requestId, route.modelId)
+    watchModel(route.modelId, sender)
     try {
       post({ type: 'translate', id: requestId, text: clean, route })
     } catch (err) {
       pending.delete(requestId)
+      requestModels.delete(requestId)
       resolve(fail('WORKER_FAILED', err instanceof Error ? err.message : String(err)))
     }
   })
@@ -141,6 +201,8 @@ export function cancelTranslationsFor(sender: WebContents): void {
   for (const [id, entry] of pending) {
     if (entry.sender === sender) cancelTranslation(id)
   }
+  // A closed window stops watching its loads (the load itself goes on).
+  for (const watchers of modelWatchers.values()) watchers.delete(sender)
 }
 
 /** Stop the worker on app quit so ONNX threads can't outlive the process. */

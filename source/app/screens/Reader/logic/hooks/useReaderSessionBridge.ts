@@ -10,6 +10,7 @@ import {
   type SessionLatestSnapshot,
 } from '../session/useReadingSessionAutosave'
 import { getT } from '../../../../i18n'
+import { endPageTurn } from '../../../../hooks/app/responsivenessTiming'
 
 /**
  * Spec 023: the save that ran when the Reader left its book by any way other than `leaveToLibrary` (Android Back,
@@ -96,6 +97,7 @@ export function useReaderSessionBridge({
 
   const handleEpubLocationChange = useCallback(
     (location: CfiLocation) => {
+      endPageTurn()
       const latest = getLatestSessionSnapshot()
       const readingPrefs = prefsRef.current
       const nav = epubApiRef.current?.getNavState()
@@ -132,6 +134,7 @@ export function useReaderSessionBridge({
     (state: PdfNavState) => {
       if (state.pageTotal <= 0 || lastPdfPageRef.current === state.pageCurrent) return
       lastPdfPageRef.current = state.pageCurrent
+      endPageTurn()
       const latest = getLatestSessionSnapshot()
       noteLocation(new PageRectLocation(state.pageCurrent), pdfSessionMeta(state), latest?.theme ?? {})
     },
@@ -141,6 +144,7 @@ export function useReaderSessionBridge({
   /** TXT scrolled to a new top line: the position is a text offset; the autosave debounces. */
   const handleTxtLocation = useCallback(
     (offset: number, textLength: number) => {
+      endPageTurn()
       const latest = getLatestSessionSnapshot()
       noteLocation(
         txtReadingLocation(offset, textLength),
@@ -154,6 +158,7 @@ export function useReaderSessionBridge({
   /** Markdown scrolled to a new top line: the position is a (piece, offset) text point; the autosave debounces. */
   const handleMdLocation = useCallback(
     (point: MdPoint) => {
+      endPageTurn()
       const latest = getLatestSessionSnapshot()
       noteLocation(mdReadingLocation(point), latest?.meta ?? txtSessionMeta(0), latest?.theme ?? {})
     },

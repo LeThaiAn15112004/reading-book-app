@@ -26,6 +26,11 @@ export const en = {
     recent: 'Recent',
     allLanguages: 'All languages',
     noMatch: 'No language matches “{query}”',
+    /** Spec 020-7: a translation model's name (`modelDisplayName`) and the app-wide "ready" message. */
+    pairName: '{source} → {target}',
+    multilingualModel: 'Multilingual model',
+    unknownModel: '{id}',
+    modelReady: '{name} is ready',
     errors: {
       network:
         'Couldn’t download the translation model. Check the internet connection — after the first download, translation works offline.',

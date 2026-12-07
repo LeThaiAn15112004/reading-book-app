@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import {
   findTranslationLanguage,
+  modelDisplayName,
   normalizeTranslationLanguage,
   resolveTranslationRoute,
   resolveTranslationSource,
@@ -11,6 +12,8 @@ import { createWebSpeechEngine } from '../../../../components/reader/tts/webSpee
 import { useReadAloudStore } from '../readAloud/readAloudStore'
 import { clampPanelSize, type PanelPosition, type PanelSize } from '../floatingPanel/panelGeometry'
 import { getT } from '../../../../i18n'
+import { useAppToastStore } from '../../../../hooks/app/appToastStore'
+import { startResponsiveness } from '../../../../hooks/app/stepTimer'
 
 export type TranslationStatus = 'idle' | 'loading-model' | 'translating' | 'done' | 'error'
 
@@ -119,6 +122,23 @@ function targetFor(source: string, preferred: string): string {
   return source === 'en' ? 'vi' : 'en'
 }
 
+/** A request that failed with one of these failed because its model could not be loaded. */
+const LOAD_FAILURE_CODES: ReadonlySet<TranslationErrorCode> = new Set<TranslationErrorCode>([
+  'MODEL_LOAD_FAILED',
+  'NETWORK_UNAVAILABLE',
+  'WORKER_FAILED',
+])
+
+function withoutLoad(
+  loads: Record<string, TranslationLoadProgressState>,
+  modelId: string,
+): Record<string, TranslationLoadProgressState> {
+  if (!(modelId in loads)) return loads
+  const next = { ...loads }
+  delete next[modelId]
+  return next
+}
+
 let ttsEngine: TtsEngine | null = null
 function tts(): TtsEngine {
   ttsEngine ??= createWebSpeechEngine()
@@ -149,8 +169,15 @@ type TranslationState = TranslationContext & {
   multilingual: boolean
   result: string | null
   error: { code: TranslationErrorCode; message: string } | null
-  /** Id of the in-flight request; progress/results for any other id are stale and dropped. */
+  /** Id of the in-flight request; results for any other id are stale and dropped. */
   requestId: string | null
+  /** The model of the current request's route (null when none runs): its load is what the panel shows. */
+  routeModelId: string | null
+  /**
+   * Spec 020-7 FR-018i / FR-018e: every model load in progress, fed by EVERY progress event whatever its request — a
+   * download goes on after the panel closed, and reopening Translate for the same pair shows it. Removed on `ready`.
+   */
+  modelLoads: Record<string, TranslationLoadProgressState>
   speaking: boolean
   /** Where the user last dragged the panel to — null = default (centered). Not a per-book value
    *  (a layout preference), so `resetForNewBook` leaves it. */
@@ -206,7 +233,20 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
   const cancelInFlight = () => {
     const { requestId } = get()
     if (requestId) void translationApi.cancel(requestId).catch(() => {})
-    set({ requestId: null })
+    set({ requestId: null, routeModelId: null })
+  }
+
+  /** A load finished: announce it app-wide unless the open panel is the one waiting for it (FR-018f / FR-018i). */
+  const announceReady = (modelId: string, load: TranslationLoadProgressState | undefined) => {
+    // A load from the local cache is not a download: nothing to announce.
+    if (!load?.downloading) return
+    const { popover, routeModelId } = get()
+    if (popover && routeModelId === modelId) return
+    const t = getT()
+    const ref = modelDisplayName(modelId)
+    useAppToastStore.getState().announceOnce(`model-ready:${modelId}`, 'reader.tools.translate.modelReady', {
+      name: t(ref.key, ref.params),
+    })
   }
 
   const run = async () => {
@@ -217,15 +257,21 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
 
     const route = resolveTranslationRoute(sourceLang, targetLang)
     const requestId = crypto.randomUUID()
+    const routeModelId = route?.modelId ?? null
+    // FR-018i: a load of this model already running (started by an earlier request) shows at once.
+    const running = routeModelId ? get().modelLoads[routeModelId] : undefined
     set({
       requestId,
-      status: 'translating',
-      progress: null,
+      routeModelId,
+      status: running ? 'loading-model' : 'translating',
+      progress: running ?? null,
       result: null,
       error: null,
       multilingual: route?.multilingual ?? false,
     })
 
+    // Spec 020-7 (R13): developer timing of a translation (no-op unless timing is on).
+    const timing = startResponsiveness('translate')
     const result = await translationApi
       .translate({ requestId, text: popover.sourceText, sourceLang, targetLang })
       .catch((err: unknown) => ({
@@ -235,10 +281,21 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
       }))
     // Superseded (new selection, language change, close) while this one was running.
     if (get().requestId !== requestId) return
+    if (result.state === 'ok') timing.end()
+    // The model is in memory (a result), or its load failed: no load of it runs any more.
+    if (routeModelId && (result.state === 'ok' || LOAD_FAILURE_CODES.has(result.code))) {
+      set({ modelLoads: withoutLoad(get().modelLoads, routeModelId) })
+    }
     if (result.state === 'ok') {
-      set({ requestId: null, status: 'done', result: result.text, progress: null })
+      set({ requestId: null, routeModelId: null, status: 'done', result: result.text, progress: null })
     } else {
-      set({ requestId: null, status: 'error', error: { code: result.code, message: result.message }, progress: null })
+      set({
+        requestId: null,
+        routeModelId: null,
+        status: 'error',
+        error: { code: result.code, message: result.message },
+        progress: null,
+      })
     }
   }
 
@@ -287,6 +344,8 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
     result: null,
     error: null,
     requestId: null,
+    routeModelId: null,
+    modelLoads: {},
     speaking: false,
     panelPosition: readStoredPanelPosition(),
     panelDragging: false,
@@ -376,12 +435,18 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
     },
 
     handleProgress: (progress) => {
-      if (progress.requestId !== get().requestId) return
+      const { modelId } = progress
+      const loads = get().modelLoads
+      // Shown by the current request when it runs on this model — whichever request started the load (FR-018i).
+      const current = get().requestId !== null && (get().routeModelId === modelId || progress.requestId === get().requestId)
       if (progress.status === 'ready') {
-        set({ status: 'translating', progress: null })
+        const finished = loads[modelId]
+        set({ modelLoads: withoutLoad(loads, modelId) })
+        if (current) set({ status: 'translating', progress: null })
+        announceReady(modelId, finished)
         return
       }
-      const previous = get().progress
+      const previous = loads[modelId]
       const next: TranslationLoadProgressState = {
         percent: previous?.percent ?? null,
         loadedBytes: previous?.loadedBytes ?? null,
@@ -393,7 +458,8 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
         next.loadedBytes = progress.loadedBytes ?? null
         next.totalBytes = progress.totalBytes ?? null
       }
-      set({ status: 'loading-model', progress: next })
+      set({ modelLoads: { ...loads, [modelId]: next } })
+      if (current) set({ status: 'loading-model', progress: next })
     },
 
     resetForNewBook: (bookId) => {
@@ -438,3 +504,15 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
     setPanelResizing: (resizing) => set({ panelResizing: resizing }),
   }
 })
+
+let progressStarted = false
+
+/**
+ * Spec 020-7 FR-018i / FR-018f: the store follows every model load for the whole app session (not only while a Reader is
+ * mounted), so a download that outlives its panel — and its book — is still announced on the Library. Idempotent.
+ */
+export function startTranslationProgress(): void {
+  if (progressStarted) return
+  progressStarted = true
+  translationApi.onProgress((progress) => useTranslationStore.getState().handleProgress(progress))
+}

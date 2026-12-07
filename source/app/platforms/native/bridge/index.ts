@@ -24,6 +24,8 @@ import { setNativeAudioHost } from './native-audio-element'
 import { setReadAloudHost } from './read-aloud-engine'
 import { setAdsHost } from './ads'
 import { createOverlayGroup } from './overlay'
+import { createTranslationGroup, getTranslationRuntime, type TranslationGroupOptions } from './translation'
+import { setTranslationModelsHost } from './translation-models'
 import { createTxtGroup } from './txt'
 import { setUnavailableReporter, unavailableGroup } from './unavailable'
 
@@ -36,6 +38,8 @@ export interface MobileApiOptions {
   fetchImpl?: typeof fetch
   /** Spec 020-5: false keeps queued books waiting for `bookIndex.ensure` (the bridge test suite). Default true. */
   autoIndex?: boolean
+  /** Spec 020-7: the translation worker (a fake in the bridge tests). */
+  translation?: TranslationGroupOptions
 }
 
 export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; ctx: BridgeContext } {
@@ -61,6 +65,8 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
   setReadAloudHost(client)
   // Spec 023: the phone's ads (`ads.*` host service), on the same client.
   setAdsHost(client)
+  // Spec 020-7: the phone's translation models (`translationModels.*` host service), on the same client.
+  setTranslationModelsHost(client)
   const api = {
     ...createAppGroup(ctx),
     library: createLibraryGroup(ctx),
@@ -82,7 +88,8 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
     miniPlayer: unavailableGroup<DesktopApi['miniPlayer']>('miniPlayer'),
     updates: unavailableGroup<DesktopApi['updates']>('updates'),
     storage: unavailableGroup<DesktopApi['storage']>('storage'),
-    translation: unavailableGroup<DesktopApi['translation']>('translation'),
+    // Spec 020-7: on-device translation in a WebView worker, with the models the host downloaded.
+    translation: createTranslationGroup(ctx, options.translation),
     transcription: unavailableGroup<DesktopApi['transcription']>('transcription'),
   } satisfies DesktopApi
   return { api, ctx }
@@ -145,6 +152,8 @@ export async function startMobileBridge(transport: HostTransport): Promise<{ api
   // Spec 020-5 (T021): the book index trial page (`/spike/book-index`, development builds only) runs its SQL checks
   // through the real Mobile SQL driver. Never set in a release build.
   if (import.meta.env.DEV) (window as Window & { __readmateDevSql?: unknown }).__readmateDevSql = ctx.db
+  // Spec 020-7 (T038): the translation trial page (`/spike/translation`) unloads the model through the real worker.
+  if (import.meta.env.DEV) (window as Window & { __readmateDevTranslation?: unknown }).__readmateDevTranslation = getTranslationRuntime()
   const log: BridgeCallLog = { calls: {}, notAvailable: {} }
   return { api: withCallLog(api, log), log }
 }

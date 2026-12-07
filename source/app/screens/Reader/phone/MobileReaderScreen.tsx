@@ -65,6 +65,7 @@ import { TYPEWRITER_INPUT_MODE } from './logic/typewriterInputMode'
 import { usePhonePageGestures } from './logic/usePhonePageGestures'
 import { useReadingSurface, type SurfacePageEvents } from './logic/useReadingSurface'
 import type { PendingTextMark, ReadingSurface, SurfaceView } from './logic/readingSurface'
+import { beginPageTurn } from '../../../hooks/app/responsivenessTiming'
 
 /** A scroll this soon after the slider let go is the jump, not reading on. */
 const SLIDER_SCROLL_GRACE_MS = 800
@@ -225,6 +226,8 @@ export default function MobileReaderScreen() {
 
   const turnPage = useCallback(
     (direction: 'next' | 'prev'): boolean => {
+      // Spec 020-7 (R13): developer timing of the turn, ended by the renderer's next location (no-op unless timing is on).
+      beginPageTurn()
       const turned = surfaceNowRef.current?.turn?.(direction) ?? false
       if (turned) dispatch({ type: 'page-turned' })
       return turned

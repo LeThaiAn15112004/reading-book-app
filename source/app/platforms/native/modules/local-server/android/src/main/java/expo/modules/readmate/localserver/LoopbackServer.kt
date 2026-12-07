@@ -22,6 +22,11 @@ interface UiFiles {
 interface AppFiles {
   fun book(id: String): File?
   fun cover(id: String): File?
+  /**
+   * Spec 020-7: a READY translation model file `models/{org}/{name}/{file}` (never `models/.partial`), addressed only
+   * after [modelRoute] checked every part.
+   */
+  fun model(org: String, name: String, file: String): File? = null
 }
 
 class PortInUseException(port: Int, cause: Throwable) : Exception("Port $port is in use", cause)
@@ -86,6 +91,7 @@ class LoopbackServer(
     if (head.host != allowedHost) return writeEmpty(out, 403, "Forbidden")
     if (head.method != "GET") return writeEmpty(out, 405, "Method Not Allowed", "Allow: GET\r\n")
     appRoute(head.target)?.let { route -> return respondAppFile(head, out, route) }
+    modelRoute(head.target)?.let { route -> return respondModelFile(head, out, route) }
     val path = safePath(head.target) ?: return writeEmpty(out, 404, "Not Found")
     val length = lengthOf(path) ?: return writeEmpty(out, 404, "Not Found")
     sendRanged(out, head.range, length, mimeType(path), "") { files.open(path) }
@@ -99,6 +105,16 @@ class LoopbackServer(
     val file = (if (route.kind == "books") store.book(route.id) else store.cover(route.id))
       ?.takeIf { it.isFile } ?: return writeEmpty(out, 404, "Not Found")
     val mime = if (route.kind == "covers") "image/png" else "application/octet-stream"
+    sendRanged(out, head.range, file.length(), mime, "Cache-Control: no-store\r\n") { FileInputStream(file) }
+  }
+
+  /** Spec 020-7: `/models/{token}/{org}/{name}/{file…}` — the translation worker's model files (ready ones only). */
+  private fun respondModelFile(head: RequestHead, out: OutputStream, route: ModelRoute) {
+    val expected = token ?: return writeEmpty(out, 404, "Not Found")
+    if (!constantTimeEquals(route.token, expected)) return writeEmpty(out, 403, "Forbidden")
+    val store = appFiles ?: return writeEmpty(out, 404, "Not Found")
+    val file = store.model(route.org, route.name, route.file)?.takeIf { it.isFile } ?: return writeEmpty(out, 404, "Not Found")
+    val mime = if (route.file.endsWith(".json")) "application/json" else "application/octet-stream"
     sendRanged(out, head.range, file.length(), mime, "Cache-Control: no-store\r\n") { FileInputStream(file) }
   }
 
@@ -217,6 +233,32 @@ private val APP_ROUTE = Regex("""^/(books|covers)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}
 fun appRoute(target: String): AppRoute? {
   val match = APP_ROUTE.matchEntire(target.substringBefore('?').substringBefore('#')) ?: return null
   return AppRoute(match.groupValues[1], match.groupValues[2].lowercase())
+}
+
+data class ModelRoute(val token: String, val org: String, val name: String, val file: String)
+
+/** Spec 020-7: the only files a model route can name (same set as core `MODEL_FILE_SET`). */
+val MODEL_FILES = setOf(
+  "config.json",
+  "generation_config.json",
+  "tokenizer.json",
+  "tokenizer_config.json",
+  "onnx/encoder_model_quantized.onnx",
+  "onnx/decoder_model_merged_quantized.onnx",
+)
+
+private val MODEL_ROUTE = Regex("""^/models/([A-Za-z0-9]{1,128})/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/(.+)$""")
+
+/**
+ * `/models/{token}/{org}/{name}/{file…}`, matched on the raw path (never decoded): `org` / `name` are not `.` / `..`
+ * and the file is one of [MODEL_FILES]. A query string (transformers.js adds none) is ignored.
+ */
+fun modelRoute(target: String): ModelRoute? {
+  val match = MODEL_ROUTE.matchEntire(target.substringBefore('?').substringBefore('#')) ?: return null
+  val (token, org, name, file) = match.destructured
+  if (org == "." || org == ".." || name == "." || name == "..") return null
+  if (file !in MODEL_FILES) return null
+  return ModelRoute(token, org, name, file)
 }
 
 fun queryParam(target: String, name: String): String? {

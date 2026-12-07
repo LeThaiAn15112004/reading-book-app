@@ -252,3 +252,28 @@ describe('readAloudVoice layer (spec 020-6)', () => {
     expect(run(open, { type: 'tool-pick', tool: 'highlight' }, { type: 'tool-clear' }).layers).toEqual(['readAloudVoice'])
   })
 })
+
+describe('Translate mode and its sheet (spec 020-7)', () => {
+  it('picking Translate makes it the active tool; open-book resets it; another tool replaces it', () => {
+    const picked = run(shown(), { type: 'layer-open', layer: 'tools' }, { type: 'tool-pick', tool: 'translate' })
+    expect(picked.activeTool).toBe('translate')
+    expect(picked.layers).toEqual([])
+    // A finished selection translates: one finger still turns pages, no two-finger mode.
+    expect(oneFingerTurnsAllowed(picked)).toBe(true)
+    expect(twoFingerTurnsAllowed(picked)).toBe(false)
+    expect(run(picked, { type: 'open-book', bookId: 'b2' }).activeTool).toBeNull()
+    expect(run(picked, { type: 'tool-pick', tool: 'highlight' }).activeTool).toBe('highlight')
+    expect(run(picked, { type: 'tool-clear' }).activeTool).toBeNull()
+  })
+
+  it('the translate layer opens and closes like the other sheets and is closed first by Back', () => {
+    const open = run(shown(), { type: 'layer-open', layer: 'marks' }, { type: 'layer-open', layer: 'translate' })
+    expect(topLayer(open)).toBe('translate')
+    expect(swipesAllowed(open)).toBe(false)
+    expect(run(open, { type: 'tap-middle' }).layers).toEqual(['marks'])
+    expect(run(open, { type: 'layer-close', layer: 'translate' }).layers).toEqual(['marks'])
+    // The active tool stays while its sheet opens and closes.
+    const withTool = run(shown(), { type: 'tool-pick', tool: 'translate' }, { type: 'layer-open', layer: 'translate' })
+    expect(run(withTool, { type: 'layer-close', layer: 'translate' }).activeTool).toBe('translate')
+  })
+})

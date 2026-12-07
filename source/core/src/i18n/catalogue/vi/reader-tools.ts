@@ -29,6 +29,10 @@ export const vi = {
     recent: 'Gần đây',
     allLanguages: 'Mọi ngôn ngữ',
     noMatch: 'Không có ngôn ngữ nào khớp “{query}”',
+    pairName: '{source} → {target}',
+    multilingualModel: 'Mô hình đa ngôn ngữ',
+    unknownModel: '{id}',
+    modelReady: '{name} đã sẵn sàng',
     errors: {
       network: 'Không tải được mô hình dịch. Kiểm tra kết nối internet — sau lần tải đầu tiên, việc dịch hoạt động ngoại tuyến.',
       modelLoad: 'Không nạp được mô hình dịch. Thử lại hoặc chọn ngôn ngữ khác.',

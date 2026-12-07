@@ -7,6 +7,7 @@ import {
   rowTapAction,
   runToolFix,
   isMarkTool,
+  isModeTool,
   PHONE_TOOL_GROUPS,
   PHONE_TOOLS,
   phoneTool,
@@ -37,6 +38,7 @@ describe('phone tool catalogue (spec 020-1)', () => {
   it('ships Read Aloud (spec 020-6), the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
     expect(PHONE_TOOLS.filter((t) => t.shippedOnPhone).map((t) => t.id)).toEqual([
       'speech',
+      'translate',
       'highlight',
       'underline',
       'squiggly',
@@ -67,10 +69,12 @@ describe('toolsForFormat', () => {
   it('lists the Mark text group in every format, Read Aloud on EPUB (spec 020-6) and on PDF the shipped Draw tools (spec 020-3 / 020-4), with today’s flags', () => {
     const mark = { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] }
     for (const format of FORMATS) {
-      const navigate = format === 'epub' ? [{ group: 'navigate', tools: ['speech'] }] : []
+      const navigate = [{ group: 'navigate', tools: format === 'epub' ? ['speech', 'translate'] : ['translate'] }]
       const draw = format === 'pdf' ? [{ group: 'draw', tools: ['pen', 'shape', 'eraser', 'typewriter'] }] : []
       expect(ids(toolsForFormat(format))).toEqual([...navigate, mark, ...draw])
-      for (const group of toolsForFormat(format)) for (const tool of group.tools) expect(tool.def.hasOptions).toBe(tool.def.id !== 'speech')
+      for (const group of toolsForFormat(format)) {
+        for (const tool of group.tools) expect(tool.def.hasOptions).toBe(tool.def.id !== 'speech' && tool.def.id !== 'translate')
+      }
     }
   })
 
@@ -209,5 +213,29 @@ describe('autoMarkStep — each selection marked once (FR-003a, U14)', () => {
   it('marks nothing without a Mark text tool, and a different selection is marked', () => {
     expect(autoMarkStep(null, 'pdf|word', false)).toEqual({ mark: false, markedKey: null })
     expect(autoMarkStep('pdf|word', 'pdf|other', true)).toEqual({ mark: true, markedKey: 'pdf|other' })
+  })
+})
+
+describe('Translate as a mode tool (spec 020-7 FR-018d)', () => {
+  it('is a shipped `mode` tool in every text format, without options', () => {
+    const translate = phoneTool('translate')
+    expect(translate.kind).toBe('mode')
+    expect(translate.shippedOnPhone).toBe(true)
+    expect(translate.formats).toEqual(['epub', 'pdf', 'txt', 'md'])
+    expect(translate.hasOptions).toBe(false)
+  })
+
+  it('is a mode tool, never a Mark text or a Draw tool', () => {
+    expect(isModeTool('translate')).toBe(true)
+    expect(isMarkTool('translate')).toBe(false)
+    expect(isDrawTool('translate')).toBe(false)
+    expect(isModeTool('highlight')).toBe(false)
+    expect(isModeTool('speech')).toBe(false)
+    expect(isModeTool(null)).toBe(false)
+  })
+
+  it('a long-press on its row is a plain pick; on the chip it does nothing', () => {
+    expect(longPressAction('row', 'translate')).toBe('pick')
+    expect(longPressAction('chip', 'translate')).toBe('none')
   })
 })

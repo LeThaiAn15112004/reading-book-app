@@ -46,11 +46,42 @@ const inflight = new Map<string, AbortController>()
  */
 let resident: LocalTranslationService | null = null
 
+/**
+ * Spec 020-7 FR-018i: a previous model that is still LOADING (its files downloading) when the pair changes is parked, not
+ * disposed, so its download completes and keeps reporting progress. When its load settles it is unloaded, then disposed
+ * (the files stay on disk, the weights are freed). A request for a parked model takes it back as the resident one.
+ */
+const parked = new Map<string, { service: LocalTranslationService; stopWatching: () => void }>()
+
+function retire(service: LocalTranslationService): void {
+  if (service.status !== 'loading') {
+    void service.dispose()
+    return
+  }
+  const stopWatching = service.onStatusChange((status) => {
+    if (status === 'loading') return
+    const entry = parked.get(service.modelId)
+    if (!entry || entry.service !== service) return // taken back meanwhile
+    parked.delete(service.modelId)
+    entry.stopWatching()
+    void service.unload().then(() => service.dispose())
+  })
+  parked.get(service.modelId)?.stopWatching()
+  parked.set(service.modelId, { service, stopWatching })
+}
+
 function serviceFor(modelId: string): LocalTranslationService {
   if (resident && resident.modelId === modelId && resident.status !== 'disposed') return resident
   const previous = resident
-  resident = new LocalTranslationService({ loadEngine, modelId, idleUnloadMs: IDLE_UNLOAD_MS, logger })
-  if (previous) void previous.dispose()
+  const back = parked.get(modelId)
+  if (back && back.service.status !== 'disposed') {
+    parked.delete(modelId)
+    back.stopWatching()
+    resident = back.service
+  } else {
+    resident = new LocalTranslationService({ loadEngine, modelId, idleUnloadMs: IDLE_UNLOAD_MS, logger })
+  }
+  if (previous) retire(previous)
   return resident
 }
 

@@ -24,6 +24,7 @@ import {
 } from '../../../../shortcuts/iframeKeydown'
 import { FAKE_CHAPTERS } from '../demo/fakeReaderContent'
 import { usePdfTocStore } from '../pdfToc/pdfTocStore'
+import { beginPageTurn } from '../../../../hooks/app/responsivenessTiming'
 import type { HighlightShortcuts } from './useReaderHighlights'
 
 function navigateEpubByStep(api: EpubRendererApi, forward: boolean): void {
@@ -127,6 +128,8 @@ export function useReaderNavigation({
   }
 
   function switchPage(forward: boolean) {
+    // Spec 020-7 (R13): developer timing of the turn, ended by the renderer's next location (no-op unless timing is on).
+    beginPageTurn()
     if (isEpubSurface) {
       const api = epubApiRef.current
       if (!api) return

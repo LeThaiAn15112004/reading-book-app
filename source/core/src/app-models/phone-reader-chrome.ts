@@ -29,6 +29,8 @@ export type ChromeLayer =
   | 'typewriterEdit'
   /** Spec 020-6: the Read Aloud "no voice for this language" dialog; Back closes it, nothing is spoken. */
   | 'readAloudVoice'
+  /** Spec 020-7: the translation sheet; Back / closing it stops the running translation (FR-018h). */
+  | 'translate'
 
 export interface ChromeToast {
   id: number

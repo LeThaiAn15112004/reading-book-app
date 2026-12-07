@@ -23,6 +23,12 @@ export interface FeatureFlags {
    * book-reader-sdk/tests/config/audiobook-transcription-gate.test.ts.
    */
   readonly audiobookTranscriptionEnabled: boolean;
+  /**
+   * Spec 020-7 FR-018c: the phone may translate the pairs the computer serves with its large multilingual model (NLLB).
+   * Stays `false` until the device trial passes (quickstart T2); while it is `false` those pairs show "Available on the
+   * computer only" on the phone. Only the phone reads it.
+   */
+  readonly phoneMultilingualTranslation: boolean;
 }
 
 export const defaultFeatures: FeatureFlags = {
@@ -36,6 +42,7 @@ export const defaultFeatures: FeatureFlags = {
   hideToolbarOnRead: true,
   audiobookZipImportEnabled: false, // the committed value must stay false (see tests/config/audiobook-zip-gate.test.ts)
   audiobookTranscriptionEnabled: false, // OFF until the own-build FFmpeg is integrated and verified (see tests/config/audiobook-transcription-gate.test.ts)
+  phoneMultilingualTranslation: false, // 020-7 FR-018c: true only after the trial passes (see tests/config/phone-multilingual-translation-gate.test.ts)
 };
 
 /** Alias used by G0 acceptance checklist. */

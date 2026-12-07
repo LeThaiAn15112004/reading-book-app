@@ -23,7 +23,7 @@ export type RpcResponse =
   | { v: 1; id: string; ok: true; result: unknown }
   | { v: 1; id: string; ok: false; error: RpcError }
 
-export type HostEventName = 'lifecycle' | 'back' | 'importProgress' | 'audio' | 'readAloud' | 'ads'
+export type HostEventName = 'lifecycle' | 'back' | 'importProgress' | 'audio' | 'readAloud' | 'ads' | 'translationModels'
 
 /**
  * `audio` payload (spec 022, `specs/022-mobile-audiobooks/contracts/host-audio-service.md`): an event of the native
@@ -36,6 +36,12 @@ export type { AudioNativeEvent as AudioEventPayload } from './audio-service'
  * of the native speech queue, always with its `sessionId`. Types live with the service (`host/read-aloud-service.ts`).
  */
 export type { ReadAloudNativeEvent as ReadAloudEventPayload } from './read-aloud-service'
+
+/**
+ * `translationModels` payload (spec 020-7, `specs/020-phone-reader-tools/020-7-translate/contracts/host-translation-models.md`):
+ * `{ type: 'changed', status }` — a model's download state. Types live with the service.
+ */
+export type { TranslationModelsEvent as TranslationModelsEventPayload } from './translation-models-service'
 
 /** `ads` payload (spec 023, `specs/023-mobile-ads/contracts/host-ads-service.md`): banner / interstitial / consent states. */
 export type { AdsEvent as AdsEventPayload } from './ads-types'

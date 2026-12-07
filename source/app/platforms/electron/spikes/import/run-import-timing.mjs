@@ -66,6 +66,8 @@ export function readLines(text, since) {
       return
     }
     if (since && Date.parse(t.at) < Date.parse(since)) return
+    // 020-7: `responsiveness` lines (page turns, screen changes) are read by spike:translation:responsiveness.
+    if (t.flow === 'responsiveness') return
     valid.push(t)
   })
   return { valid, invalid }

@@ -156,6 +156,9 @@ final class LoopbackServer {
       return serve(connection, file, mime, header("range"), "Cache-Control: no-store\r\n")
     }
 
+    // Spec 020-7: translation models are Android-only for now (`/models/…` → 404 on iOS).
+    if parts[1].hasPrefix("/models/") { return sendEmpty(connection, "404 Not Found") }
+
     guard let file = resolve(parts[1]) else { return sendEmpty(connection, "404 Not Found") }
     serve(connection, file, Self.mimeType(file.pathExtension), header("range"), "")
   }

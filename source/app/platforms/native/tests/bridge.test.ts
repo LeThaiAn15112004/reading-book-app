@@ -45,7 +45,8 @@ describe('not available on this platform', () => {
     expect(error).toBeInstanceOf(NotAvailableOnPlatformError)
     expect(error).toMatchObject({ code: 'NOT_AVAILABLE_ON_PLATFORM', method: 'cloud.connect' })
     await expect(host.api.library.showInFolder('x')).rejects.toMatchObject({ method: 'library.showInFolder' })
-    await expect(host.api.translation.translate({ requestId: 'r', text: 't', sourceLang: 'en', targetLang: 'vi' })).rejects.toBeInstanceOf(NotAvailableOnPlatformError)
+    // Spec 020-7: translation is answered on the phone now (tests/translation-bridge.test.ts); transcription is not.
+    await expect(host.api.transcription.getInfo('x')).rejects.toBeInstanceOf(NotAvailableOnPlatformError)
   })
 
   it('resolves with the method’s own failure shape and not_available when it has one', async () => {

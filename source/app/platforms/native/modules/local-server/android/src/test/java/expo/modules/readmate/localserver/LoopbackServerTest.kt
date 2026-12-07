@@ -26,10 +26,16 @@ class LoopbackServerTest {
   private val documents: File = Files.createTempDirectory("readmate-docs").toFile().apply {
     File(this, "books/$bookId").mkdirs()
     File(this, "books/$bookId/file").writeBytes(body)
+    File(this, "models/Xenova/opus-mt-en-vi/onnx").mkdirs()
+    File(this, "models/Xenova/opus-mt-en-vi/config.json").writeBytes(body)
+    File(this, "models/Xenova/opus-mt-en-vi/onnx/encoder_model_quantized.onnx").writeBytes(body)
+    File(this, "models/.partial/Xenova/opus-mt-vi-en").mkdirs()
+    File(this, "models/.partial/Xenova/opus-mt-vi-en/config.json").writeBytes(body)
   }
   private val appFiles = object : AppFiles {
     override fun book(id: String) = File(documents, "books/$id/file")
     override fun cover(id: String) = File(documents, "covers/$id.png")
+    override fun model(org: String, name: String, file: String) = File(documents, "models/$org/$name/$file")
   }
   private val server = LoopbackServer(port, files, appFiles, "secret").apply { start() }
 
@@ -124,5 +130,31 @@ class LoopbackServerTest {
     assertEquals(404, request("/books/..%2f..%2fsecret?t=secret").status)
     assertEquals(404, request("/covers/$bookId?t=secret").status)
     assertNull(appRoute("/books/$bookId/extra"))
+  }
+
+  // Spec 020-7: the translation worker's model files.
+  @Test fun modelRouteNeedsTheTokenAndServesReadyFiles() {
+    assertEquals(403, request("/models/abcdef/Xenova/opus-mt-en-vi/config.json").status)
+    val reply = request("/models/secret/Xenova/opus-mt-en-vi/config.json")
+    assertEquals(200, reply.status)
+    assertTrue(reply.headers.contains("Content-Type: application/json"))
+    assertTrue(reply.headers.contains("Cache-Control: no-store"))
+    assertArrayEquals(body, reply.body)
+    val onnx = request("/models/secret/Xenova/opus-mt-en-vi/onnx/encoder_model_quantized.onnx", "Range: bytes=10-19\r\n")
+    assertEquals(206, onnx.status)
+    assertTrue(onnx.headers.contains("application/octet-stream"))
+    assertArrayEquals(body.copyOfRange(10, 20), onnx.body)
+    assertEquals(416, request("/models/secret/Xenova/opus-mt-en-vi/config.json", "Range: bytes=5000-\r\n").status)
+  }
+
+  @Test fun modelRouteNamesOnlyTheFixedFilesOutsidePartial() {
+    assertEquals(404, request("/models/secret/Xenova/opus-mt-en-vi/onnx/decoder_model_merged_quantized.onnx").status)
+    assertEquals(404, request("/models/secret/.partial/Xenova/opus-mt-vi-en/config.json").status)
+    assertEquals(404, request("/models/secret/Xenova/../config.json").status)
+    assertEquals(404, request("/models/secret/Xenova/opus-mt-en-vi/%2e%2e/config.json").status)
+    assertEquals(404, request("/models/secret/Xenova/opus-mt-en-vi/secret.bin").status)
+    assertNull(modelRoute("/models/secret/../opus/config.json"))
+    assertNull(modelRoute("/models/secret/Xenova/opus/onnx/../config.json"))
+    assertEquals(ModelRoute("secret", "Xenova", "opus", "tokenizer.json"), modelRoute("/models/secret/Xenova/opus/tokenizer.json"))
   }
 }

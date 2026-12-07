@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  RESPONSIVENESS_TIMING_KEYS,
   STEP_TIMING_KEYS,
+  TIMING_STEPS_BY_FLOW,
   createStepTimer,
   formatTimingLine,
   parseTimingLine,
@@ -109,3 +111,59 @@ describe('formatTimingLine / parseTimingLine', () => {
 // @ts-expect-error — 'unpack' is not a TimingStep
 const _bad: TimingStep = 'unpack'
 void _bad
+
+// ── 020-7 (research R13): the `responsiveness` flow — page turns, screen changes, translations ─────────────────────
+describe('responsiveness flow (020-7 R13)', () => {
+  const line = {
+    flow: 'responsiveness',
+    step: 'page-turn',
+    label: 'baseline',
+    ms: 12,
+    host: 'phone',
+    at: '2026-12-07T00:00:00.000Z',
+  } as const
+
+  it('records page-turn / route-change / translate with a context of { host, label } only', () => {
+    const seen: StepTiming[] = []
+    const timer = createStepTimer({
+      enabled: true,
+      host: 'desktop',
+      now: fakeClock(10, 40),
+      isoNow: () => '2026-12-07T00:00:00.000Z',
+      sink: (t) => seen.push(t),
+    })
+    for (const step of ['page-turn', 'route-change', 'translate'] as const) {
+      expect(TIMING_STEPS_BY_FLOW.responsiveness).toContain(step)
+    }
+    const t = timer.start('responsiveness', 'route-change', { label: 'download' }).end()
+    expect(t).toEqual({
+      flow: 'responsiveness',
+      step: 'route-change',
+      label: 'download',
+      ms: 30,
+      host: 'desktop',
+      at: '2026-12-07T00:00:00.000Z',
+    })
+    expect(Object.keys(JSON.parse(formatTimingLine(t!)))).toEqual([...RESPONSIVENESS_TIMING_KEYS])
+  })
+
+  it('round-trips and refuses any other key, a bad label or a step of another flow', () => {
+    expect(parseTimingLine(JSON.stringify(line))).toEqual(line)
+    expect(parseTimingLine(JSON.stringify({ ...line, format: 'epub' }))).toBeNull()
+    expect(parseTimingLine(JSON.stringify({ ...line, title: 'Secret book' }))).toBeNull()
+    expect(parseTimingLine(JSON.stringify({ ...line, label: 'My Secret Book.epub' }))).toBeNull()
+    expect(parseTimingLine(JSON.stringify({ ...line, step: 'copy' }))).toBeNull()
+    // An import / open line cannot use a responsiveness step either.
+    expect(
+      parseTimingLine(JSON.stringify({ flow: 'import', step: 'page-turn', format: 'pdf', sizeBytes: 1, ms: 1, host: 'desktop', at: line.at })),
+    ).toBeNull()
+  })
+
+  it('drops extra keys a caller passes in the context', () => {
+    const seen: StepTiming[] = []
+    const timer = createStepTimer({ enabled: true, host: 'phone', sink: (t) => seen.push(t) })
+    const ctx = { label: 'translate', bookId: 'b1' } as unknown as { label: string }
+    const t = timer.record('responsiveness', 'translate', ctx, 5)
+    expect(formatTimingLine(t!)).not.toContain('b1')
+  })
+})

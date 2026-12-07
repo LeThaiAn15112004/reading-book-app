@@ -163,3 +163,17 @@ export function createExpoHostFs(): HostFs {
     },
   }
 }
+
+/**
+ * Spec 020-7 (T032): append to an app file (created when missing), for the translation model downloads — each 4 MiB
+ * range is written as it arrives, so a model is never held whole in memory.
+ */
+export function openAppendAppFile(rel: string): ByteWriter {
+  const file = appFile(rel)
+  if (!file.exists) file.create({ intermediates: true })
+  const handle = file.open(FileMode.Append)
+  return {
+    write: (bytes) => handle.writeBytes(bytes),
+    close: () => handle.close(),
+  }
+}

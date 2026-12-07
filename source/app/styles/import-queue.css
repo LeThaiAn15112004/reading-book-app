@@ -237,3 +237,26 @@
     animation: none;
   }
 }
+
+/* Spec 020-7 (R9): the app-wide toast ("{model} is ready"), bottom centre above the mini player (spec 018). */
+.app-toast-region {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--mini-player-height, 0px) + 16px);
+  z-index: 160; /* above the screens and the import card, below dialogs */
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.app-toast {
+  margin: 0;
+  max-width: min(420px, calc(100vw - 32px));
+  border: 1px solid var(--lib-border);
+  border-radius: 10px;
+  background: var(--lib-surface-strong);
+  padding: 10px 16px;
+  color: var(--lib-text-strong);
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: var(--lib-overlay-shadow, 0 12px 32px rgba(0, 0, 0, 0.3));
+  text-align: center;
+}

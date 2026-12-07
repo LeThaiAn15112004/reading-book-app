@@ -73,6 +73,10 @@ class LocalServerModule : Module() {
         val appFiles = object : AppFiles {
           override fun book(id: String) = File(File(File(documents, "books"), id), "file")
           override fun cover(id: String) = File(File(documents, "covers"), "$id.png")
+          // Spec 020-7: parts checked by modelRoute(); `.partial` can never be named (org is not "." / "..",
+          // and a ready file lives at models/{org}/{name}/{file}).
+          override fun model(org: String, name: String, file: String) =
+            File(File(File(File(documents, "models"), org), name), file)
         }
         val next = LoopbackServer(port, ui, appFiles, token)
         try {

@@ -38,9 +38,10 @@ export type PhoneToolGroup = 'navigate' | 'mark' | 'draw' | 'tools'
  * What a touch on the page does while the tool is active:
  * - `mark`: a finished text selection is marked at once in the tool's style (FR-003a);
  * - `draw`: one finger draws, a two-finger swipe turns the page (FR-003b);
- * - `action`: the tool's own panel decides.
+ * - `action`: the tool's own panel decides;
+ * - `mode`: a finished text selection runs the tool at once, with no selection bar (spec 020-7: Translate).
  */
-export type PhoneToolKind = 'mark' | 'draw' | 'action'
+export type PhoneToolKind = 'mark' | 'draw' | 'action' | 'mode'
 
 export interface PhoneToolDef {
   id: PhoneToolId
@@ -96,7 +97,7 @@ function tool(
 
 /**
  * The parent spec's tool inventory, rows with a ✓ in its "020" column; order inside a group = the computer's toolbar
- * order. Shipped today: Read Aloud (020-6, EPUB), the six Mark text tools (spec 019 + 020-2), Freehand, Shapes and the
+ * order. Shipped today: Read Aloud (020-6, EPUB), Translate (020-7), the six Mark text tools (spec 019 + 020-2), Freehand, Shapes and the
  * Eraser (020-3) and the Typewriter (020-4).
  */
 export const PHONE_TOOLS: readonly PhoneToolDef[] = [
@@ -104,7 +105,8 @@ export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('search', 'navigate', ALL, 'action'),
   // Spec 020-6: Read Aloud is an action — a tap starts / stops reading; it never becomes the active tool (FR-019e).
   tool('speech', 'navigate', ['epub'], 'action', true),
-  tool('translate', 'navigate', ALL, 'action'),
+  // Spec 020-7 FR-018d: Translate is an active tool — each finished selection is translated at once.
+  tool('translate', 'navigate', ALL, 'mode', true),
   tool('highlight', 'mark', ALL, 'mark', true),
   tool('underline', 'mark', ALL, 'mark', true),
   tool('squiggly', 'mark', ALL, 'mark', true),
@@ -156,6 +158,11 @@ export function isMarkTool(id: PhoneToolId | null): boolean {
 
 export function isDrawTool(id: PhoneToolId | null): boolean {
   return id !== null && phoneTool(id).kind === 'draw'
+}
+
+/** Spec 020-7: a tool that acts on each finished selection itself (Translate) — no selection bar while it is active. */
+export function isModeTool(id: PhoneToolId | null): boolean {
+  return id !== null && phoneTool(id).kind === 'mode'
 }
 
 // ── What a touch on the Tools UI does (spec 020-1 FR-002 / FR-003c) ───────────────────────────────────────────────

@@ -27,6 +27,7 @@ import {
   Location,
   ReadingSessionState,
   audioProgressPatch,
+  findTranslationLanguage,
   isAudioFormat,
   parseAudioProgress,
   type AudioProgress,
@@ -180,6 +181,36 @@ export class MobileOverlayStore implements OverlayStore {
     const patch = overlayCodec.preferencesPatch(record, packedLocation, nowIso())
     const result = await runOne(this.db, q.patchSessionPreferences(record.bookId, JSON.stringify(patch), nowIso()))
     return result.changes > 0
+  }
+
+  /**
+   * Spec 020-7 (T036): Desktop's `getTranslationSource` — the source language the user last chose by hand for this book
+   * (spec 011), from `reading_state_json.translationSourceLang`; a value that is not (or no longer) a catalogue code reads
+   * as `null`. Audiobooks are refused.
+   */
+  async getTranslationSource(bookId: string): Promise<{ ok: true; lang: string | null } | { ok: false; code: 'invalid_request' | 'not_found' }> {
+    const id = bookId.trim()
+    if (!id) return { ok: false, code: 'invalid_request' }
+    const row = await queryOne<{ file_format: string; code: unknown }>(this.db, q.selectTranslationSource(id))
+    if (!row) return { ok: false, code: 'not_found' }
+    if (isAudioFormat(row.file_format)) return { ok: false, code: 'invalid_request' }
+    const lang = typeof row.code === 'string' && findTranslationLanguage(row.code) ? row.code : null
+    return { ok: true, lang }
+  }
+
+  /**
+   * Spec 020-7 (T036): Desktop's `setTranslationSource` — remember (a catalogue code) or forget (`null`) with one
+   * `json_patch`; no other reading-state key changes. Anything else is refused and nothing is written.
+   */
+  async setTranslationSource(bookId: string, lang: string | null): Promise<{ ok: true } | { ok: false; code: 'invalid_request' | 'not_found' }> {
+    const id = bookId.trim()
+    if (!id) return { ok: false, code: 'invalid_request' }
+    if (lang !== null && !findTranslationLanguage(lang)) return { ok: false, code: 'invalid_request' }
+    const row = await queryOne<{ file_format: string }>(this.db, q.selectTranslationSource(id))
+    if (!row) return { ok: false, code: 'not_found' }
+    if (isAudioFormat(row.file_format)) return { ok: false, code: 'invalid_request' }
+    await runOne(this.db, q.patchTranslationSource(id, JSON.stringify({ translationSourceLang: lang })))
+    return { ok: true }
   }
 
   /** Spec 022: Desktop's `getAudioProgress` — the listening progress of an AUDIO book, else undefined. */
