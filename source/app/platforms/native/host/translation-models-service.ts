@@ -288,6 +288,11 @@ export function createTranslationModelsService(options: TranslationModelsService
           return 'failed'
         }
         const verdict = await downloadFile(modelId, model, file)
+        if (verdict === 'no_space') {
+          // The disk filled up while writing: like the check above, set aside with what is already there.
+          await setAside(modelId, { state: 'paused', pausedBecause: null, failed: { reason: 'no_space' } }, false)
+          return 'failed'
+        }
         if (verdict !== 'ok') {
           await setAside(modelId, { state: 'missing', pausedBecause: null, failed: { reason: verdict } }, true)
           return 'failed'
@@ -354,7 +359,7 @@ export function createTranslationModelsService(options: TranslationModelsService
     modelId: string,
     model: StoredModel,
     file: StoredModel['files'][number],
-  ): Promise<'ok' | 'hash_mismatch' | 'http_4xx'> {
+  ): Promise<'ok' | 'hash_mismatch' | 'http_4xx' | 'no_space'> {
     const partial = partialFilePath(modelId, file.path)
     const url = `${HUB}/${modelId}/resolve/${model.revision}/${file.path}`
     fs.mkdirp(partial.slice(0, partial.lastIndexOf('/')))
@@ -391,12 +396,19 @@ export function createTranslationModelsService(options: TranslationModelsService
       const bytes = new Uint8Array(await response.arrayBuffer())
       checkInterrupt(modelId)
       if (bytes.length === 0 || length + bytes.length > file.sizeBytes) return 'hash_mismatch'
-      const writer = fs.openAppend(partial)
       try {
-        writer.write(bytes)
-      } finally {
-        writer.close()
+        const writer = fs.openAppend(partial)
+        try {
+          writer.write(bytes)
+        } finally {
+          writer.close()
+        }
+      } catch (error) {
+        return /ENOSPC|no space/i.test(error instanceof Error ? error.message : String(error)) ? 'no_space' : 'hash_mismatch'
       }
+      // The hash covers the bytes received; the file must also hold them, or a model could turn `ready` with files
+      // that never reached the disk (a write that did not land).
+      if (fs.fileSize(partial) !== length + bytes.length) return 'hash_mismatch'
       hash.update(bytes)
       length += bytes.length
       model.doneBytes += bytes.length

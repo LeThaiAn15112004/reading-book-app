@@ -130,7 +130,9 @@ export function createExpoHostFs(): HostFs {
       file.create({ overwrite: true })
       const handle = file.open(FileMode.Truncate)
       return {
-        write: (bytes) => handle.writeBytes(bytes),
+        // `writeBytes` is async in expo-file-system 58: un-awaited, the `close()` that follows rejects it
+        // ("file handle is closed") and nothing is written. `ByteWriter.write` is synchronous: use the Sync call.
+        write: (bytes) => handle.writeBytesSync(bytes),
         close: () => handle.close(),
       }
     },
@@ -173,7 +175,7 @@ export function openAppendAppFile(rel: string): ByteWriter {
   if (!file.exists) file.create({ intermediates: true })
   const handle = file.open(FileMode.Append)
   return {
-    write: (bytes) => handle.writeBytes(bytes),
+    write: (bytes) => handle.writeBytesSync(bytes),
     close: () => handle.close(),
   }
 }

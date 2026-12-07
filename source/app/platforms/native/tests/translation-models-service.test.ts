@@ -262,6 +262,40 @@ describe('translationModels — downloading', () => {
     expect(t.service.status({ modelId: next.modelId }).state).toBe('ready')
   })
 
+  it('a write that does not reach the disk never makes the model ready (hash_mismatch)', async () => {
+    // The device bug: an un-awaited async write rejected by the close() after it — the bytes were hashed but not stored.
+    class LostWritesFs extends ModelsMemoryFs {
+      override openAppend(rel: string): ByteWriter {
+        if (!this.files.has(rel)) this.files.set(rel, new Uint8Array())
+        return { write: () => {}, close: () => {} }
+      }
+    }
+    const t = setup(new LostWritesFs())
+    const model = makeModel(t.hub, 'Xenova/opus-mt-en-vi', 1)
+    await t.service.download(entry(model))
+    await t.service.idle()
+    expect(t.service.status({ modelId: model.modelId })).toMatchObject({ state: 'missing', failed: { reason: 'hash_mismatch' } })
+    expect(t.fs.paths().some((p) => p.includes('opus-mt-en-vi'))).toBe(false)
+  })
+
+  it('a write that throws for lack of space sets the model aside with no_space, like the space check', async () => {
+    class FullFs extends ModelsMemoryFs {
+      override openAppend(): ByteWriter {
+        return {
+          write: () => {
+            throw new Error('ENOSPC: no space left on device')
+          },
+          close: () => {},
+        }
+      }
+    }
+    const t = setup(new FullFs())
+    const model = makeModel(t.hub, 'Xenova/opus-mt-en-vi', 1)
+    await t.service.download(entry(model))
+    await t.service.idle()
+    expect(t.service.status({ modelId: model.modelId })).toMatchObject({ state: 'paused', failed: { reason: 'no_space' } })
+  })
+
   it('an HTTP 4xx fails the model (http_4xx); Retry (download again) puts it back in the line', async () => {
     const t = setup()
     const model = makeModel(t.hub, 'Xenova/opus-mt-en-vi', 1)
