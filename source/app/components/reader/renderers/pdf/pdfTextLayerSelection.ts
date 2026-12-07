@@ -14,7 +14,10 @@
  *  - on every `selectionchange` it is moved right after the selection's moving end, so the text
  *    after that point is "behind" it and the browser extends the selection only up to there.
  * Pointer up / blur / keyup (outside a drag) put it back at the end, and a `selectionchange` with
- * no pointer held never arms it.
+ * no pointer held never arms it — except after a FINGER press (phone): Android moves a selection by
+ * its handles, which the browser drives itself, so the page gets no pointer events while they are
+ * dragged. There a non-empty selection arms it on every `selectionchange` (as pdf.js does), and the
+ * next finger press, an empty selection or blur put it back.
  */
 
 /** Text layer div → its `.endOfContent` element. */
@@ -38,9 +41,21 @@ function enableGlobalListeners(): void {
   listenersAbort = new AbortController()
   const { signal } = listenersAbort
   let pointerDown = false
+  // The last press was a finger: selection handles may now be dragged with no pointer event at all.
+  let touch = false
   let prevRange: Range | null = null
 
-  document.addEventListener('pointerdown', () => (pointerDown = true), { signal })
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      pointerDown = true
+      touch = event.pointerType === 'touch'
+      // A new finger press starts from the end again (a filler left stretched by the last handle drag would take
+      // the long press of a gap).
+      if (touch) resetAll()
+    },
+    { signal },
+  )
   document.addEventListener(
     'pointerup',
     () => {
@@ -49,6 +64,8 @@ function enableGlobalListeners(): void {
     },
     { signal },
   )
+  // A finger the browser took over (scroll, long-press selection) ends with `pointercancel`, never `pointerup`.
+  document.addEventListener('pointercancel', () => (pointerDown = false), { signal })
   window.addEventListener(
     'blur',
     () => {
@@ -78,7 +95,10 @@ function enableGlobalListeners(): void {
       // change). Arming the helper then would leave the full-layer `.endOfContent` parked behind
       // the old selection with nothing left to reset it, and the next press in a gap (paragraph
       // start) would snap the new selection to it. Only a held pointer drags.
-      if (!pointerDown) {
+      // Phone: handle drags send no pointer events, so a non-empty selection after a finger press is a drag too.
+      // Without this the filler stays at the end of the layer, and a handle moved over a gap (between lines, a
+      // margin) snaps the selection to the end of the page.
+      if (!pointerDown && (!touch || selection.isCollapsed)) {
         resetAll()
         return
       }
