@@ -3,7 +3,8 @@
  * as a store factory. Why a Mobile-only store (research R13): the computer speaks sentence by sentence from the WebView
  * (`readAloudStore` + `webSpeechEngine`); the phone hands a NATIVE queue whole sections ahead of time so reading goes on
  * while the WebView is suspended, and follows its events. The two share the core rules (`app-models/phone-read-aloud.ts`)
- * and the EPUB renderer api, not the store.
+ * and the renderer contract `ReadAloudSurfaceApi` (`renderers/readAloud.ts`: EPUB, PDF, TXT, Markdown), not the store.
+ * The session never knows the format.
  *
  * Everything the session touches comes in through `PhoneReadAloudDeps` (the engine, the audiobook, texts, the speed
  * preference) and `PhoneReadAloudContext` (the open book and its renderer), so the Mobile suite runs it on the real engine
@@ -40,6 +41,7 @@ import {
   type ReadAloudSnapshot,
 } from '@core'
 import type { ReadAloudBatch, ReadAloudEngine, ReadAloudEngineInfo } from '../../../../platforms/readAloudEngine-types'
+import type { ReadAloudSurfaceApi } from '../../../../components/reader/renderers/readAloud'
 
 /** Contract host-read-aloud.md `StartArgs`: an item's text is 1–1 000 characters (segments are ≤ 250 today). */
 const MAX_ITEM_CHARS = 1000
@@ -49,23 +51,15 @@ const MAX_CHAPTER_TITLE_CHARS = 200
 const MAX_METADATA_CHARS = 500
 const LANG_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/
 
-/** What the session needs of the EPUB renderer api (`EpubRendererApi` fits it). Spine indexes are REAL (no cover). */
-export interface ReadAloudEpubApi {
-  getReadAloudSegments: (mode: 'fromPosition') => ReadAloudSectionInput | null
-  getReadAloudSectionAt?: (spineIndex: number) => Promise<ReadAloudSectionInput | null>
-  setReadAloudCursor: (cursor: ReadAloudCursor | null) => Promise<void>
-  /** Index-aligned with the displayed spine: a synthetic cover is an empty href at 0. */
-  getSpineHrefs: () => string[]
-}
-
-/** The open EPUB, set by the reading surface; null when no EPUB is open. */
+/** The open book, set by the reading surface; null when no book is open. */
 export interface PhoneReadAloudContext {
   bookId: string
   title: string
   author?: string
   hasCover: boolean
-  epubApi: () => ReadAloudEpubApi | null
-  /** The book's own name for a REAL spine index (`logic/readerPlace.ts`), or null. */
+  /** The mounted renderer's read-aloud surface (any text format); null while none is mounted. */
+  readAloudApi: () => ReadAloudSurfaceApi | null
+  /** The book's own name for a read-aloud section (EPUB chapter, PDF page, Markdown heading), or null. */
   chapterTitleFor: (spineIndex: number) => string | null
   toast: (text: string) => void
 }
@@ -141,12 +135,6 @@ export function speechLang(raw: string, fallback = 'en'): string {
   if (tag.length <= 35 && LANG_TAG.test(tag)) return tag
   const primary = tag.split('-')[0] ?? ''
   return /^[A-Za-z]{2,8}$/.test(primary) ? primary : fallback
-}
-
-/** The book's real spine length: `getSpineHrefs` adds an empty href at 0 for a synthetic cover. */
-export function realSpineLength(api: ReadAloudEpubApi): number {
-  const hrefs = api.getSpineHrefs()
-  return hrefs.length > 0 && hrefs[0] === '' ? hrefs.length - 1 : hrefs.length
 }
 
 /** Items from the start of `items` until `wantChars` are covered (at least one item, at most `MAX_ITEMS_PER_BATCH`). */
@@ -231,14 +219,14 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
   }
 
   const store = create<PhoneReadAloudState>()((set, get) => {
-    const api = () => context?.epubApi() ?? null
+    const api = () => context?.readAloudApi() ?? null
     const toast = (key: PhoneReadAloudText, params?: Record<string, string>) => context?.toast(deps.text(key, params))
 
     const showCursor = (cursor: ReadAloudCursor | null) => {
-      const epub = api()
-      if (!epub) return
-      const run = epub.setReadAloudCursor(cursor)
-      const settled = cursor && !deps.markSentence ? run.then(() => epub.setReadAloudCursor(null)) : run
+      const surface = api()
+      if (!surface) return
+      const run = surface.setReadAloudCursor(cursor)
+      const settled = cursor && !deps.markSentence ? run.then(() => surface.setReadAloudCursor(null)) : run
       settled.catch((error: unknown) => log('read aloud: cursor', error))
     }
 
@@ -291,14 +279,14 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
         let need = lookaheadNeed(queued)
         while (need > 0 && my === token && !get().endOfBookQueued) {
           if (!pending) {
-            const epub = api()
-            if (nextSpine >= spineLength || !epub?.getReadAloudSectionAt) {
+            const surface = api()
+            if (nextSpine >= spineLength || !surface) {
               noMoreText = true
               break
             }
             const spine = nextSpine
             nextSpine += 1
-            const section = await epub.getReadAloudSectionAt(spine)
+            const section = await surface.getReadAloudSectionAt(spine)
             if (my !== token) return
             if (!section) {
               noMoreText = true
@@ -340,16 +328,16 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
     }
 
     /** From the first visible sentence, the first section with text (empty ones skipped, Desktop's limit). */
-    const firstSectionWithText = async (epub: ReadAloudEpubApi, my: number): Promise<Found | null> => {
-      let section = epub.getReadAloudSegments('fromPosition')
+    const firstSectionWithText = async (surface: ReadAloudSurfaceApi, my: number): Promise<Found | null> => {
+      let section = surface.getReadAloudSegments('fromPosition')
       let empties = 0
       while (section) {
         const items = itemsFromSection(section, section.startIndex)
         if (items.length > 0) return { section, items }
         empties += 1
         const next = section.spineIndex + 1
-        if (empties >= READ_ALOUD_MAX_EMPTY_SECTIONS || next >= spineLength || !epub.getReadAloudSectionAt) return null
-        section = await epub.getReadAloudSectionAt(next)
+        if (empties >= READ_ALOUD_MAX_EMPTY_SECTIONS || next >= spineLength) return null
+        section = await surface.getReadAloudSectionAt(next)
         if (my !== token) return null
       }
       return null
@@ -432,11 +420,11 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
         set({ endOfBookQueued: true })
         return
       }
-      const epub = api()
-      if (!engine || !cursor || !epub?.getReadAloudSectionAt) return
+      const surface = api()
+      if (!engine || !cursor || !surface) return
       const my = token
-      spineLength = realSpineLength(epub)
-      const section = await epub.getReadAloudSectionAt(cursor.spineIndex)
+      spineLength = surface.getReadAloudSectionCount()
+      const section = await surface.getReadAloudSectionAt(cursor.spineIndex)
       if (my !== token || !section) return
       const items = itemsFromSection(section, cursor.index)
       if (items.length === 0) return
@@ -463,16 +451,16 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
 
     /** Flushes the native queue and reads from the first visible sentence (same session, same voice). */
     const restartFromView = async (play: boolean): Promise<void> => {
-      const epub = api()
-      if (!engine || !epub || get().sessionId === null) return
+      const surface = api()
+      if (!engine || !surface || get().sessionId === null) return
       token += 1
       const my = token
       resetPointers()
-      spineLength = realSpineLength(epub)
+      spineLength = surface.getReadAloudSectionCount()
       set({ cursor: null, endOfBookQueued: false })
       showCursor(null)
       try {
-        const found = await firstSectionWithText(epub, my)
+        const found = await firstSectionWithText(surface, my)
         if (my !== token) return
         if (!found) {
           get().stop()
@@ -503,9 +491,9 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
     const liveCountDiffers = (cursor: ReadAloudCursor): boolean => {
       if (checkedSpine === cursor.spineIndex) return false
       const expected = queuedCounts.get(cursor.spineIndex)
-      const epub = api()
-      if (expected === undefined || !epub) return false
-      const shown = epub.getReadAloudSegments('fromPosition')
+      const surface = api()
+      if (expected === undefined || !surface) return false
+      const shown = surface.getReadAloudSegments('fromPosition')
       // Not displayed yet: the cursor turns to it, and a later sentence checks it.
       if (!shown || shown.spineIndex !== cursor.spineIndex) return false
       checkedSpine = cursor.spineIndex
@@ -648,16 +636,16 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
           ctx?.toast(deps.text('unavailable'))
           return
         }
-        const epub = ctx?.epubApi()
-        if (!ctx || !epub || get().status !== 'idle') return
+        const surface = ctx?.readAloudApi()
+        if (!ctx || !surface || get().status !== 'idle') return
         deps.pauseAudiobook()
         token += 1
         const my = token
         resetPointers()
-        spineLength = realSpineLength(epub)
+        spineLength = surface.getReadAloudSectionCount()
         set({ ...IDLE, status: 'checkingVoice' })
         try {
-          const found = await firstSectionWithText(epub, my)
+          const found = await firstSectionWithText(surface, my)
           if (my !== token) return
           if (!found) {
             resetLocal()

@@ -24,6 +24,7 @@ export { pdfPageText, type PdfTextItemLike } from './pdf-page-text.js'
 export { htmlToLangParagraphs, htmlToParagraphs, type LangParagraph } from './html-to-text.js'
 export { accumulateTextStats, createTextStats, type TextStats } from './text-stats.js'
 export { segmentSectionText, type ReadAloudSegment } from './sentence-segments.js'
+export { READ_ALOUD_BLOCK_MAX_CHARS, readAloudBlocks, type ReadAloudBlock } from './read-aloud-blocks.js'
 export {
   WORD_RULE_VERSION,
   countWords,

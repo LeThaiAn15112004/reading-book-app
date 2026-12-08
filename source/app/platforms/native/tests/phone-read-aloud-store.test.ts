@@ -1,12 +1,13 @@
 /**
  * Spec 020-6 US1 (T020 / T027): the phone's Read Aloud session (`screens/Reader/phone/logic/phoneReadAloudSession.ts`)
  * on the REAL WebView engine (`bridge/read-aloud-engine.ts`), the REAL host `readAloud` service and a fake native queue,
- * with a scripted EPUB renderer api. Covers start from the first visible sentence (current section only, SC-008), the
+ * with a scripted renderer read-aloud surface (`ReadAloudSurfaceApi`: EPUB-like, PDF-like and TXT-like books). Covers start from the first visible sentence (current section only, SC-008), the
  * look-ahead in chunks, the end of the book, the voice dialog, play / pause / speed / stop, native events, resync after
  * the app comes back and after a WebView reload, and every refusal path.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ReadAloudCursor, ReadAloudSectionInput } from '@core'
+import type { ReadAloudCursor } from '@core'
+import type { ReadAloudSection, ReadAloudSurfaceApi } from '../../../components/reader/renderers/readAloud'
 import { createHostClient, type HostTransport } from '../bridge/host-client'
 import { createReadAloudEngine } from '../bridge/read-aloud-engine'
 import { RPC_VERSION } from '../host/protocol'
@@ -14,11 +15,9 @@ import { createReadAloudService, type ReadAloudBatch, type ReadAloudStartArgs } 
 import { createRpcDispatcher } from '../host/rpc'
 import {
   createPhoneReadAloudStore,
-  realSpineLength,
   speechLang,
   takeChunk,
   type PhoneReadAloudDeps,
-  type ReadAloudEpubApi,
 } from '../../../screens/Reader/phone/logic/phoneReadAloudSession'
 import { FakeReadAloudPort } from './fake-read-aloud-port'
 
@@ -31,22 +30,23 @@ const sentence = (chars: number, n = 0) => `S${n} ${'word '.repeat(chars)}`.slic
 const sectionOf = (count: number, chars: number, lang = 'en') => ({ lang, segments: Array.from({ length: count }, (_, i) => sentence(chars, i)) })
 const EMPTY = { lang: 'en', segments: ['   ', '***'] }
 
-class FakeBook implements ReadAloudEpubApi {
+/** A PDF page without text: the renderer answers an empty section (contract read-aloud-surface.md). */
+const NO_TEXT = { lang: '', segments: [] as string[] }
+
+class FakeBook implements ReadAloudSurfaceApi {
   cursorCalls: (ReadAloudCursor | null)[] = []
   loaded: number[] = []
   current = { spineIndex: 0, startIndex: 0 }
-  constructor(
-    public sections: { lang: string; segments: string[] }[],
-    public cover = false,
-  ) {}
+  nextCalls = 0
+  constructor(public sections: { lang: string; segments: string[] }[]) {}
 
-  getReadAloudSegments(): ReadAloudSectionInput | null {
+  getReadAloudSegments(): ReadAloudSection | null {
     const s = this.sections[this.current.spineIndex]
     if (!s) return null
     return { spineIndex: this.current.spineIndex, lang: s.lang, segments: [...s.segments], startIndex: this.current.startIndex, endIndex: s.segments.length }
   }
 
-  async getReadAloudSectionAt(spineIndex: number): Promise<ReadAloudSectionInput | null> {
+  async getReadAloudSectionAt(spineIndex: number): Promise<ReadAloudSection | null> {
     this.loaded.push(spineIndex)
     const s = this.sections[spineIndex]
     return s ? { spineIndex, lang: s.lang, segments: [...s.segments], startIndex: 0, endIndex: s.segments.length } : null
@@ -56,9 +56,16 @@ class FakeBook implements ReadAloudEpubApi {
     this.cursorCalls.push(cursor)
   }
 
-  getSpineHrefs() {
-    const hrefs = this.sections.map((_, i) => `s${i}.xhtml`)
-    return this.cover ? ['', ...hrefs] : hrefs
+  getReadAloudSectionCount() {
+    return this.sections.length
+  }
+
+  async nextReadAloudSection() {
+    this.nextCalls += 1
+  }
+
+  isReadAloudCursorVisible() {
+    return true
   }
 }
 
@@ -111,7 +118,7 @@ describe('phone Read Aloud session', () => {
       title: 'A Book',
       author: 'Someone',
       hasCover: true,
-      epubApi: () => book,
+      readAloudApi: () => book,
       chapterTitleFor: (spine) => `Chapter ${spine}`,
       toast: (text) => toasts.push(text),
     })
@@ -250,9 +257,8 @@ describe('phone Read Aloud session', () => {
       expect(calls('start')).toEqual([])
     })
 
-    it('a synthetic cover does not count as a spine section', async () => {
-      book = new FakeBook([sectionOf(2, 100), sectionOf(2, 100)], true)
-      expect(realSpineLength(book)).toBe(2)
+    it('the number of sections is the surface’s own count (an EPUB’s synthetic cover is not one of them)', async () => {
+      book = new FakeBook([sectionOf(2, 100), sectionOf(2, 100)])
       book.current = { spineIndex: 1, startIndex: 0 }
       await openPage().store.getState().start()
       expect(startArgs().endOfBook).toBe(true)
@@ -273,7 +279,7 @@ describe('phone Read Aloud session', () => {
         bookId: BOOK,
         title: 'A Book',
         hasCover: false,
-        epubApi: () => book,
+        readAloudApi: () => book,
         chapterTitleFor: () => 'T'.repeat(300),
         toast: (text) => page.toasts.push(text),
       })
@@ -427,6 +433,42 @@ describe('phone Read Aloud session', () => {
     })
   })
 
+  describe('every text format through the one surface (Phase 3E, research R15 – R18)', () => {
+    it('PDF-like: pages without text are skipped on start and by the look-ahead', async () => {
+      book = new FakeBook([NO_TEXT, NO_TEXT, sectionOf(2, 100), NO_TEXT, sectionOf(3, 100)])
+      book.current = { spineIndex: 0, startIndex: 0 }
+      const page = openPage()
+      await page.store.getState().start()
+      expect(startArgs().items.map((i) => i.key)).toEqual(['2:0', '2:1'])
+      await playing()
+      expect(appended().flatMap((b) => b.items.map((i) => i.key))).toEqual(['4:0', '4:1', '4:2'])
+      expect(page.store.getState().endOfBookQueued).toBe(true)
+    })
+
+    it('PDF-like: more empty pages in a row than the limit from the start → "Nothing to read here", nothing queued', async () => {
+      book = new FakeBook([...Array.from({ length: 7 }, () => NO_TEXT), sectionOf(2, 100)])
+      book.current = { spineIndex: 0, startIndex: 0 }
+      const page = openPage()
+      await page.store.getState().start()
+      expect(calls('start')).toEqual([])
+      expect(page.toasts).toEqual(['nothingHere'])
+      expect(page.store.getState().status).toBe('idle')
+    })
+
+    it('TXT-like: many small blocks are queued in order with "<block>:<sentence>" keys; the last ends the book', async () => {
+      book = new FakeBook(Array.from({ length: 40 }, () => sectionOf(2, 100)))
+      book.current = { spineIndex: 0, startIndex: 1 }
+      const page = openPage()
+      await page.store.getState().start()
+      expect(startArgs().items.map((i) => i.key)).toEqual(['0:1'])
+      await playing()
+      const keys = appended().flatMap((b) => b.items.map((i) => i.key))
+      expect(keys).toEqual(Array.from({ length: 39 }, (_, b) => [`${b + 1}:0`, `${b + 1}:1`]).flat())
+      expect(appended().at(-1)!.endOfBook).toBe(true)
+      expect(page.store.getState().endOfBookQueued).toBe(true)
+    })
+  })
+
   describe('stop and book changes', () => {
     it('stop ends the native session, clears the mark and goes idle', async () => {
       const page = openPage()
@@ -482,7 +524,7 @@ describe('phone Read Aloud session', () => {
     it('another book stops reading; the same book with a new context does not', async () => {
       const page = openPage()
       await page.store.getState().start()
-      const ctx = { title: 'A Book', hasCover: false, epubApi: () => book, chapterTitleFor: () => null, toast: () => {} }
+      const ctx = { title: 'A Book', hasCover: false, readAloudApi: () => book, chapterTitleFor: () => null, toast: () => {} }
       page.store.getState().setContext({ bookId: BOOK, ...ctx })
       await settle()
       expect(calls('stop')).toEqual([])
@@ -532,7 +574,7 @@ describe('phone Read Aloud session', () => {
       expect(calls('start')).toHaveLength(2)
       expect((calls('start')[1]!.args[0] as ReadAloudStartArgs).voice).toBe('default')
       // Another book forgets the choice.
-      page.store.getState().setContext({ bookId: OTHER_BOOK, title: 'B', hasCover: false, epubApi: () => book, chapterTitleFor: () => null, toast: () => {} })
+      page.store.getState().setContext({ bookId: OTHER_BOOK, title: 'B', hasCover: false, readAloudApi: () => book, chapterTitleFor: () => null, toast: () => {} })
       expect(page.store.getState().defaultVoiceLangs).toEqual([])
     })
 

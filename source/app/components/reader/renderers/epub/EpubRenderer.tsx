@@ -17,6 +17,7 @@ import {
   ProtectedBookError,
 } from './openEpubjs'
 
+import type { ReadAloudSurfaceApi } from '../readAloud'
 import type {
   EpubHighlightClickInfo,
   EpubNavState,
@@ -103,7 +104,7 @@ export type EpubRendererApi = Pick<
    * (spec 019 FR-018).
    */
   getSpineHrefs: () => string[]
-}
+} & ReadAloudSurfaceApi
 
 type EpubRendererProps = {
   data: ArrayBuffer
@@ -459,6 +460,15 @@ function toApi(
       await handle.setReadAloudCursor(cursor)
     },
     isReadAloudCursorVisible: () => handle.isReadAloudCursorVisible?.() ?? true,
+    // Spec 020-6 (research R15): the shared read-aloud contract — the real spine (no synthetic cover) and "read on".
+    getReadAloudSectionCount: () => handle.getSpineLength(),
+    nextReadAloudSection: async () => {
+      if (cover.isShown()) {
+        cover.hide()
+        return
+      }
+      await handle.nextSection()
+    },
   }
 }
 

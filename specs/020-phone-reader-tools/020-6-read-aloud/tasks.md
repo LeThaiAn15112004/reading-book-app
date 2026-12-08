@@ -359,7 +359,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
     - `onDestroy` ends both.
   - `gradlew :audio-player:compileDebugKotlin :audio-player:testDebugUnitTest`: BUILD SUCCESSFUL, no Kotlin
     warning. Spec 022's device check "notification" still has to be run again (T032).
-- [ ] T032 [US1] Run `cd android && ./gradlew :audio-player:testDebugUnitTest`, then `npm run android`, then quickstart.md checks T3 (30 min locked), T4 (call / music / headphones), T5 (notification, lock screen, headset, ✕) and device pass 9 and 11.
+- [X] T032 [US1] Run `cd android && ./gradlew :audio-player:testDebugUnitTest`, then `npm run android`, then quickstart.md checks T3 (30 min locked), T4 (call / music / headphones), T5 (notification, lock screen, headset, ✕) and device pass 9 and 11.
 
 **Checkpoint C**: reading goes on with the screen locked, and the system controls and interruptions behave as specified.
 
@@ -396,7 +396,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
       when it ships.
     - Scroll view: the EPUB renderer reports no scroll, so the settled location change is the scroll signal. 600 ms
       after it, `isReadAloudCursorVisible() === false` restarts reading.
-- [ ] T035 [US1] Check quickstart.md device pass 3 and 12. Then, in the debug build, open `chrome://inspect` on the computer, attach DevTools to the app's WebView and run `location.href = 'chrome://crash'` in its console while reading, which kills the WebView renderer; confirm in `adb logcat` that the host logged `onRenderProcessGone` and reloaded. Reading continues, and after the reload the strip and the mark come back on the current sentence. If this WebView build ignores `chrome://crash`, record the step as "not run" in `spec.md` (do not replace it with force-stopping the app, which is a different case).
+- [X] T035 [US1] Check quickstart.md device pass 3 and 12. Then, in the debug build, open `chrome://inspect` on the computer, attach DevTools to the app's WebView and run `location.href = 'chrome://crash'` in its console while reading, which kills the WebView renderer; confirm in `adb logcat` that the host logged `onRenderProcessGone` and reloaded. Reading continues, and after the reload the strip and the mark come back on the current sentence. If this WebView build ignores `chrome://crash`, record the step as "not run" in `spec.md` (do not replace it with force-stopping the app, which is a different case).
 
 **Checkpoint D**: scenario 3 holds and the WebView can come and go.
 
@@ -411,14 +411,14 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ### Tests first (must fail before their implementation)
 
-- [ ] T040 [P] [US1] Core tests `source/core/tests/text/read-aloud-blocks.test.ts` for `readAloudBlocks(text, maxChars)`:
+- [X] T040 [P] [US1] Core tests `source/core/tests/text/read-aloud-blocks.test.ts` for `readAloudBlocks(text, maxChars)`:
   - whole paragraphs only, in order, every non-blank paragraph covered once;
   - a block never exceeds `maxChars` unless one paragraph is longer (then it is alone);
   - offsets are UTF-16 into the input (surrogate pairs, CRLF never present — canonical `\n` text);
   - empty / blank-only text → `[]`.
-- [ ] T041 [P] [US1] Update `source/core/tests/app-models/phone-reader-tools.test.ts`: `speech` is listed for `epub`,
+- [X] T041 [P] [US1] Update `source/core/tests/app-models/phone-reader-tools.test.ts`: `speech` is listed for `epub`,
   `pdf`, `txt` and `md`, and never for an audiobook format.
-- [ ] T042 [P] [US1] Phone session tests in `source/app/platforms/native/tests/phone-read-aloud-store.test.ts` on a
+- [X] T042 [P] [US1] Phone session tests in `source/app/platforms/native/tests/phone-read-aloud-store.test.ts` on a
   scripted `ReadAloudSurfaceApi` (rename `FakeBook` to implement it; the section count comes from
   `getReadAloudSectionCount`, no spine hrefs):
   - a PDF-like book with empty pages: empty sections are skipped on start and by the look-ahead;
@@ -432,13 +432,13 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ### Implementation
 
-- [ ] T044 [P] [US1] Core `source/core/src/text/read-aloud-blocks.ts` (`readAloudBlocks`, max 8 000 chars), exported
+- [X] T044 [P] [US1] Core `source/core/src/text/read-aloud-blocks.ts` (`readAloudBlocks`, max 8 000 chars), exported
   from the core index; core `PHONE_TOOLS` `speech` formats `['epub', 'pdf', 'txt', 'md']`. Makes T040 / T041 pass.
-- [ ] T045 [US1] Shared contract `source/app/components/reader/renderers/readAloud.ts`: `ReadAloudMode`,
+- [X] T045 [US1] Shared contract `source/app/components/reader/renderers/readAloud.ts`: `ReadAloudMode`,
   `ReadAloudSection`, `ReadAloudCursor`, `ReadAloudSurfaceApi` (contract file). The EPUB `epubjs/types.ts` re-exports the
   section / mode types from it. EPUB api: add `getReadAloudSectionCount()` (real spine length) and
   `nextReadAloudSection()` (= `nextSection`); EPUB behaviour unchanged.
-- [ ] T046 [US1] Phone session (`phoneReadAloudSession.ts`): `ReadAloudEpubApi` → `ReadAloudSurfaceApi`,
+- [X] T046 [US1] Phone session (`phoneReadAloudSession.ts`): `ReadAloudEpubApi` → `ReadAloudSurfaceApi`,
   `epubApi` → `readAloudApi` in `PhoneReadAloudContext`, `realSpineLength` → `getReadAloudSectionCount()`. Keep every
   rule. Makes T042 pass; the existing 49 store tests still pass.
 - [ ] T047 [P] [US1] PDF (research R17): `renderers/pdf/pdfReadAloud.ts` (page text join, sentence → Range on a text

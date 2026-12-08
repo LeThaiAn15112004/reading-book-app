@@ -13,6 +13,7 @@ import type {
   TextMatcher,
 } from '@core'
 import type { SpineExcerpt } from '../previews/spineExcerptCache'
+import type { ReadAloudMode, ReadAloudSection } from '../../readAloud'
 
 export type EpubPageLayout = 'single' | 'dual'
 
@@ -252,22 +253,8 @@ export interface EpubjsHandle {
   isReadAloudCursorVisible?: () => boolean
 }
 
-/**
- * `viewport`: segments visible now. `fromPosition`: from the first visible segment to the end of
- * the section. `section`: the whole section.
- */
-export type ReadAloudMode = 'viewport' | 'fromPosition' | 'section'
-
-export type ReadAloudSection = {
-  /** Real spine index (no synthetic-cover offset). */
-  spineIndex: number
-  lang: string
-  /** Every segment of the section; `startIndex`..`endIndex` (exclusive) is the requested span. */
-  segments: string[]
-  startIndex: number
-  endIndex: number
-}
-
+// Spec 020-6 (research R15): the read-aloud types are the shared renderer contract's.
+export type { ReadAloudMode, ReadAloudSection } from '../../readAloud'
 export type { SpineExcerpt } from '../previews/spineExcerptCache'
 
 /** A match as Main counted it: the `occurrence`-th (0-based) of `count` in spine section `spineIndex`. */

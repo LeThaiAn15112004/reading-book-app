@@ -338,7 +338,7 @@ export function useReadingSurface({
       title: book.bookTitle,
       author: book.author,
       hasCover: Boolean(book.coverUrl),
-      epubApi: () => epubApiRef.current,
+      readAloudApi: () => epubApiRef.current,
       chapterTitleFor: (spineIndex) => chapterTitleForRef.current(spineIndex),
       toast: (text) => setToast(text),
     })
