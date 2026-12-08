@@ -1,7 +1,7 @@
 /**
- * `txt.commit` on the phone bridge (spec 019 FR-015a; `specs/019-mobile-reader-redesign/contracts/mobile-txt-commit.md`):
- * marks only, all or nothing, checked against the book's decoded text with the same core checks as Desktop's Main.
- * Runs the real bridge against the real host services (`fake-host.ts`).
+ * `txt.commit` on the phone bridge, marks (spec 019 FR-015a; since spec 020-9 the commit also carries text revisions,
+ * `tests/txt-bridge.test.ts`): all or nothing, checked against the book's text with the same core checks as Desktop's
+ * Main. Runs the real bridge against the real host services (`fake-host.ts`).
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { packTxtAnnotationRef } from '@core'
@@ -23,6 +23,8 @@ async function importText(name: string, body: string) {
   host.fs.queuePick(name, body)
   const result = await host.api.import.fromFile()
   expect(result).toMatchObject({ ok: true })
+  // Spec 020-9: a commit is checked against the session `txt.open` set (as on the computer).
+  expect(await host.api.txt.open(result.bookId!)).toMatchObject({ ok: true, revision: 0 })
   return result.bookId!
 }
 
@@ -39,13 +41,13 @@ function upsert(bookId: string, patch: Record<string, unknown> = {}) {
   } as never
 }
 
-describe('txt.commit on the phone (marks only)', () => {
+describe('txt.commit on the phone (marks)', () => {
   it('round trip of the contract row: commit, then txt.open returns it', async () => {
     host = await createFakeHost()
     const bookId = await importText('Story.txt', TEXT)
     expect(await host.api.txt.commit({ bookId, baseRevision: 0, upserts: [upsert(bookId)], deletedIds: [] })).toEqual({ ok: true, revision: 0 })
     const opened = await host.api.txt.open(bookId)
-    expect(opened).toMatchObject({ ok: true, revision: 0, editable: false })
+    expect(opened).toMatchObject({ ok: true, revision: 0, editable: true })
     expect(opened.highlights).toHaveLength(1)
     expect(opened.highlights![0]).toMatchObject({
       id: 'mark-1',
@@ -61,12 +63,11 @@ describe('txt.commit on the phone (marks only)', () => {
     expect((await host.api.txt.open(bookId)).highlights).toEqual([])
   })
 
-  it('refuses a bad shape, a text, another revision and a missing / non-TXT book', async () => {
+  it('refuses a bad shape, another revision and a missing / non-TXT book', async () => {
     host = await createFakeHost()
     const bookId = await importText('Story.txt', TEXT)
     expect(await host.api.txt.commit(null as never)).toMatchObject({ ok: false, errorCode: 'invalid' })
     expect(await host.api.txt.commit({ bookId, baseRevision: 0, upserts: 'x' as never, deletedIds: [] })).toMatchObject({ errorCode: 'invalid' })
-    expect(await host.api.txt.commit({ bookId, baseRevision: 0, text: 'new text', upserts: [], deletedIds: [] })).toMatchObject({ errorCode: 'invalid' })
     expect(await host.api.txt.commit({ bookId, baseRevision: 1, upserts: [], deletedIds: [] })).toMatchObject({ errorCode: 'conflict' })
     expect(await host.api.txt.commit({ bookId: 'nope', baseRevision: 0, upserts: [], deletedIds: [] })).toMatchObject({ errorCode: 'not_found' })
   })

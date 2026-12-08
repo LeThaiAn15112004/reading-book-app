@@ -7,6 +7,17 @@ import type { BookContentSource } from './book-content'
 import type { HostClient, WriteQueue } from './host-client'
 import type { BookIndexer } from '../indexing/book-indexer'
 
+/**
+ * Spec 020-9: what a TXT book's commits are checked against, set by `txt.open` (the computer's Main keeps the same
+ * per-book session). Dropped when the book is removed.
+ */
+export interface TxtSession {
+  revision: number
+  text: string
+  /** The hash of the book's original file, written once into `txt_documents.source_sha256`. */
+  sourceSha256?: string
+}
+
 export interface BridgeContext {
   client: HostClient
   boot: BootValues
@@ -19,6 +30,8 @@ export interface BridgeContext {
   newId: () => string
   /** Spec 020-5: the WebView's book text indexer (import enqueues, removal cancels, the reader's `ensure`). */
   bookIndexer: BookIndexer
+  /** Spec 020-9: open TXT sessions by book id (`bridge/txt.ts`). */
+  txtSessions: Map<string, TxtSession>
 }
 
 /** A non-blank trimmed string, or undefined. The renderer is not trusted with types, as on Desktop's Main. */

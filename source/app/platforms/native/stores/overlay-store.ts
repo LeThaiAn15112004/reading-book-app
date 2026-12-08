@@ -396,6 +396,12 @@ export class MobileOverlayStore implements OverlayStore {
    * has written the revision's copy file first and validated the marks against the NEW text; the ownership rule of
    * `commitTxtAnnotations` applies to every id. Without `document` it is a marks-only commit at the current revision.
    */
+  /** Spec 020-9: the book's committed edited-copy row (`txt_documents`), if it was ever edited. */
+  async getTxtDocument(bookId: string): Promise<txtCodec.TxtDocumentRow | undefined> {
+    const row = await queryOne<txtCodec.TxtDocumentSqlRow>(this.db, txtStatements.selectTxtDocument(bookId))
+    return row ? txtCodec.txtDocumentFromRow(row) : undefined
+  }
+
   async commitTxtRevision(input: {
     bookId: string
     document?: txtCodec.TxtDocumentValues

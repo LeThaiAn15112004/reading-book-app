@@ -4,15 +4,17 @@
  * on the Mobile baseline schema, on `node:sqlite`. Plus: the baseline has exactly Desktop's columns for every
  * first-release table.
  */
-import { Book, Location, ReadingSessionState } from '@core'
+import { Book, Location, ReadingSessionState, packTxtAnnotationRef } from '@core'
 import { afterAll, describe, expect, it } from 'vitest'
-import { runOverlayContract, type ContractHost, type NoteRowRaw } from '../../../../core/tests/contracts/contract-runner'
+import { firstDifference, runOverlayContract, type ContractHost, type NoteRowRaw } from '../../../../core/tests/contracts/contract-runner'
 import { loadContractFixtures } from '../../../../core/tests/contracts/fixtures'
 import { columnsOf, migratedDesktopDatabase, schemaOf } from '../scripts/dump-desktop-schema.mjs'
 import { migrateWithoutFts } from './migrate-without-fts'
 import { MobileLibraryStore, bookFilePath } from '../stores/library-store'
 import { MobileOverlayStore } from '../stores/overlay-store'
 import { createNodeSqliteDriver } from './node-sqlite-driver'
+import { createFakeHost } from './fake-host'
+import txtFixture from '../../../../core/tests/contracts/fixtures/v1/txt-underline.json'
 
 const FIRST_RELEASE_TABLES = ['books', 'authors', 'book_authors', 'collections', 'collection_books', 'notes']
 /** Spec 020-5: the book text index (Mobile 002 = Desktop 021 + 031; their FTS5 objects are left out on node:sqlite). */
@@ -82,5 +84,64 @@ describe('Mobile baseline schema matches Desktop', () => {
     expect(indexes(mobile.raw)).toEqual(indexes(desktop))
     const tables = schemaOf(mobile.raw).filter((r) => r.type === 'table').map((r) => r.name).sort()
     expect(tables).toEqual([...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES, 'schema_migrations'].sort())
+  })
+})
+
+/**
+ * Spec 020-9 (T024): the TXT contract row written by the phone's `txt.commit` WITH a text commit (no longer marks-only):
+ * the note row is the fixture's, and the `txt_documents` row carries the revision, the hash and length of the new
+ * text and the original's hash — the columns the computer's `SqliteTxtStore.commit` writes through the same core
+ * statements (`txtStatements.upsertTxtDocument`).
+ */
+describe('Mobile txt.commit with a text commit writes the Desktop TXT contract', () => {
+  it('note_json = the txt-underline fixture; txt_documents = revision 1 of the new text', async () => {
+    const host = await createFakeHost()
+    try {
+      const { save, expect: wanted } = txtFixture
+      const { before, highlight, after } = save.selectionText
+      const original = `${'x'.repeat(save.txtAnnotation.startOffset - before.length)}${before}${highlight}${after}`
+      host.fs.queuePick('Contract.txt', original)
+      const bookId = (await host.api.import.fromFile()).bookId!
+      expect(await host.api.txt.open(bookId)).toMatchObject({ ok: true, revision: 0 })
+      const text = `${original}\nA line added on the phone.`
+      const result = await host.api.txt.commit({
+        bookId,
+        baseRevision: 0,
+        text,
+        upserts: [
+          {
+            id: 'contract-txt',
+            bookId,
+            locatorRef: JSON.stringify(save.locator),
+            styleKind: save.styleKind,
+            colorHex: save.colorHex,
+            selectionTextRef: JSON.stringify(save.selectionText),
+            txtAnnotationRef: packTxtAnnotationRef(save.txtAnnotation),
+          } as never,
+        ],
+        deletedIds: [],
+      })
+      expect(result).toEqual({ ok: true, revision: 1 })
+
+      const note = host.sql.db.prepare('SELECT note_json FROM notes WHERE id = ?').get('contract-txt') as { note_json: string }
+      const stored = JSON.parse(note.note_json) as Record<string, unknown>
+      for (const key of ['created', 'modified']) {
+        expect(stored[key]).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+        stored[key] = '<timestamp>'
+      }
+      expect(firstDifference(stored, wanted.noteJson) ?? '').toBe('')
+
+      const book = (await host.ctx.library.findById(bookId))!
+      const row = host.sql.db.prepare('SELECT revision, content_sha256, char_count, source_sha256 FROM txt_documents WHERE book_id = ?').get(bookId)
+      const { createHash } = await import('node:crypto')
+      expect({ ...row }).toEqual({
+        revision: 1,
+        content_sha256: createHash('sha256').update(text, 'utf8').digest('hex'),
+        char_count: text.length,
+        source_sha256: book.sha256,
+      })
+    } finally {
+      host.sql.db.close()
+    }
   })
 })

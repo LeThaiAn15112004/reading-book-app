@@ -50,16 +50,18 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
   const library = new MobileLibraryStore(db)
   const content = createBookContentSource(client, boot, options.fetchImpl)
   const writes = createWriteQueue()
+  const overlay = new MobileOverlayStore(db)
   const ctx: BridgeContext = {
     client,
     boot,
     db,
     library,
-    overlay: new MobileOverlayStore(db),
+    overlay,
     content,
     writes,
     newId: options.newId ?? (() => globalThis.crypto.randomUUID()),
-    bookIndexer: createMobileBookIndexer({ db, library, content, writes }, { autoRun: options.autoIndex ?? true }),
+    bookIndexer: createMobileBookIndexer({ client, db, library, overlay, content, writes }, { autoRun: options.autoIndex ?? true }),
+    txtSessions: new Map(),
   }
   // Spec 022: the audiobook player's element talks to the native player through this page load's host client.
   setNativeAudioHost(client)

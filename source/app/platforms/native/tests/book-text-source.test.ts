@@ -13,6 +13,8 @@ import {
   type BookTextPart,
   type RangeReader,
 } from '../indexing/book-text-source'
+import { openMobileBookTextSource } from '../bridge/book-index'
+import { createFakeHost } from './fake-host'
 
 function reader(bytes: Uint8Array): RangeReader & { reads: number[] } {
   const reads: number[] = []
@@ -109,5 +111,36 @@ describe('book text source (phone)', () => {
 
   it('a format without extractor has no source', async () => {
     expect(await openBookTextSource('docx', { range: reader(new Uint8Array(1)) })).toBeNull()
+  })
+})
+
+/** Spec 020-9 (T025): an edited TXT is indexed from the text the reader shows. */
+describe('book text source of an edited TXT (phone)', () => {
+  async function indexedText(host: Awaited<ReturnType<typeof createFakeHost>>, bookId: string): Promise<string> {
+    const source = (await openMobileBookTextSource(host.ctx, bookId, 'txt'))!
+    return JSON.stringify(await collect(source.parts(0)))
+  }
+
+  it('from the copy when the book has a row and the copy is intact; else from the original', async () => {
+    const host = await createFakeHost()
+    try {
+      host.fs.queuePick('Story.txt', 'The original words.')
+      const bookId = (await host.api.import.fromFile()).bookId!
+      expect(await indexedText(host, bookId)).toContain('The original words.')
+
+      await host.api.txt.open(bookId)
+      expect(await host.api.txt.commit({ bookId, baseRevision: 0, text: 'The edited words.', upserts: [], deletedIds: [] })).toEqual({ ok: true, revision: 1 })
+      const edited = await indexedText(host, bookId)
+      expect(edited).toContain('The edited words.')
+      expect(edited).not.toContain('original')
+
+      // A copy that fails its hash: back to the original, as txt.open does.
+      host.fs.writeFile(`books/${bookId}/edits/r1.txt`, new TextEncoder().encode('Tampered words.'))
+      const fallback = await indexedText(host, bookId)
+      expect(fallback).toContain('The original words.')
+      expect(fallback).not.toContain('Tampered')
+    } finally {
+      host.sql.db.close()
+    }
   })
 })

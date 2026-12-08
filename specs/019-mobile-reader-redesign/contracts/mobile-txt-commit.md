@@ -1,5 +1,10 @@
 # Contract: `txt.commit` on the phone bridge (FR-015a)
 
+> **Superseded by spec 020-9.** The phone now edits TXT text: `txt.open` answers revisions and `editable`, and
+> `txt.commit` accepts `text` with any `baseRevision` of the open session. The current contract is
+> [`specs/020-phone-reader-tools/020-9-txt-edit/contracts/mobile-txt-edit.md`](../../020-phone-reader-tools/020-9-txt-edit/contracts/mobile-txt-edit.md).
+> The "marks only, revision 0" rules below are kept as history.
+
 Same TypeScript signature as Desktop (`DesktopApi['txt']['commit']`, `TxtCommitInput` → `TxtCommitResult` in
 `platforms/electron/ipc/api-types.ts`); no new channel, no new DTO. The phone answers it for **annotations only**.
 

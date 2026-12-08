@@ -290,10 +290,10 @@ describe('library, overlay and txt over the bridge', () => {
     expect(await host.api.overlay.deleteInk({ bookId: 1 as never, id: saved!.id })).toEqual({ ok: false })
   })
 
-  it('opens TXT read-only, decoded as Desktop decodes it', async () => {
+  it('opens TXT decoded as Desktop decodes it (spec 020-9: editable under the phone limit)', async () => {
     host = await createFakeHost()
     const bookId = await importText('Poem.txt', new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('Xin chào\r\nthế giới')]))
-    expect(await host.api.txt.open(bookId)).toMatchObject({ ok: true, text: 'Xin chào\nthế giới', revision: 0, editable: false, encoding: 'utf-8', highlights: [] })
+    expect(await host.api.txt.open(bookId)).toMatchObject({ ok: true, text: 'Xin chào\nthế giới', revision: 0, editable: true, edited: false, encoding: 'utf-8', highlights: [] })
     const legacy = await importText('Old.txt', new Uint8Array([0x63, 0x61, 0x66, 0xe9]))
     expect(await host.api.txt.open(legacy)).toMatchObject({ ok: true, text: 'café', notices: ['legacy_encoding'] })
   })

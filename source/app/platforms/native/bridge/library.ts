@@ -179,6 +179,8 @@ export function createLibraryGroup(ctx: BridgeContext): Library {
         if (!bookId || !(await library.findById(bookId))) return { ok: false }
         // Spec 020-5: a running index job for the book is cancelled first; nothing is written for it afterwards.
         ctx.bookIndexer.remove(bookId)
+        // Spec 020-9: its TXT session goes too (a later commit is a conflict, never a write for a removed book).
+        ctx.txtSessions.delete(bookId)
         // Rows first, in one transaction: a row pointing at no file can then never exist (data-model.md, Removal).
         await library.deleteCascade(bookId)
         try {
