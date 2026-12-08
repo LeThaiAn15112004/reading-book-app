@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import {
   DEFAULT_TEXT_SEARCH_OPTIONS,
   createTextMatcher,
+  orderBookSearchHits,
   parseTextSearchQuery,
+  renumberBookSearchMatches,
   type TextMatcher,
   type TextSearchOptions,
 } from '@core'
@@ -19,6 +21,8 @@ import { getT, type UiText } from '../../../../i18n'
 const PAGE_SIZE = 200
 /** Searches answered faster than this never flash the "Searching entire book…" indicator. */
 const BUSY_AFTER_MS = 150
+/** Spec 020-5: while the book is still being indexed, the current query is re-run at most this often. */
+const INDEX_REFRESH_MS = 1000
 
 /**
  * - idle: nothing searched (or the query has no searchable word)
@@ -26,12 +30,14 @@ const BUSY_AFTER_MS = 150
  * - indexing: the book's text is still being chunked; re-run automatically when that finishes
  * - ready / unsupported / noText / error: final (noText = the book has no extractable text, e.g. a
  *   scanned PDF)
+ * - stopped (spec 020-5): the reader stopped a search answered in windows; the matches found so far stay
  */
 export type BookSearchStatus =
   | 'idle'
   | 'searching'
   | 'indexing'
   | 'ready'
+  | 'stopped'
   | 'unsupported'
   | 'noText'
   | 'error'
@@ -124,6 +130,10 @@ const emptyContext: BookSearchContext = {
   panelOpen: false,
 }
 
+/** Spec 020-5: parts of the book that could not be searched, by unit. */
+export type SearchSkippedParts = { count: number; unit: 'page' | 'section' }
+export type SearchIndexProgress = { partsDone: number; partsTotal: number | null }
+
 type BookSearchState = BookSearchContext & {
   /** Query of the results shown (the input's live text lives in AppTitleContext). */
   query: string
@@ -142,6 +152,17 @@ type BookSearchState = BookSearchContext & {
   /** Index into `matches` of the current hit; -1 before the first jump. */
   activeIndex: number
   errorMessage: UiText | null
+  /**
+   * Spec 020-5: the book's index is still being written (the results come from the parts done) — its progress; null
+   * when the index is complete.
+   */
+  indexProgress: SearchIndexProgress | null
+  /** Spec 020-5 (R11): the index waits for memory (phone); the parts not written are not searched yet. */
+  indexPaused: boolean
+  /** Spec 020-5: parts that could not be searched. */
+  notSearched: SearchSkippedParts | null
+  /** Spec 020-5: a request (or the next window of a scan) is running for the current query; `stop()` ends it. */
+  searching: boolean
   /** Section labels by real spine index, snapshotted per result set (TOC walk is not free). */
   chapterLabels: string[]
   /** Where the user dragged the floating panel to — null = default CSS-anchored corner. Not a
@@ -157,15 +178,26 @@ type BookSearchState = BookSearchContext & {
   setContext: (patch: Partial<BookSearchContext>) => void
   /** Enter in the search box: a new query searches; the same query again steps to the next hit. */
   submit: () => void
-  search: (rawQuery: string) => Promise<void>
+  /** `refresh`: re-run the current query without clearing the results or jumping (index progress). */
+  search: (rawQuery: string, opts?: { refresh?: boolean }) => Promise<void>
+  /** Spec 020-5: no further window or re-run for the current query; the matches found so far stay. */
+  stop: () => void
   setOptions: (patch: Partial<TextSearchOptions>) => void
   setOrder: (order: BookSearchOrder) => void
   loadMore: () => Promise<void>
   goTo: (index: number) => void
   next: () => Promise<void>
   previous: () => void
-  /** `bookIndex:status` done/error for a book — resumes a search parked in `indexing`. */
-  handleIndexStatus: (bookId: string, state: 'indexing' | 'done' | 'error') => void
+  /**
+   * `bookIndex:status` for a book — resumes a search parked in `indexing`; spec 020-5: while the results come from a
+   * partly written index, re-runs the query on each `progress` (at most once a second) and once when it is done.
+   */
+  handleIndexStatus: (
+    bookId: string,
+    state: 'indexing' | 'done' | 'error',
+    progress?: SearchIndexProgress,
+    paused?: 'memoryLow',
+  ) => void
   /** Panel open/close: paint or hide the hits in the book, results are kept. */
   setPanelOpen: (open: boolean) => void
   /** Persists to localStorage; `null` drops back to the default corner anchor. */
@@ -183,6 +215,19 @@ let busyTimer: ReturnType<typeof setTimeout> | null = null
 /** Jumps run one at a time; while one runs only the LATEST request is kept (rapid next/next). */
 let jumpInFlight = false
 let pendingJump: BookSearchMatch | null = null
+/** Spec 020-5: the re-run of the current query while the index is written (throttled). */
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+let lastRefreshAt = 0
+/** A re-run asked for while a search was still running: done when it ends. */
+let refreshWanted = false
+/** Matches of a windowed scan, in reading order (the list may show them by relevance). */
+let scannedMatches: BookSearchMatch[] = []
+
+function clearRefreshTimer(): void {
+  if (refreshTimer !== null) clearTimeout(refreshTimer)
+  refreshTimer = null
+  refreshWanted = false
+}
 
 function clearBusyTimer(): void {
   if (busyTimer === null) return
@@ -205,6 +250,10 @@ const emptyResults: Pick<
   | 'loadingMore'
   | 'activeIndex'
   | 'errorMessage'
+  | 'indexProgress'
+  | 'indexPaused'
+  | 'notSearched'
+  | 'searching'
 > = {
   status: 'idle',
   busy: false,
@@ -215,6 +264,10 @@ const emptyResults: Pick<
   loadingMore: false,
   activeIndex: -1,
   errorMessage: null,
+  indexProgress: null,
+  indexPaused: false,
+  notSearched: null,
+  searching: false,
 }
 
 /**
@@ -229,7 +282,7 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
   const paintHits = (): void => {
     const { surface, panelOpen, status, query, options } = get()
     if (!surface) return
-    const parsed = panelOpen && status === 'ready' ? parseTextSearchQuery(query, options) : null
+    const parsed = panelOpen && (status === 'ready' || status === 'stopped') ? parseTextSearchQuery(query, options) : null
     surface.paint(parsed ? createTextMatcher(parsed) : null)
   }
 
@@ -253,11 +306,35 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
     }
   }
 
-  const request = (offset: number): Promise<BookSearchResult> => {
+  const request = (offset: number, scanFrom?: number): Promise<BookSearchResult> => {
     const { bookId, query, options, order } = get()
     return searchApi
-      .searchBook({ bookId: bookId ?? '', query, ...options, order, offset, limit: PAGE_SIZE })
+      .searchBook({ bookId: bookId ?? '', query, ...options, order, offset, limit: PAGE_SIZE, ...(scanFrom === undefined ? {} : { scanFrom }) })
       .catch((err: unknown): BookSearchResult => ({ state: 'error', message: errorMessageOf(err) }))
+  }
+
+  /** The list of a windowed scan: in reading order, or by relevance (stable). */
+  const windowedFields = () => ({
+    totalMatches: scannedMatches.length,
+    matches: get().order === 'relevance' ? [...orderBookSearchHits(scannedMatches, 'relevance')] : scannedMatches,
+    hasMore: false,
+  })
+
+  /** Spec 020-5: re-run the current query (index progress), at most once per INDEX_REFRESH_MS, never two at once. */
+  const scheduleRefresh = (): void => {
+    if (refreshTimer !== null) return
+    const wait = Math.max(0, INDEX_REFRESH_MS - (Date.now() - lastRefreshAt))
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null
+      const { status, query } = get()
+      if (status !== 'ready' || !query) return
+      if (get().searching) {
+        refreshWanted = true
+        return
+      }
+      lastRefreshAt = Date.now()
+      void get().search(query, { refresh: true })
+    }, wait)
   }
 
   return {
@@ -276,16 +353,18 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
 
     submit: () => {
       const { inputQuery, query, status, totalMatches } = get()
-      if (inputQuery.trim() === query && status === 'ready' && totalMatches > 0) {
+      if (inputQuery.trim() === query && (status === 'ready' || status === 'stopped') && totalMatches > 0) {
         void get().next()
         return
       }
       void get().search(inputQuery)
     },
 
-    search: async (rawQuery) => {
+    search: async (rawQuery, opts) => {
+      const refresh = opts?.refresh === true
       const seq = ++requestSeq
       clearBusyTimer()
+      if (!refresh) clearRefreshTimer()
       const query = rawQuery.trim()
       const { bookId, options } = get()
       if (!bookId || !parseTextSearchQuery(query, options)) {
@@ -294,11 +373,15 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
         return
       }
 
-      set({ ...emptyResults, query, status: 'searching' })
-      busyTimer = setTimeout(() => {
-        busyTimer = null
-        if (seq === requestSeq) set({ busy: true })
-      }, BUSY_AFTER_MS)
+      if (refresh) set({ searching: true })
+      else {
+        scannedMatches = []
+        set({ ...emptyResults, query, status: 'searching', searching: true })
+        busyTimer = setTimeout(() => {
+          busyTimer = null
+          if (seq === requestSeq) set({ busy: true })
+        }, BUSY_AFTER_MS)
+      }
 
       const result = await request(0)
       if (seq !== requestSeq) return
@@ -307,32 +390,87 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
       switch (result.state) {
         case 'indexing':
           // Keep the indicator up: handleIndexStatus re-runs this search when chunking is done.
-          set({ status: 'indexing', busy: true })
+          set({ status: 'indexing', busy: true, searching: false })
           break
         case 'unsupported':
-          set({ status: 'unsupported', busy: false })
+          set({ status: 'unsupported', busy: false, searching: false })
           break
         case 'noText':
-          set({ status: 'noText', busy: false })
+          set({ status: 'noText', busy: false, searching: false })
           break
         case 'error':
-          set({ status: 'error', busy: false, errorMessage: result.message })
+          set({ status: 'error', busy: false, searching: false, errorMessage: result.message })
           break
-        case 'ok':
-          set({
-            status: 'ready',
-            busy: false,
-            totalMatches: result.totalMatches,
-            totalWords: result.totalWords,
-            matches: result.matches,
-            hasMore: result.hasMore,
-            chapterLabels: get().surface?.chapterLabels() ?? [],
-          })
+        case 'ok': {
+          const keepActive = refresh ? get().activeIndex : -1
+          const indexFields = {
+            indexProgress: result.index ? { partsDone: result.index.partsDone, partsTotal: result.index.partsTotal } : null,
+            indexPaused: result.index?.state === 'paused',
+            notSearched: result.notSearched ?? null,
+          }
+          if (result.scan) {
+            // Spec 020-5: a scan answered in windows — every match of the window; numbered here across windows.
+            scannedMatches = renumberBookSearchMatches(result.matches.map((m) => ({ ...m })))
+            set({
+              status: 'ready',
+              busy: false,
+              totalWords: result.totalWords,
+              ...windowedFields(),
+              ...indexFields,
+              activeIndex: Math.min(keepActive, scannedMatches.length - 1),
+              chapterLabels: get().surface?.chapterLabels() ?? [],
+            })
+          } else {
+            set({
+              status: 'ready',
+              busy: false,
+              searching: false,
+              totalMatches: result.totalMatches,
+              totalWords: result.totalWords,
+              matches: result.matches,
+              hasMore: result.hasMore,
+              ...indexFields,
+              activeIndex: Math.min(keepActive, result.matches.length - 1),
+              chapterLabels: get().surface?.chapterLabels() ?? [],
+            })
+          }
           break
+        }
       }
       paintHits()
       // Instant jump: land on the first result right away so reading can start without a click.
-      if (result.state === 'ok' && result.matches.length > 0 && get().panelOpen) get().goTo(0)
+      if (!refresh && result.state === 'ok' && result.matches.length > 0 && get().panelOpen) get().goTo(0)
+
+      if (result.state === 'ok' && result.scan) {
+        let next = result.scan.next
+        while (next !== null) {
+          const more = await request(0, next)
+          if (seq !== requestSeq) return // stopped, or another search started
+          if (more.state !== 'ok' || !more.scan) break
+          scannedMatches = renumberBookSearchMatches([...scannedMatches, ...more.matches].map((m) => ({ ...m })))
+          set(windowedFields())
+          next = more.scan.next
+          paintHits()
+        }
+        set({ searching: false })
+      }
+      if (seq === requestSeq && refreshWanted) {
+        refreshWanted = false
+        scheduleRefresh()
+      }
+    },
+
+    stop: () => {
+      if (!get().searching) return
+      ++requestSeq
+      clearBusyTimer()
+      clearRefreshTimer()
+      set((state) => ({
+        searching: false,
+        busy: false,
+        status: state.status === 'searching' || state.status === 'ready' ? 'stopped' : state.status,
+      }))
+      paintHits()
     },
 
     setOptions: (patch) => {
@@ -348,7 +486,7 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
 
     loadMore: async () => {
       const { status, hasMore, loadingMore, matches } = get()
-      if (status !== 'ready' || !hasMore || loadingMore) return
+      if ((status !== 'ready' && status !== 'stopped') || !hasMore || loadingMore) return
       const seq = requestSeq
       set({ loadingMore: true })
       const result = await request(matches.length)
@@ -396,12 +534,26 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
       else if (!hasMore) get().goTo(matches.length - 1)
     },
 
-    handleIndexStatus: (bookId, state) => {
-      if (bookId !== get().bookId || get().status !== 'indexing') return
-      if (state === 'done') {
-        void get().search(get().query)
-      } else if (state === 'error') {
-        set({ status: 'error', busy: false, errorMessage: { key: 'reader.tools.search.prepareFailed' } })
+    handleIndexStatus: (bookId, state, progress, paused) => {
+      if (bookId !== get().bookId) return
+      const { status, indexProgress } = get()
+      if (status === 'indexing') {
+        if (state === 'done') {
+          void get().search(get().query)
+        } else if (state === 'error') {
+          set({ status: 'error', busy: false, errorMessage: { key: 'reader.tools.search.prepareFailed' } })
+        }
+        return
+      }
+      // Spec 020-5: results from a partly written index follow its progress.
+      if (status !== 'ready' || indexProgress === null) return
+      if (state === 'indexing') {
+        if (progress) set({ indexProgress: progress, indexPaused: paused === 'memoryLow' })
+        else if (paused !== undefined || get().indexPaused) set({ indexPaused: paused === 'memoryLow' })
+        scheduleRefresh()
+      } else if (state === 'done') {
+        lastRefreshAt = 0
+        scheduleRefresh()
       }
     },
 
@@ -428,6 +580,8 @@ export const useBookSearchStore = create<BookSearchState>()((set, get) => {
     resetForNewBook: () => {
       ++requestSeq
       clearBusyTimer()
+      clearRefreshTimer()
+      scannedMatches = []
       pendingJump = null
       set({ ...emptyResults, query: '', chapterLabels: [] })
     },

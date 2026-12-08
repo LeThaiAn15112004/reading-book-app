@@ -1,7 +1,8 @@
 /**
  * Node resolve hook for the PDF search checks (`node --experimental-strip-types`, no Vite):
  *   - `@core` → `sdk-stub.mjs` (real text-search + chunk-text sources);
- *   - extensionless relative imports → the `.ts` file next to the importer.
+ *   - extensionless relative imports → the `.ts` file next to the importer;
+ *   - core's `./x.js` relative imports → `./x.ts` (core is written for NodeNext resolution).
  */
 import { register } from 'node:module'
 
@@ -29,6 +30,10 @@ register(
 
           const candidate = new URL(specifier + '.ts', context.parentURL)
           if (existsSync(fileURLToPath(candidate))) return { url: candidate.href, shortCircuit: true }
+        }
+        if ((specifier.startsWith('./') || specifier.startsWith('../')) && specifier.endsWith('.js') && context.parentURL?.startsWith('file:')) {
+          const ts = new URL(specifier.slice(0, -3) + '.ts', context.parentURL)
+          if (existsSync(fileURLToPath(ts))) return { url: ts.href, shortCircuit: true }
         }
         return next(specifier, context)
       }

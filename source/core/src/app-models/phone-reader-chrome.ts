@@ -31,6 +31,10 @@ export type ChromeLayer =
   | 'readAloudVoice'
   /** Spec 020-7: the translation sheet; Back / closing it stops the running translation (FR-018h). */
   | 'translate'
+  /** Spec 020-5: the search sheet; Back closes it (the match bar shown after a jump is not a layer). */
+  | 'search'
+  /** Spec 020-5: the Word count sheet; Back closes it. */
+  | 'wordCount'
   /**
    * Spec 020-9: open exactly while Edit is the active tool. Back (keyboard closed) closes it = leaves Edit for normal
    * reading (FR-021f); a tap on the page never closes it (it places the caret).

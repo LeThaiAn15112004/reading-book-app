@@ -69,6 +69,8 @@ export interface BookIndexer {
   /** The book is about to be removed: cancel its job; nothing is written for it afterwards. */
   remove(bookId: string): void
   onStatus(handler: (status: BookIndexStatus) => void): () => void
+  /** Spec 020-5 (R11): why indexing is stopped now (`memoryLow`), or null. Search says so instead of waiting. */
+  pausedReason(): 'memoryLow' | null
   /** Start-up: enqueue only the books still `building` or built under an old rule (FR-006a). */
   resumeAtStartup(): Promise<void>
   /** Start working on what is queued (when `autoRun` is false). */
@@ -350,6 +352,9 @@ export function createBookIndexer(deps: BookIndexerDeps): BookIndexer {
   deps.events?.addEventListener(MEMORY_LOW_EVENT, onMemoryLow)
 
   return {
+    pausedReason() {
+      return queue.paused.includes('memoryLow') ? 'memoryLow' : null
+    },
     async ensure(bookId) {
       const book = await deps.findBook(bookId)
       if (!book) return { state: 'error' }

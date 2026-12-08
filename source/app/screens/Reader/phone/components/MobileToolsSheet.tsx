@@ -15,6 +15,7 @@ import { GROUP_LABEL, TOOL_LABEL, toolIcon } from './phoneToolMeta'
  *
  * Spec 020-6: Read Aloud is an ACTION, not a tool — its row starts reading (or stops it while on) and closes the panel;
  * it never becomes the active tool, so no chip shows and the other tools keep working (FR-019e).
+ * Spec 020-5: Search and Word count are actions too — their rows open their own sheets.
  */
 export function MobileToolsSheet({
   surface,
@@ -30,6 +31,7 @@ export function MobileToolsSheet({
   const activeTool = usePhoneReaderChromeStore((s) => s.activeTool)
   const pickTool = usePhoneReaderChromeStore((s) => s.pickTool)
   const closeLayer = usePhoneReaderChromeStore((s) => s.closeLayer)
+  const openLayer = usePhoneReaderChromeStore((s) => s.openLayer)
   const readAloud = surface.readAloud
   const readAloudOn = readAloud !== undefined && readAloud.status !== 'idle'
   const groups = toolsForFormat(surface.format, surface.tools.availability)
@@ -57,6 +59,20 @@ export function MobileToolsSheet({
                     }}
                     action
                     onFix={() => onFix('speech')}
+                  />
+                ) : listing.def.id === 'search' || listing.def.id === 'wordCount' ? (
+                  // Spec 020-5: actions — the row opens the tool's own sheet; the active tool is unchanged.
+                  <ToolRow
+                    key={listing.def.id}
+                    listing={listing}
+                    active={false}
+                    onPick={() => {
+                      const layer = listing.def.id === 'search' ? 'search' : 'wordCount'
+                      closeLayer('tools')
+                      openLayer(layer)
+                    }}
+                    action
+                    onFix={() => onFix(listing.def.id)}
                   />
                 ) : (
                   <ToolRow

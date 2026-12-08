@@ -22,7 +22,16 @@ import {
   splitMdSource,
 } from '@core'
 import { mdReadingLocation, type MarkupInteractionTool, type MdHeadingInfo, type MdPoint } from '@core'
+import type { TextMatch, TextMatcher } from '@core'
 import type { TextSurfaceApi } from '../textSurface'
+import { rangeForMatch } from '../epub/search/epubSearchDom'
+import {
+  buildMdSectionIndex,
+  clearTextSearchHits,
+  paintTextSearchHits,
+  pickTextMatch,
+  rangesForMatches,
+} from '../search/textSearchDom'
 import {
   boxOfRange,
   clearMdMarkPaint,
@@ -39,6 +48,8 @@ import {
   type MdSelectionInfo,
 } from './mdAnnotations'
 import { mdAssetUrl } from './mdSource'
+import { useMdReadAloud } from './mdReadAloud'
+import type { ReadAloudSurfaceApi } from '../readAloud'
 import { useT } from '../../../../i18n'
 import { markFirstPageDrawn } from '../../../../hooks/reader/firstPageSignal'
 import './md.css'
@@ -66,11 +77,21 @@ const DRAFT_CARET_ID = 'md-draft-caret'
 /** Pieces of a long document mounted right away; the rest follow one per tick. */
 const EAGER_SEGMENTS = 2
 
-export type MdRendererApi = TextSurfaceApi & {
+/** Spec 020-6: the Markdown surface reads aloud through the shared contract (`mdReadAloud.ts`). */
+export type MdRendererApi = TextSurfaceApi & ReadAloudSurfaceApi & {
   /** Scroll to the N-th heading of the document (mounts the rest first when it is not there yet). */
   scrollToHeading: (index: number) => void
   /** Scroll to an annotation (mounts the rest of a long document first when it is not there yet). */
   scrollToAnnotation: (id: string) => void
+  /** Spec 020-5: paint every hit of `matcher` in the document, or clear them (null). */
+  setSearchHighlights: (matcher: TextMatcher | null) => void
+  /**
+   * Spec 020-5: scroll to Main's `occurrence`-th hit (of `count`) of heading section `section` (0 = before the first
+   * heading) and mark it as the current one. Mounts the rest of a long document first.
+   */
+  goToSearchMatch: (target: { section: number; occurrence: number; count: number }) => Promise<void>
+  /** Spec 020-5: the texts of the headings now in the page, in reading order (search result labels). */
+  getHeadingTexts: () => string[]
 }
 
 /** What a click / hover on an annotation reports: its id and the box to anchor a popup to. */
@@ -706,9 +727,67 @@ export function MdRenderer({
   const scrollToAnchorRef = useRef(scrollToAnchor)
   scrollToAnchorRef.current = scrollToAnchor
 
+  // ---- search hits (spec 020-5) -----------------------------------------------------------
+  const mountedRef = useRef(mounted)
+  mountedRef.current = mounted
+  const searchRef = useRef<{ matcher: TextMatcher | null; current: { section: number; match: TextMatch } | null }>({
+    matcher: null,
+    current: null,
+  })
+  const paintSearch = useCallback(() => {
+    const article = articleRef.current
+    const { matcher, current } = searchRef.current
+    if (!article || !matcher) {
+      clearTextSearchHits()
+      return
+    }
+    const all = buildMdSectionIndex(article, null)
+    const ranges = rangesForMatches(document, all, matcher.find(all.text))
+    const range = current ? rangeForMatch(document, buildMdSectionIndex(article, current.section), current.match) : null
+    paintTextSearchHits(ranges, range)
+  }, [])
+  // Pieces mounting later (or a new document) bring their own hits.
+  useLayoutEffect(() => {
+    if (searchRef.current.matcher) paintSearch()
+  }, [mounted, source, paintSearch])
+  useEffect(() => () => clearTextSearchHits(), [])
+
+  const goToSearchMatch = useCallback(
+    async ({ section, occurrence, count }: { section: number; occurrence: number; count: number }) => {
+      const matcher = searchRef.current.matcher
+      if (!matcher) return
+      if (mountedRef.current < total) {
+        setMounted(total)
+        const until = performance.now() + 5000
+        while (mountedRef.current < total && performance.now() < until) {
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+        }
+      }
+      const article = articleRef.current
+      const scroller = scrollerRef.current
+      if (!article || !scroller) return
+      const index = buildMdSectionIndex(article, section)
+      const match = pickTextMatch(matcher, index.text, occurrence, count)
+      const range = match ? rangeForMatch(document, index, match) : null
+      if (!match || !range) return
+      searchRef.current = { matcher, current: { section, match } }
+      const box = scroller.getBoundingClientRect()
+      const scale = scroller.offsetHeight > 0 && box.height > 0 ? box.height / scroller.offsetHeight : 1
+      const top = range.getBoundingClientRect().top
+      if (top < box.top + 24 || top > box.bottom - 72) scroller.scrollTop += (top - box.top - box.height / 3) / scale
+      paintSearch()
+      reportProgress()
+    },
+    [total, paintSearch, reportProgress],
+  )
+
+  // Spec 020-6 (research R19): Read Aloud on the pieces.
+  const readAloud = useMdReadAloud({ articleRef, scrollerRef, mounted, total, setMounted, source })
+
   useEffect(() => {
     if (!apiRef) return
     apiRef.current = {
+      ...readAloud,
       getProgress: progress,
       getCurrentLocation: () => {
         if (!restoredRef.current) return undefined
@@ -741,11 +820,17 @@ export function MdRenderer({
           setMounted(total)
         }
       },
+      setSearchHighlights: (matcher) => {
+        searchRef.current = { matcher, current: null }
+        paintSearch()
+      },
+      goToSearchMatch,
+      getHeadingTexts: () => headingElsRef.current.map((el) => (el.textContent ?? '').trim()),
     }
     return () => {
       apiRef.current = null
     }
-  }, [apiRef, progress, currentPoint, mounted, total, scrollToFractionNow, scrollToHeadingNow, scrollToMarkNow])
+  }, [apiRef, readAloud, progress, currentPoint, mounted, total, scrollToFractionNow, scrollToHeadingNow, scrollToMarkNow, paintSearch, goToSearchMatch])
 
   // Stable for the life of the book: callbacks are read through refs, so scrolling (which updates
   // the parent) never invalidates the memoised pieces.

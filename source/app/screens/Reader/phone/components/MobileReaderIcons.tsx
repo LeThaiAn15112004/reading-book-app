@@ -53,8 +53,22 @@ export type MobileReaderIconName =
   | 'swap'
   | 'play'
   | 'pause'
+  | 'search'
+  | 'wordCount'
 
 const PATHS: Record<MobileReaderIconName, ReactNode> = {
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5" />
+    </>
+  ),
+  wordCount: (
+    <>
+      <path d="M4 6.5h16M4 11h16M4 15.5h9" />
+      <path d="M16.5 15.5h3.5M18.25 13.75v3.5" />
+    </>
+  ),
   back: <path d="M15 5l-7 7 7 7" />,
   bookmark: <path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" />,
   bookmarkFilled: <path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" fill="currentColor" />,

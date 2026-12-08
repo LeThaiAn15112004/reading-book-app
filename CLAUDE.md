@@ -240,7 +240,7 @@ Domain/port code only ever deals with `DocumentImporter` / `DocumentRenderer` / 
 ### Persistence & the read-only/overlay invariant
 
 `better-sqlite3`, schema versioned as numbered SQL files in `platforms/electron/persistence/migrations/` (currently
-001–030: books, genres, comments, collections, reading sessions, notes/annotations, reading status, cloud
+001–031: books, genres, comments, collections, reading sessions, notes/annotations, reading status, cloud
 provenance, FTS chunks, signature status, embedded PDF annotation ledger, two-way sync base/conflict + write-back,
 TXT edited-copy revisions, `books.file_format` accepts `mp3` and the other audio formats, `book_audio_chapters` for multi-chapter audiobooks, `audio_transcripts` + passages + FTS and the last job's scope), run through `migrate.ts`. `sqlite-library-store.ts` and
 `sqlite-overlay-store.ts` implement the domain's `LibraryStore`/`CollectionStore`/`OverlayStore` ports.
@@ -377,6 +377,8 @@ the path (`bookFileStorage` in `platforms/electron/files/sandbox.ts`), not store
   URL / cloud → temp download → hash → duplicate check → `copyIntoBooksSandbox` → metadata → persist → temp removed.
   Full write-up: `docs/change_plan/file_centric_import_architecture.md`.
 
+**Book text index, Search and Word count (spec 020-5)** (`specs/020-phone-reader-tools/020-5-search-word-count/`, map in `docs/implementation_plan/book_index.md`): ONE word rule in core `text/words/` (both hosts count the same); FTS5 `trigram` candidates + the exact core matcher (`search/book-search.ts`), an ordered scan in windows under 3 characters; `book_index_state` per book (migrations 031 / Mobile 002); the phone indexer in `platforms/native/indexing/` (foreground only, ≤ 64 MB by construction, `memoryLow` host event pauses it). No new IPC channel: `searchBook` gains `scanFrom` / `index` / `notSearched` / `scan`, `wordCount:getStats` an optional chapter `range` (+ `byLanguage`, `chapter`, `notCounted`). Search works in EPUB / PDF / TXT / Markdown; on the phone Search and Word count are Tools actions (`MobileSearchSheet` + `MobileSearchMatchBar`, `MobileWordCountSheet`).
+
 ### App preferences (renderer localStorage)
 
 Application-level preferences are **not** in SQLite (migration 005 dropped `app_settings`) and do not cross IPC:
@@ -435,7 +437,7 @@ the Vite build of `main.ts` (`vite.native.config.ts`, Vite root = the native fol
 `window.__READMATE_HOST__ = 'mobile'`, builds the Mobile `api` through the `api.native.ts` adapter
 (`create-api.ts` → `bridge/*`, typed as Desktop's `Window['api']`, so TypeScript fails if a group is missing), then
 imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into Mobile.**
-- **Bridge** (`contracts/mobile-bridge.md`): first-release groups `app`, `library`, `overlay`, `import`, `txt.open`
+- **Bridge** (`contracts/mobile-bridge.md`): groups `app`, `library`, `overlay`, `import`, `txt.open`, `bookIndex` / `search` / `wordCount` (spec 020-5)
   (read-only) on SQLite stores in `stores/*` (own Mobile schema in `db/`, statements and codecs shared from
   `source/core/src/db/`, tested against Desktop's contract fixtures in `source/core/tests/contracts/`); everything else
   answers `NOT_AVAILABLE_ON_PLATFORM` (`unavailable.ts`). Every call is counted in `window.__readmateBridgeLog`.

@@ -222,6 +222,10 @@ function StatusLine() {
   const totalWords = useBookSearchStore((s) => s.totalWords)
   const errorMessage = useBookSearchStore((s) => s.errorMessage)
   const active = useBookSearchStore((s) => s.matches[s.activeIndex])
+  const notSearched = useBookSearchStore((s) => s.notSearched)
+  const indexProgress = useBookSearchStore((s) => s.indexProgress)
+  const scanning = useBookSearchStore((s) => s.searching)
+  const stop = useBookSearchStore((s) => s.stop)
 
   let content: ReactNode = null
   if (status === 'searching' && busy) {
@@ -246,7 +250,7 @@ function StatusLine() {
     content = errorMessage ? uiText(t, errorMessage) : t('reader.chrome.search.failed')
   } else if (status === 'ready' && totalMatches === 0) {
     content = t('reader.chrome.search.noMatches', { query })
-  } else if (status === 'ready' && active) {
+  } else if ((status === 'ready' || status === 'stopped') && active) {
     content = (
       <span className="min-w-0 truncate">
         <strong className="font-semibold text-lib-text-strong">
@@ -261,14 +265,46 @@ function StatusLine() {
     content = t('reader.chrome.search.matchCount', { count: totalMatches })
   }
 
-  if (content === null) return null
+  if (status === 'stopped' && content === null) content = t('reader.chrome.search.matchCount', { count: totalMatches })
+  // Spec 020-5: parts not searched (skipped by the indexer) and the index still being written.
+  const notes: string[] = []
+  if (notSearched && (status === 'ready' || status === 'stopped')) {
+    notes.push(
+      notSearched.unit === 'page'
+        ? t('reader.chrome.search.notSearchedPages', { count: notSearched.count })
+        : t('reader.chrome.search.notSearchedSections', { count: notSearched.count }),
+    )
+  }
+  if (indexProgress && indexProgress.partsTotal) {
+    notes.push(t('reader.chrome.search.indexing', { done: formatCount(indexProgress.partsDone), total: formatCount(indexProgress.partsTotal) }))
+  }
+
+  if (content === null && notes.length === 0) return null
   return (
     <div
       role="status"
       aria-live="polite"
-      className="flex min-h-8 items-center gap-2 border-t border-lib-border-soft px-3 py-1.5 text-[12px] text-lib-text"
+      className="flex min-h-8 flex-col justify-center gap-0.5 border-t border-lib-border-soft px-3 py-1.5 text-[12px] text-lib-text"
     >
-      {content}
+      {content !== null ? (
+        <div className="flex min-w-0 items-center gap-2">
+          {content}
+          {scanning ? (
+            <button
+              type="button"
+              className="ml-auto shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-lib-accent hover:bg-lib-surface-hover"
+              onClick={stop}
+            >
+              {t('reader.chrome.search.stop')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {notes.map((note) => (
+        <div key={note} className="text-lib-muted">
+          {note}
+        </div>
+      ))}
     </div>
   )
 }

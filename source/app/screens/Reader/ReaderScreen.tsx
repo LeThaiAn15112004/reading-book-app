@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   CfiLocation,
@@ -14,7 +14,8 @@ import {
 } from '@core'
 
 import { MD_HEADING_HREF, mdInitialPointFor, mdSourceFor, mdTocFromHeadings, txtInitialOffsetFor } from './logic/reader-core/derivations'
-import { currentChapterName } from './logic/readerPlace'
+import { currentChapterName, pdfContentsEntries } from './logic/readerPlace'
+import { chapterRangeFor } from '@core'
 import { useTxtOpeningReport } from './logic/reader-core/useTxtOpeningReport'
 import { useOpeningPositionNote } from './logic/reader-core/useOpeningPositionNote'
 import { leaveBookOpening } from '../../hooks/reader/readerOpeningStore'
@@ -54,6 +55,7 @@ import {
 import { TxtRenderer, type TxtRendererApi } from '../../components/reader/renderers/txt'
 import { MdRenderer, type MdRendererApi, type MdSelectionInfo } from '../../components/reader/renderers/md'
 import type { EpubTocItem, ViewportRectLike } from '../../components/reader/renderers/epub'
+import type { ReadAloudSurfaceApi } from '../../components/reader/renderers/readAloud'
 import { appApi } from '../../bridge/app'
 import {
   AaSettingsPanel,
@@ -188,7 +190,6 @@ export function ReaderScreen() {
   })
   const sidebarResize = useSidebarPanelResize('left')
   const snapshot = useSnapshotTool({ bookId, setToast: chrome.setToast })
-  const wordCount = useWordCount({ bookId, open: chrome.wordCountOpen })
 
   /**
    * Toolbar mode — a single value drives both groups of buttons: Hand/Select (navigation) and
@@ -358,15 +359,39 @@ export function ReaderScreen() {
     epubApiRef,
     isPdfSurface,
     pdfApiRef,
+    isTxtSurface,
+    txtApiRef,
+    isMdSurface,
+    mdApiRef,
     searchOpen: chrome.searchOpen,
     readerSearchQuery,
     readerSearchRequestId,
   })
 
+  // Spec 020-6 (research R20): Read Aloud runs on whichever renderer is mounted — one ref that reads the mounted one's api.
+  const readAloudSurfaceRef = useRef({ epub: false, pdf: false, txt: false, md: false })
+  readAloudSurfaceRef.current = { epub: book.isEpubSurface, pdf: isPdfSurface, txt: isTxtSurface, md: isMdSurface }
+  const readAloudApiRef = useMemo<MutableRefObject<ReadAloudSurfaceApi | null>>(
+    () => ({
+      get current() {
+        const surface = readAloudSurfaceRef.current
+        if (surface.epub) return epubApiRef.current
+        if (surface.pdf) return pdfApiRef.current
+        if (surface.txt) return txtApiRef.current
+        if (surface.md) return mdApiRef.current
+        return null
+      },
+      set current(_api) {
+        /* read-only view of the mounted renderer's ref */
+      },
+    }),
+    [],
+  )
   const readAloud = useReadAloud({
     bookId,
-    isEpubSurface: book.isEpubSurface,
-    epubApiRef,
+    readAloudAvailable: readerCapabilities.has('readAloud'),
+    readAloudApiRef,
+    text: isTxtSurface ? txt.text : undefined,
     setToast: chrome.setToast,
   })
   const audioButtonRef = useRef<HTMLButtonElement>(null)
@@ -467,6 +492,22 @@ export function ReaderScreen() {
     mdHeadings,
     mdActiveHeading,
   })
+  // Spec 020-5: Word count's "this chapter" (EPUB spine section, PDF outline entry or page, Markdown heading section).
+  const pdfOutlineStarts = useMemo(() => pdfContentsEntries(nav.pdfToc).map((entry) => entry.order), [nav.pdfToc])
+  const wordCountRange = useMemo(
+    () =>
+      chapterRangeFor({
+        format: book.isEpubSurface ? 'epub' : isPdfSurface ? 'pdf' : isMdSurface ? 'md' : null,
+        epubSpineIndex: nav.epubNav ? nav.epubNav.spineIndex : null,
+        pdfPage: pdfPageCurrent > 0 ? pdfPageCurrent - 1 : null,
+        pdfPageCount: pdfPageTotal,
+        pdfOutlineStarts,
+        mdActiveHeading,
+        label: chapterName ?? (isPdfSurface && pdfPageCurrent > 0 ? t('reader.logic.page', { page: pdfPageCurrent }) : ''),
+      }),
+    [book.isEpubSurface, isPdfSurface, isMdSurface, nav.epubNav, pdfPageCurrent, pdfPageTotal, pdfOutlineStarts, mdActiveHeading, chapterName, t],
+  )
+  const wordCount = useWordCount({ bookId, open: chrome.wordCountOpen, range: wordCountRange })
   const chapterLabel =
     chapterName ??
     (isPdfSurface
@@ -1356,6 +1397,9 @@ export function ReaderScreen() {
             status={wordCount.status}
             stats={wordCount.stats}
             errorMessage={wordCount.errorMessage}
+            details={wordCount.details}
+            indexProgress={wordCount.indexProgress}
+            chapterIsPage={wordCountRange?.labelKind === 'page'}
             pageTotal={pageTotal}
             onClose={() => chrome.setWordCountOpen(false)}
           />

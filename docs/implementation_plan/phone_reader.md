@@ -143,6 +143,11 @@ Note (as built): the phone's Translate tool does not pass the renderers' `transl
 selection is made with a long press and handles, so the finished pending selection is translated, as the Mark text
 tools mark it.
 
+## Search and Word count (spec 020-5)
+
+Tools → Search / Word count are actions (layers `search`, `wordCount`): `MobileSearchSheet`, `MobileSearchMatchBar`,
+`MobileWordCountSheet` over the computer's `bookSearchStore` / `wordCountStore`. Map: `book_index.md`.
+
 ## Mobile bridge
 
 `platforms/native/bridge/txt.ts` `txt.commit` — marks only (contract `contracts/mobile-txt-commit.md`), rows written

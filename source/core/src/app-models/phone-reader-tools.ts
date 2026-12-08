@@ -99,13 +99,14 @@ function tool(
 
 /**
  * The parent spec's tool inventory, rows with a ✓ in its "020" column; order inside a group = the computer's toolbar
- * order. Shipped today: Edit (020-9, TXT), Read Aloud (020-6, every text format), Translate (020-7), the six Mark text tools (spec 019 + 020-2),
+ * order. Shipped today: Search and Word count (020-5), Edit (020-9, TXT), Read Aloud (020-6, every text format), Translate (020-7), the six Mark text tools (spec 019 + 020-2),
  * Freehand, Shapes and the Eraser (020-3) and the Typewriter (020-4).
  */
 export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   // Spec 020-9 R6: Edit is an active tool — while it is on, the text box takes touches and the keyboard.
   tool('edit', 'navigate', ['txt'], 'edit', true),
-  tool('search', 'navigate', ALL, 'action'),
+  // Spec 020-5: Search is an action — a tap opens the search sheet; it never becomes the active tool.
+  tool('search', 'navigate', ALL, 'action', true),
   // Spec 020-6: Read Aloud is an action — a tap starts / stops reading; it never becomes the active tool (FR-019e).
   // Every text format (clarification 2026-12-06), through the renderer contract `renderers/readAloud.ts`.
   tool('speech', 'navigate', ['epub', 'pdf', 'txt', 'md'], 'action', true),
@@ -121,7 +122,8 @@ export const PHONE_TOOLS: readonly PhoneToolDef[] = [
   tool('shape', 'draw', PDF, 'draw', true),
   tool('eraser', 'draw', PDF, 'draw', true),
   tool('typewriter', 'draw', PDF, 'draw', true),
-  tool('wordCount', 'tools', ALL, 'action'),
+  // Spec 020-5: Word count is an action — a tap opens its sheet.
+  tool('wordCount', 'tools', ALL, 'action', true),
 ]
 
 const READY: ToolAvailability = { status: 'ready' }

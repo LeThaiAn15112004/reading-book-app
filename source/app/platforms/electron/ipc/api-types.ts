@@ -975,7 +975,7 @@ export type BookSearchOrderDto = 'position' | 'relevance'
 
 export interface BookSearchRequestDto {
   bookId: string
-  /** Raw user input; split into words the same way the FTS5 index was (unicode61). */
+  /** Raw user input. Matched by the shared matcher; candidates from the FTS5 `trigram` index or an ordered scan. */
   query: string
   matchCase?: boolean
   matchDiacritics?: boolean
@@ -984,6 +984,17 @@ export interface BookSearchRequestDto {
   /** Paging over the ordered matches — the total count is always exact. */
   offset?: number
   limit?: number
+  /**
+   * Spec 020-5: continue an ordered scan answered in windows from this chunk index (`scan.next` of the previous
+   * answer). Only the phone answers in windows; Desktop answers in one call.
+   */
+  scanFrom?: number
+}
+
+/** Spec 020-5: parts of a book that were not indexed (over the size limit, or failed twice), by unit. */
+export interface SkippedPartsDto {
+  count: number
+  unit: 'page' | 'section'
 }
 
 export interface BookSearchMatchDto {
@@ -1014,6 +1025,19 @@ export type BookSearchResultDto =
       matches: BookSearchMatchDto[]
       hasMore: boolean
       elapsedMs: number
+      /**
+       * Spec 020-5: the index is still being written (`building`) or its writing is paused because the phone runs low
+       * on memory (`paused`); the matches come from the parts already done.
+       */
+      index?: { state: 'building' | 'paused'; partsDone: number; partsTotal: number | null }
+      /** Spec 020-5: parts of the book that could not be searched. */
+      notSearched?: SkippedPartsDto
+      /**
+       * Spec 020-5: a scan answered in windows — `matches` are the WINDOW's (all of them, `offset` 0, `hasMore` false);
+       * `next` = the chunk index to continue from (`scanFrom`), null = the book was read to its end. Absent when the
+       * answer covers the whole book.
+       */
+      scan?: { next: number | null }
     }
   /** The book isn't chunked yet; a background worker was started — retry after `bookIndex:status` done. */
   | { state: 'indexing' }
@@ -1022,6 +1046,20 @@ export type BookSearchResultDto =
   /** Extraction ran but the book has no text at all (scanned / image-only PDF or EPUB). */
   | { state: 'noText' }
   | { state: 'error'; message: string }
+
+/** Spec 020-5: words of one language. */
+export interface WordCountLanguageDto {
+  lang: string
+  words: number
+}
+
+/** Spec 020-5: the chapter range the renderer counts (chapterIndex `from` … `to`, inclusive), with its label. */
+export interface WordCountRangeDto {
+  kind: 'chapter'
+  from: number
+  to: number
+  label: string
+}
 
 /** Foxit-style Word Count statistics — see `word-count-service.ts` for how each is derived from
  *  the `book_chunks` index. */
@@ -1036,9 +1074,18 @@ export type WordCountStatsDto =
       nonAsianWords: number
       /** CJK ideographs / Kana / Hangul, counted per character (those scripts have no spaces). */
       asianCharacters: number
+      /** Spec 020-5: the book's words per language (BCP 47 tag or `und-<Script>`), most words first. */
+      byLanguage: WordCountLanguageDto[]
+      /** Spec 020-5: the range the renderer asked for (the current chapter, or page). */
+      chapter?: { label: string; words: number; byLanguage: WordCountLanguageDto[] }
+      /** Spec 020-5: parts that could not be counted (`count` 0 when none). */
+      notCounted: SkippedPartsDto
     }
-  /** The book isn't chunked yet; a background worker was started — retry after `bookIndex:status` done. */
-  | { state: 'indexing' }
+  /**
+   * The book isn't indexed yet; a background worker was started — retry after `bookIndex:status` done. Spec 020-5: the
+   * parts written so far, when known.
+   */
+  | { state: 'indexing'; partsDone?: number; partsTotal?: number | null }
   /** No text extractor for this format yet (DOCX, DOC…). */
   | { state: 'unsupported' }
   /** Extraction ran but the book has no text at all (scanned / image-only PDF or EPUB). */
@@ -1427,7 +1474,7 @@ export interface DesktopApi {
   wordCount: {
     /** Foxit-style Words/Characters/Lines/Asian-characters breakdown, reused straight from the
      *  `book_chunks` index built for search — no separate re-scan of the book text. */
-    getStats(bookId: string): Promise<WordCountStatsDto>
+    getStats(bookId: string, range?: WordCountRangeDto): Promise<WordCountStatsDto>
   }
   txt: {
     /**

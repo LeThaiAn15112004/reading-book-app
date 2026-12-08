@@ -11,6 +11,9 @@ import { FOREGROUND_EVENT, MEMORY_LOW_EVENT } from '../bridge/app'
 import { createBookContentSource } from '../bridge/book-content'
 import { createWriteQueue, type HostClient } from '../bridge/host-client'
 import { NotAvailableOnPlatformError } from '../bridge/unavailable'
+import { SCAN_WINDOW_CHUNKS, createSearchGroup } from '../bridge/search'
+import { createWordCountGroup } from '../bridge/word-count'
+import { MobileBookIndexStore } from '../stores/book-index-store'
 import { bookFilePath } from '../stores/library-store'
 import { count, createFakeHost, testUuid, type FakeHost } from './fake-host'
 
@@ -404,5 +407,162 @@ describe('collections: bulk add and undo position (spec 015)', () => {
     expect(await host.api.library.addBookToCollection(collectionId, ids[1]!, 0)).toEqual({ ok: false })
     expect(await host.api.library.deleteCollection(collectionId)).toEqual({ ok: true })
     expect(await host.api.library.addBookToCollection(collectionId, ids[0]!, 0)).toEqual({ ok: false })
+  })
+})
+
+describe('search.searchBook (spec 020-5, T030; scan path)', () => {
+  const loc = (chapterIndex: number) => JSON.stringify({ kind: 'text-offset', chapterIndex, offset: 0 })
+  const chunk = (chapterIndex: number, content: string) => ({
+    content,
+    locationStart: loc(chapterIndex),
+    locationEnd: loc(chapterIndex),
+    wordCount: content.split(/\s+/).filter(Boolean).length,
+    wordLangs: { en: content.split(/\s+/).filter(Boolean).length },
+  })
+
+  async function bookWithIndex(parts: string[][][], options: { status?: 'building' | 'ready'; partsTotal?: number } = {}) {
+    const bookId = await importText('Lamps.txt', 'placeholder')
+    const store = new MobileBookIndexStore(host.ctx.db)
+    await store.prepare(bookId)
+    for (const [part, chapters] of parts.entries()) {
+      await store.beginPart(bookId, part)
+      await store.commitPart(
+        bookId,
+        part,
+        chapters.flatMap((texts, chapterIndex) => texts.map((t) => chunk(part * 10 + chapterIndex, t))),
+        chapters.flat().map((t) => t),
+      )
+    }
+    await store.setPartsTotal(bookId, options.partsTotal ?? parts.length)
+    if ((options.status ?? 'ready') === 'ready') await store.markReady(bookId)
+    return { bookId, store }
+  }
+
+  function group(paused: 'memoryLow' | null = null) {
+    return createSearchGroup(host.ctx, { ensure: async () => ({ state: 'indexing' }), pausedReason: () => paused })
+  }
+
+  it('finds all 12 matches with snippets and chapter indexes (acceptance 1)', async () => {
+    host = await createFakeHost()
+    const { bookId } = await bookWithIndex([
+      [['a lamp here and a lamp there', 'no light'], ['lamp lamp lamp']],
+      [['the lamp lamp', 'lamplight lamp'], ['lamp, lamp. lamp!']],
+    ])
+    const result = await group().searchBook({ bookId, query: 'lamp' })
+    expect(result.state).toBe('ok')
+    if (result.state !== 'ok') return
+    expect(result.totalMatches).toBe(12)
+    expect(result.matches).toHaveLength(12)
+    expect(result.matches.map((m) => m.chapterIndex)).toEqual([0, 0, 1, 1, 1, 10, 10, 10, 10, 11, 11, 11])
+    expect(result.matches[0]!.snippet).toMatchObject({ before: 'a ', match: 'lamp' })
+    expect(result.scan).toEqual({ next: null })
+    expect(result.index).toBeUndefined()
+  })
+
+  it('answers no match with a total of 0', async () => {
+    host = await createFakeHost()
+    const { bookId } = await bookWithIndex([[['nothing to see']]])
+    expect(await group().searchBook({ bookId, query: 'lamp' })).toMatchObject({ state: 'ok', totalMatches: 0, matches: [] })
+  })
+
+  it('searches the parts already done while the book is building', async () => {
+    host = await createFakeHost()
+    const { bookId } = await bookWithIndex([[['one lamp']]], { status: 'building', partsTotal: 4 })
+    const result = await group().searchBook({ bookId, query: 'lamp' })
+    expect(result).toMatchObject({ state: 'ok', totalMatches: 1, index: { state: 'building', partsDone: 1, partsTotal: 4 } })
+  })
+
+  it('says paused while the indexer waits for memory', async () => {
+    host = await createFakeHost()
+    const { bookId } = await bookWithIndex([[['one lamp']]], { status: 'building', partsTotal: 3 })
+    const result = await group('memoryLow').searchBook({ bookId, query: 'lamp' })
+    expect(result).toMatchObject({ state: 'ok', totalMatches: 1, index: { state: 'paused', partsDone: 1, partsTotal: 3 } })
+  })
+
+  it('reports skipped parts as not searched, by unit', async () => {
+    host = await createFakeHost()
+    const { bookId, store } = await bookWithIndex([[['one lamp']]], { status: 'building', partsTotal: 3 })
+    await store.skipPart(bookId, { part: 1, chapterIndex: 1, unit: 'section', reason: 'too_large' })
+    await store.markReady(bookId)
+    const result = await group().searchBook({ bookId, query: 'lamp' })
+    expect(result).toMatchObject({ state: 'ok', notSearched: { count: 1, unit: 'section' } })
+    await store.skipPart(bookId, { part: 2, chapterIndex: 2, unit: 'page', reason: 'failed_twice' })
+    expect(await group().searchBook({ bookId, query: 'lamp' })).toMatchObject({ notSearched: { count: 2, unit: 'page' } })
+  })
+
+  it('answers a long scan in windows that continue from scan.next, with exact totals at the end', async () => {
+    host = await createFakeHost()
+    const many = Array.from({ length: SCAN_WINDOW_CHUNKS + 50 }, (_, i) => (i % 2 === 0 ? 'ox here' : 'nothing'))
+    const { bookId } = await bookWithIndex([[many]])
+    const first = await group().searchBook({ bookId, query: 'ox' })
+    if (first.state !== 'ok') throw new Error(first.state)
+    expect(first.scan?.next).toBe(SCAN_WINDOW_CHUNKS)
+    expect(first.totalMatches).toBe(SCAN_WINDOW_CHUNKS / 2)
+    const second = await group().searchBook({ bookId, query: 'ox', scanFrom: first.scan!.next! })
+    if (second.state !== 'ok') throw new Error(second.state)
+    expect(second.scan).toEqual({ next: null })
+    expect(first.totalMatches + second.totalMatches).toBe((SCAN_WINDOW_CHUNKS + 50) / 2)
+  })
+
+  it('returns an error for an unknown book', async () => {
+    host = await createFakeHost()
+    expect(await host.api.search.searchBook({ bookId: 'nope', query: 'lamp' })).toMatchObject({ state: 'error' })
+  })
+})
+
+describe('wordCount.getStats (spec 020-5, T046)', () => {
+  const loc = (chapterIndex: number) => JSON.stringify({ kind: 'text-offset', chapterIndex, offset: 0 })
+  const chunk = (chapterIndex: number, content: string, langs: Record<string, number>) => ({
+    content,
+    locationStart: loc(chapterIndex),
+    locationEnd: loc(chapterIndex),
+    wordCount: Object.values(langs).reduce((n, v) => n + v, 0),
+    wordLangs: langs,
+  })
+
+  async function indexed(status: 'building' | 'ready' = 'ready') {
+    const bookId = await importText('Mixed.txt', 'placeholder')
+    const store = new MobileBookIndexStore(host.ctx.db)
+    await store.prepare(bookId)
+    await store.beginPart(bookId, 0)
+    await store.commitPart(
+      bookId,
+      0,
+      [chunk(0, 'one two three', { en: 3 }), chunk(1, 'bốn năm four', { vi: 2, en: 1 }), chunk(2, 'sáu bảy', { vi: 2 })],
+      ['one two three', 'bốn năm four', 'sáu bảy'],
+    )
+    await store.setPartsTotal(bookId, 2)
+    if (status === 'ready') await store.markReady(bookId)
+    return { bookId, store }
+  }
+  const group = () => createWordCountGroup(host.ctx, { ensure: async () => ({ state: 'indexing' }) })
+
+  it('counts the book, words per language and the chapter range', async () => {
+    host = await createFakeHost()
+    const { bookId } = await indexed()
+    const result = await group().getStats(bookId, { kind: 'chapter', from: 1, to: 2, label: 'Two' })
+    expect(result).toMatchObject({ state: 'ok', words: 8, notCounted: { count: 0 } })
+    if (result.state !== 'ok') return
+    expect(Object.fromEntries(result.byLanguage.map((e) => [e.lang, e.words]))).toEqual({ en: 4, vi: 4 })
+    expect(result.chapter).toMatchObject({ label: 'Two', words: 5 })
+    expect(Object.fromEntries(result.chapter!.byLanguage.map((e) => [e.lang, e.words]))).toEqual({ en: 1, vi: 4 })
+    expect(result.charactersWithSpaces).toBeGreaterThan(result.charactersNoSpaces)
+  })
+
+  it('answers indexing with progress while the book is being indexed, and reports parts not counted', async () => {
+    host = await createFakeHost()
+    const { bookId, store } = await indexed('building')
+    expect(await group().getStats(bookId)).toEqual({ state: 'indexing', partsDone: 1, partsTotal: 2 })
+    await store.skipPart(bookId, { part: 1, chapterIndex: 3, unit: 'page', reason: 'too_large' })
+    await store.markReady(bookId)
+    expect(await group().getStats(bookId)).toMatchObject({ state: 'ok', notCounted: { count: 1, unit: 'page' } })
+  })
+
+  it('ignores a bad range and refuses an unknown book', async () => {
+    host = await createFakeHost()
+    const { bookId } = await indexed()
+    const result = await group().getStats(bookId, { kind: 'chapter', from: 3, to: 1, label: 'x' })
+    expect(result.state === 'ok' && result.chapter).toBe(undefined)
+    expect(await host.api.wordCount.getStats('nope')).toMatchObject({ state: 'error' })
   })
 })

@@ -417,7 +417,7 @@ the spec's Independent Test (a word that appears several times in each format).
     `lint`, `check:sqlite-fts`, `check:boundaries`, `check:platform-adapters`, `build`, `build:web`,
     `check:build-split`, `spike:search:index` 28 / 28 and `spike:wordcount:rule` 12 / 12 pass. Left: `npm run dev`
     and opening an EPUB, a PDF and a Markdown book by hand (Main loading `mdVisibleText`).
-- [ ] T029 [P] [US1] Create `source/core/tests/search/book-search.test.ts` for the shared search core of T030, with an
+- [X] T029 [P] [US1] Create `source/core/tests/search/book-search.test.ts` for the shared search core of T030, with an
   in-memory row source:
   - the total is exact;
   - `occurrence` / `chapterOccurrence` / `chapterMatchCount` are in reading order;
@@ -426,7 +426,7 @@ the spec's Independent Test (a word that appears several times in each format).
   - paging (`offset` / `limit`) works;
   - `relevance` orders by the candidates' `bm25` when given, else by matches per chunk;
   - a query under 3 folded characters asks for the ordered scan.
-- [ ] T030 [P] [US1] Add a `search.searchBook` block to `source/app/platforms/native/tests/bridge.test.ts` (scan path):
+- [X] T030 [P] [US1] Add a `search.searchBook` block to `source/app/platforms/native/tests/bridge.test.ts` (scan path):
   - the 12-match case of acceptance scenario 1 returns 12 matches with snippets and chapter indexes;
   - "no match" returns `totalMatches: 0`;
   - while the book is `building`, the result carries `index: { state: 'building', partsDone, partsTotal }` and the
@@ -439,7 +439,7 @@ the spec's Independent Test (a word that appears several times in each format).
 
 ### Implementation
 
-- [ ] T031 [US1] Create `source/core/src/search/book-search.ts`: `searchBookChunks({ query, options, order, offset,
+- [X] T031 [US1] Create `source/core/src/search/book-search.ts`: `searchBookChunks({ query, options, order, offset,
   limit }, rows)`. `rows` is an async source with `candidates(trigramExpr)` (may be absent) and
   `scan(fromChunkIndex, pageSize)`. The function builds the matcher (T015) with `wordBoundaries` per chunk (context
   from the chunk's `word_langs`), counts exactly, and builds the `BookSearchMatchDto` fields (snippets of about 60
@@ -450,14 +450,14 @@ the spec's Independent Test (a word that appears several times in each format).
   `BookSearchRequestDto` in `source/app/platforms/electron/ipc/api-types.ts` (data-model "DTOs"; Desktop answers in
   one call, `scan` absent), and update the `query` comment
   ("unicode61" → "trigram or ordered scan"). Add the Main files to `desktop-main-changes.json`.
-- [ ] T032 [US1] Create `source/app/platforms/native/bridge/search.ts`: `searchBook(request)` feeds
+- [X] T032 [US1] Create `source/app/platforms/native/bridge/search.ts`: `searchBook(request)` feeds
   `searchBookChunks` from `book-index-store.ts` (FTS candidates when `hasFts()` and the expression is not `null`,
   else the scan, answered in windows of about 200 chunks with `scan.next`). It answers from the done parts with
   `index: building` — or `index: paused` while the indexer is paused by `memoryLow`, without reading the parts not
   done (R11). For each skipped part it tries the T023 source for that part once, in memory only (not stored), and
   counts the parts that still fail into `notSearched` with their unit. A book with no text gives `noText`. Replace `unavailableGroup('search')` in `bridge/index.ts`.
   T030 passes.
-- [ ] T033 [US1] `source/app/screens/Reader/logic/search/bookSearchStore.ts`:
+- [X] T033 [US1] `source/app/screens/Reader/logic/search/bookSearchStore.ts`:
   - while the last result has `index.state` `building` or `paused`, re-run the current query on each
     `bookIndexApi.onStatus` `progress` of this book, throttled to 1 s, keeping the scroll position of the list;
   - when a result has `scan.next !== null`, request the next window (`scanFrom = next`) and append, until `null`;
@@ -467,7 +467,7 @@ the spec's Independent Test (a word that appears several times in each format).
   - `handleIndexStatus` also takes `progress` and `paused`.
 
   No Desktop behaviour change: Desktop never returns `building`, `paused` or `scan`.
-- [ ] T034 [US1] TXT and Markdown search surfaces (both hosts gain them):
+- [X] T034 [US1] TXT and Markdown search surfaces (both hosts gain them):
   - (a) In `source/app/components/reader/renderers/txt/TxtRenderer.tsx` add the api `setSearchHighlights(matcher |
     null)` (paint every hit through the same backdrop as annotation marks, in the search colour of
     `EpubRenderer.setSearchHighlights`) and `goToSearchMatch({ occurrence, count })` (re-find the `occurrence`-th hit
@@ -478,15 +478,15 @@ the spec's Independent Test (a word that appears several times in each format).
   - (c) In `source/app/screens/Reader/logic/hooks/useReaderSearch.ts` add `txtSearchSurface` / `mdSearchSurface`
     (chapter labels: TXT `[]`; Markdown the heading texts with "Start" for section 0), selected by new options
     `isTxtSurface` / `txtApiRef` / `isMdSurface` / `mdApiRef`, and pass them from `ReaderScreen.tsx`.
-- [ ] T035 [US1] Phone surface: in `source/app/screens/Reader/phone/logic/readingSurface.ts` add
+- [X] T035 [US1] Phone surface: in `source/app/screens/Reader/phone/logic/readingSurface.ts` add
   `search: { open(): void; close(): void; isOpen: boolean }`. In `useReadingSurface.tsx` call `useReaderSearch` with
   the format's api ref (the only per-format branch), `searchOpen` from the chrome layer `search`, and the sheet's
   query / submit id.
-- [ ] T036 [P] [US1] In `source/core/src/app-models/phone-reader-chrome.ts` add `ChromeLayer` `'search'` (comment:
+- [X] T036 [P] [US1] In `source/core/src/app-models/phone-reader-chrome.ts` add `ChromeLayer` `'search'` (comment:
   spec 020-5; Back closes it; the match bar is not a layer). In `phone-reader-tools.ts` ship `search`
   (`shippedOnPhone: true`, all four formats, kind `action`: a tap opens the sheet, no chip). Update
   `source/core/tests/app-models/phone-reader-tools.test.ts` / `phone-reader-chrome.test.ts`.
-- [ ] T037 [US1] Create `source/app/screens/Reader/phone/components/MobileSearchSheet.tsx` (contracts §5), on
+- [X] T037 [US1] Create `source/app/screens/Reader/phone/components/MobileSearchSheet.tsx` (contracts §5), on
   `MobileSheet`, layer `search`, `useBackClose`:
   - the query field at the top with `enterKeyHint="search"` (submit = Enter or the search button), kept above the
     keyboard with `useKeyboardOverlap` (acceptance 4);
@@ -499,13 +499,13 @@ the spec's Independent Test (a word that appears several times in each format).
   - empty state "No results for “…”" with the query kept;
   - "This book has no searchable text" for `noText`;
   - tapping a result: `goToMatch`, close the sheet, show the match bar.
-- [ ] T038 [US1] Create `source/app/screens/Reader/phone/components/MobileSearchMatchBar.tsx`: shown at the top while
+- [X] T038 [US1] Create `source/app/screens/Reader/phone/components/MobileSearchMatchBar.tsx`: shown at the top while
   the store has results and the sheet is closed. It contains "n of N", Previous / Next (the store's
   `goPrevious` / `goNext`, 44 pt), a tap on the text to reopen the sheet with the same results, and ✕ to clear
   (`paint(null)`). It sits under `MobileActiveToolChip` and never covers the page's top tap zone more than the chip
   does. Mount it and the sheet in `source/app/screens/Reader/phone/MobileReaderScreen.tsx`; the Tools panel's Search
   row opens the sheet.
-- [ ] T039 [P] [US1] Strings. In `source/core/src/i18n/catalogue/en/reader-phone.ts` and `vi/reader-phone.ts` add
+- [X] T039 [P] [US1] Strings. In `source/core/src/i18n/catalogue/en/reader-phone.ts` and `vi/reader-phone.ts` add
   `search: { title, placeholder, submit, matchCase, matchDiacritics, wholeWords, indexing, pausedLowMemory, results,
   notSearchedPages, notSearchedSections, stop, noResults, noText, loadMore, matchOf, previous, next, clear }`. EN and VI
   (no "bạn"):
@@ -533,7 +533,7 @@ the spec's Independent Test (a word that appears several times in each format).
   | `clear` | Clear search | Xoá tìm kiếm |
 
   Reuse the computer's `reader-chrome` search labels where the key already exists instead of duplicating it.
-- [ ] T040 [US1] Desktop search panel: in `source/app/screens/Reader/components/chrome/ReaderSearchPanel.tsx` show
+- [X] T040 [US1] Desktop search panel: in `source/app/screens/Reader/components/chrome/ReaderSearchPanel.tsx` show
   `notSearched` when present, by its unit (add `notSearchedPages` / `notSearchedSections` to the `reader-chrome`
   catalogue with the T039 wording). Nothing else changes in the panel.
 - [ ] T041 [US1] Checkpoint: `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`,
@@ -552,7 +552,7 @@ breakdown for books in several languages. The computer's Word count shows the sa
 
 ### Tests first
 
-- [ ] T042 [P] [US2] Create `source/core/tests/app-models/word-count-view.test.ts` for `word-count-view.ts`:
+- [X] T042 [P] [US2] Create `source/core/tests/app-models/word-count-view.test.ts` for `word-count-view.ts`:
   - one language: `byLanguage` is hidden;
   - two languages: rows sorted by words (descending), adding up to the total, for the book and for the chapter;
   - `und-Latn` / `und-Han` rows get a script label key;
@@ -561,7 +561,7 @@ breakdown for books in several languages. The computer's Word count shows the sa
 
   Then add the chapter-range helper: EPUB spine `[i, i]`; PDF outline entry → page range, or the current page with
   `labelKind: 'page'` when there is no outline; Markdown section; TXT `null`.
-- [ ] T043 [P] [US2] Add a `wordCount.getStats` block to `source/app/platforms/native/tests/bridge.test.ts`:
+- [X] T043 [P] [US2] Add a `wordCount.getStats` block to `source/app/platforms/native/tests/bridge.test.ts`:
   - `ok` with `words`, `byLanguage` and `chapter` for a range;
   - `indexing` with progress while `building`;
   - `notCounted: { count: 1, unit: 'section' }` after a skipped EPUB part, `unit: 'page'` for a PDF;
@@ -569,29 +569,29 @@ breakdown for books in several languages. The computer's Word count shows the sa
 
 ### Implementation
 
-- [ ] T044 [US2] Create `source/core/src/app-models/word-count-view.ts` (`toWordCountView(dto, uiLanguage)` and
+- [X] T044 [US2] Create `source/core/src/app-models/word-count-view.ts` (`toWordCountView(dto, uiLanguage)` and
   `chapterRangeFor(format, place)`), exported from `app-models/index.ts`. T042 passes.
-- [ ] T045 [US2] Desktop:
+- [X] T045 [US2] Desktop:
   - `source/app/platforms/electron/wordcount/word-count-service.ts` / `word-count-query.ts`:
     `getStats(bookId, range?)`; `words` = the state's total under `WORD_RULE_VERSION`; `byLanguage` from T017's
     totals; `chapter` for `range`; `notCounted` (count + unit) from `skipped_json`; characters / lines unchanged;
   - extend `WordCountStatsDto` in `api-types.ts`, the preload signature `getStats(bookId, range?)` and
     `source/app/bridge/wordCount.ts`;
   - add the Main files to `desktop-main-changes.json`.
-- [ ] T046 [US2] Create `source/app/platforms/native/bridge/word-count.ts`: `getStats(bookId, range?)` from
+- [X] T046 [US2] Create `source/app/platforms/native/bridge/word-count.ts`: `getStats(bookId, range?)` from
   `book-index-store.ts` (`indexing` + progress while `building`; characters / lines from the chunk text like
   Desktop). Replace `unavailableGroup('wordCount')` in `bridge/index.ts`. T043 passes.
-- [ ] T047 [US2] `source/app/screens/Reader/logic/wordCount/wordCountStore.ts`:
+- [X] T047 [US2] `source/app/screens/Reader/logic/wordCount/wordCountStore.ts`:
   - take the current place (`chapterRangeFor` from the reader's `readerPlace` inputs) and pass `range`;
   - refresh on `bookIndexApi.onStatus` `progress` (throttled to 1 s) while `indexing`, and once on `ready`;
   - expose `toWordCountView` for both UIs.
-- [ ] T048 [US2] Desktop panel `source/app/screens/Reader/components/chrome/WordCountPanel.tsx`:
+- [X] T048 [US2] Desktop panel `source/app/screens/Reader/components/chrome/WordCountPanel.tsx`:
   - the "Words" row shows the new figure;
   - add a "This chapter" (or "This page") row and an expandable "By language" list (only with 2 or more languages;
     names from `Intl.DisplayNames([uiLanguage], { type: 'language' })`, script names from the catalogue);
   - add "N pages / sections not counted" by unit;
   - keep the other rows as they are.
-- [ ] T049 [US2] Create `source/app/screens/Reader/phone/components/MobileWordCountSheet.tsx` on `MobileSheet`,
+- [X] T049 [US2] Create `source/app/screens/Reader/phone/components/MobileWordCountSheet.tsx` on `MobileSheet`,
   layer `wordCount`, `useBackClose`. It shows:
   - the book total and the chapter total in large type;
   - the "By language" disclosure row (44 pt, `aria-expanded`) listing language and count for the book and the
@@ -602,7 +602,7 @@ breakdown for books in several languages. The computer's Word count shows the sa
   Add `ChromeLayer` `'wordCount'` in `phone-reader-chrome.ts`, ship `wordCount` in `phone-reader-tools.ts` (kind
   `action`, all four formats) and update their tests. Mount the sheet in `MobileReaderScreen.tsx`; the Tools panel's
   Word count row opens it.
-- [ ] T050 [P] [US2] Strings:
+- [X] T050 [P] [US2] Strings:
   - `reader-phone.ts` `wordCount: { title, book, chapter, page, byLanguage, counting, notCountedPages,
     notCountedSections, noText }`:
 
@@ -631,11 +631,11 @@ breakdown for books in several languages. The computer's Word count shows the sa
 
 ## Phase 5: Polish & cross-cutting
 
-- [ ] T052 [P] Create `docs/implementation_plan/book_index.md`: the word rule (R2 – R5), the matcher (R6), the storage
+- [X] T052 [P] Create `docs/implementation_plan/book_index.md`: the word rule (R2 – R5), the matcher (R6), the storage
   (R7, migrations 031 / 002, FTS5 required + `app_meta` flag + `check:sqlite-fts`), the phone indexer (queue, gates, per-part transactions, attempts, memoryLow, the
   64 MB construction), the computer's changes, the trial result, and the spikes. Add a "Search and Word count (spec
   020-5)" section to `docs/implementation_plan/phone_reader.md` pointing to it.
-- [ ] T053 [P] Update `CLAUDE.md`:
+- [X] T053 [P] Update `CLAUDE.md`:
   - a short paragraph "Book text index, Search and Word count (spec 020-5)": one word rule in core `text/words/`,
     trigram FTS + ordered scan, `book_index_state`, the phone indexer under `platforms/native/indexing/` (foreground
     only, 64 MB), `memoryLow` host event, no new IPC channel;

@@ -11,8 +11,9 @@
  * Live values the renderers report (Markdown headings, the pending Markdown / TXT selection, the text percentage) are
  * kept in `phoneReaderChromeStore.live`, not in React state.
  */
-import { useCallback, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useParams } from 'react-router-dom'
+import { chapterRangeFor } from '@core'
 import {
   CfiLocation,
   INSERT_MARK_COLOR,
@@ -74,7 +75,9 @@ import { useOpeningPositionNote } from '../../logic/reader-core/useOpeningPositi
 import { useReaderAnnotations } from '../../logic/reader-core/useReaderAnnotations'
 import { useReaderCore } from '../../logic/reader-core/useReaderCore'
 import { useTxtOpeningReport } from '../../logic/reader-core/useTxtOpeningReport'
-import { currentChapterName, formatPlaceDetail } from '../../logic/readerPlace'
+import { currentChapterName, formatPlaceDetail, pdfContentsEntries } from '../../logic/readerPlace'
+import { useReaderSearch } from '../../logic/hooks/useReaderSearch'
+import { useBookSearchStore } from '../../logic/search/bookSearchStore'
 import { useTranslationStore } from '../../logic/translation/translationStore'
 import { MobileTypewriterDraft } from '../components/MobileTypewriterDraft'
 import { usePhoneReaderChromeStore } from './phoneReaderChromeStore'
@@ -90,6 +93,8 @@ import {
   type SurfaceSelection,
   type SurfaceTools,
   type SurfaceReadAloud,
+  type SurfaceSearch,
+  type SurfaceWordCountRange,
   type SurfaceTypewriter,
   type SurfaceView,
 } from './readingSurface'
@@ -412,6 +417,66 @@ export function useReadingSurface({
         return go(...args)
       },
     [noteReaderMove],
+  )
+
+  // ── Search (spec 020-5) ──────────────────────────────────────────────────────────────────────────────────────
+  // The computer's search store through the format's surface; hits stay painted from the sheet's opening until Clear.
+  const searchLayerOpen = usePhoneReaderChromeStore((s) => s.layers.includes('search'))
+  const [searchActive, setSearchActive] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchRequestId, setSearchRequestId] = useState(0)
+  useEffect(() => {
+    setSearchActive(false)
+    setSearchQuery('')
+  }, [bookId])
+  useEffect(() => {
+    if (searchLayerOpen) setSearchActive(true)
+  }, [searchLayerOpen])
+  useReaderSearch({
+    bookId,
+    isEpubSurface: book.isEpubSurface,
+    epubApiRef,
+    isPdfSurface,
+    pdfApiRef,
+    isTxtSurface,
+    txtApiRef,
+    isMdSurface,
+    mdApiRef,
+    searchOpen: searchActive,
+    readerSearchQuery: searchQuery,
+    readerSearchRequestId: searchRequestId,
+  })
+  const search = useMemo<SurfaceSearch>(
+    () => ({
+      active: searchActive,
+      submit: (query) => {
+        setSearchActive(true)
+        setSearchQuery(query)
+        setSearchRequestId((n) => n + 1)
+      },
+      clear: () => {
+        setSearchActive(false)
+        setSearchQuery('')
+        void useBookSearchStore.getState().search('')
+      },
+    }),
+    [searchActive],
+  )
+
+  // ── Word count: "this chapter" (spec 020-5, R12) ──────────────────────────────────────────────────────────────
+  const pdfOutlineStarts = useMemo(() => pdfContentsEntries(nav.pdfToc).map((entry) => entry.order), [nav.pdfToc])
+  const wordCountRange = useMemo<SurfaceWordCountRange | null>(
+    () =>
+      chapterRangeFor({
+        format,
+        epubSpineIndex: nav.epubNav ? nav.epubNav.spineIndex : null,
+        pdfPage: pdfPageCurrent > 0 ? pdfPageCurrent - 1 : null,
+        pdfPageCount: pdfPageTotal,
+        pdfOutlineStarts,
+        mdActiveHeading: live.mdActiveHeading,
+        label: chapterName ?? (format === 'pdf' && pdfPageCurrent > 0 ? t('reader.logic.page', { page: pdfPageCurrent }) : ''),
+      }),
+    [format, nav.epubNav, pdfPageCurrent, pdfPageTotal, pdfOutlineStarts, live.mdActiveHeading, chapterName, t],
   )
 
   const readAloud = useMemo<SurfaceReadAloud | undefined>(() => {
@@ -1153,6 +1218,8 @@ export function useReadingSurface({
           drawing,
           typewriter,
           readAloud,
+          search,
+          wordCountRange,
           appearance: { text: format !== 'pdf', view: format === 'epub' || format === 'pdf', zoom: format === 'pdf' },
           zoom:
             format === 'pdf'

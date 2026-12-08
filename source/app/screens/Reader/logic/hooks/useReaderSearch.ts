@@ -2,6 +2,8 @@ import { useEffect, useMemo, type MutableRefObject } from 'react'
 import { bookIndexApi } from '../../../../bridge'
 import type { EpubRendererApi } from '../../../../components/reader/renderers/epub'
 import type { PdfRendererApi } from '../../../../components/reader/renderers/pdf'
+import type { TxtRendererApi } from '../../../../components/reader/renderers/txt/TxtRenderer'
+import type { MdRendererApi } from '../../../../components/reader/renderers/md/MdRenderer'
 import { useBookSearchStore, type BookSearchSurface } from '../search/bookSearchStore'
 import { getT } from '../../../../i18n'
 
@@ -11,6 +13,11 @@ type UseReaderSearchOptions = {
   epubApiRef: MutableRefObject<EpubRendererApi | null>
   isPdfSurface: boolean
   pdfApiRef: MutableRefObject<PdfRendererApi | null>
+  /** Spec 020-5: TXT and Markdown are searched too. */
+  isTxtSurface?: boolean
+  txtApiRef?: MutableRefObject<TxtRendererApi | null>
+  isMdSurface?: boolean
+  mdApiRef?: MutableRefObject<MdRendererApi | null>
   /** The search panel is open (Search tool / Ctrl+F). */
   searchOpen: boolean
   /** Live text of the search box (AppTitleContext). */
@@ -56,6 +63,32 @@ function pdfSearchSurface(apiRef: MutableRefObject<PdfRendererApi | null>): Book
   }
 }
 
+/** TXT (spec 020-5): one chapter, the whole text; the renderer re-finds the hit in it. */
+function txtSearchSurface(apiRef: MutableRefObject<TxtRendererApi | null>): BookSearchSurface {
+  return {
+    paint: (matcher) => apiRef.current?.setSearchHighlights(matcher),
+    goToMatch: async (match) => {
+      await apiRef.current?.goToSearchMatch({ occurrence: match.chapterOccurrence, count: match.chapterMatchCount })
+    },
+    chapterLabels: () => [],
+  }
+}
+
+/** Markdown (spec 020-5): Main's chapter is the heading section (0 = before the first heading). */
+function mdSearchSurface(apiRef: MutableRefObject<MdRendererApi | null>): BookSearchSurface {
+  return {
+    paint: (matcher) => apiRef.current?.setSearchHighlights(matcher),
+    goToMatch: async (match) => {
+      await apiRef.current?.goToSearchMatch({
+        section: match.chapterIndex,
+        occurrence: match.chapterOccurrence,
+        count: match.chapterMatchCount,
+      })
+    },
+    chapterLabels: () => [getT()('reader.chrome.search.startSection'), ...(apiRef.current?.getHeadingTexts() ?? [])],
+  }
+}
+
 /**
  * React-lifecycle adapter over `useBookSearchStore` (all state + logic live there): syncs the
  * screen's context and the format's search surface into the store, turns search-box submits into
@@ -67,6 +100,10 @@ export function useReaderSearch({
   epubApiRef,
   isPdfSurface,
   pdfApiRef,
+  isTxtSurface = false,
+  txtApiRef,
+  isMdSurface = false,
+  mdApiRef,
   searchOpen,
   readerSearchQuery,
   readerSearchRequestId,
@@ -83,8 +120,12 @@ export function useReaderSearch({
         ? epubSearchSurface(epubApiRef)
         : isPdfSurface
           ? pdfSearchSurface(pdfApiRef)
-          : null,
-    [isEpubSurface, epubApiRef, isPdfSurface, pdfApiRef],
+          : isTxtSurface && txtApiRef
+            ? txtSearchSurface(txtApiRef)
+            : isMdSurface && mdApiRef
+              ? mdSearchSurface(mdApiRef)
+              : null,
+    [isEpubSurface, epubApiRef, isPdfSurface, pdfApiRef, isTxtSurface, txtApiRef, isMdSurface, mdApiRef],
   )
 
   useEffect(() => {
@@ -100,7 +141,7 @@ export function useReaderSearch({
   }, [searchOpen, setPanelOpen])
 
   useEffect(() => {
-    return bookIndexApi.onStatus((status) => handleIndexStatus(status.bookId, status.state))
+    return bookIndexApi.onStatus((status) => handleIndexStatus(status.bookId, status.state, status.progress, status.paused))
   }, [handleIndexStatus])
 
   // Only a submit (Enter) searches — typing alone never jumps the book around.

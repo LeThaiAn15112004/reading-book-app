@@ -109,3 +109,9 @@ export function decodeWordLangs(json: string | null | undefined): Record<string,
     return {}
   }
 }
+
+/** What a search / Word count says about the parts not indexed: their number and unit; null when none was skipped. */
+export function summarizeSkipped(skipped: readonly SkippedPart[]): { count: number; unit: SkippedPart['unit'] } | null {
+  if (skipped.length === 0) return null
+  return { count: skipped.length, unit: skipped.some((s) => s.unit === 'page') ? 'page' : 'section' }
+}

@@ -4,8 +4,8 @@
  *   1. extraction      -> `pdfParagraphs` (electron/chunking/pdf-text.ts) with the installed pdf.js
  *                         legacy build: one paragraph per page with text, page index as chapter;
  *                         a scanned (image-only) PDF yields nothing
- *   2. Main matching   -> SDK `chunkParagraphs` + the real `findBookMatches`
- *                         (electron/search/book-search-query.ts) over an in-memory stand-in for the
+ *   2. Main matching   -> SDK `chunkParagraphs` + the shared core search (`collectBookSearchHits`, used by
+ *                         electron/search/book-search-service.ts) over an in-memory stand-in for the
  *                         FTS candidate query: page numbers, per-page occurrence ranks, repeated hits
  *   3. renderer text   -> `buildPdfTextLayerIndex` (reader/renderers/pdf/pdfSearchDom.ts) over a DOM
  *                         shaped exactly like PDF.js `TextLayer` output (span per item, <br> on EOL)
@@ -24,7 +24,6 @@ import { readFileSync } from 'node:fs'
 await import('./build-fixtures.mjs')
 
 const { pdfParagraphs, pdfPageText } = await import('../../chunking/pdf-text.ts')
-const { findBookMatches } = await import('../../search/book-search-query.ts')
 const { buildPdfTextLayerIndex } = await import('../../../../components/reader/renderers/pdf/pdfSearchDom.ts')
 const { pickSectionMatch } = await import('../../../../components/reader/renderers/epub/search/epubSearchDom.ts')
 const sdk = await import('./sdk-stub.mjs')
@@ -45,32 +44,23 @@ async function collect(name) {
   return out
 }
 
-/** Same shape the chunk worker stores, served back the way CANDIDATES_SQL does. */
-function fakeDb(paragraphs) {
-  const chunks = [...sdk.chunkParagraphs(paragraphs)]
-  let wordStart = 0
-  const rows = chunks.map((chunk) => {
-    const row = {
-      chunkIndex: chunk.chunkIndex,
-      chapterIndex: JSON.parse(chunk.locationStart).chapterIndex,
-      wordStart,
-      content: chunk.content,
-      score: 0,
-    }
-    wordStart += sdk.countSearchWords(chunk.content)
-    return row
-  })
-  const stats = { chunkCount: rows.length, minSeq: 1, maxSeq: rows.length, totalWords: wordStart }
-  // FTS5 is only a prefilter for findBookMatches; returning every chunk keeps the result exact.
-  const db = { prepare: () => ({ get: () => stats, iterate: () => rows[Symbol.iterator]() }) }
-  return { db, stats }
+/** Same shape the chunk worker stores, served back as core search rows (every chunk = an exact superset of candidates). */
+function rowsOf(paragraphs) {
+  return [...sdk.chunkParagraphs(paragraphs)].map((chunk) => ({
+    chunkIndex: chunk.chunkIndex,
+    chapterIndex: JSON.parse(chunk.locationStart).chapterIndex,
+    wordStart: 0,
+    content: chunk.content,
+    wordLangs: chunk.wordLangs,
+  }))
 }
 
-function search(paragraphs, raw, options = {}) {
+async function search(paragraphs, raw, options = {}) {
   const query = sdk.parseTextSearchQuery(raw, { ...sdk.DEFAULT_TEXT_SEARCH_OPTIONS, ...options })
   if (!query) return []
-  const { db, stats } = fakeDb(paragraphs)
-  return findBookMatches(db, 'book', query, stats)
+  const rows = rowsOf(paragraphs)
+  const source = { scan: (from, size) => rows.filter((r) => r.chunkIndex >= from).slice(0, size), candidates: () => rows }
+  return (await sdk.collectBookSearchHits(query, source)).hits
 }
 
 /** Minimal DOM nodes shaped like PDF.js TextLayer output for one page. */
@@ -114,17 +104,17 @@ await check('pdfPageText skips marked-content items and honours hasEOL', () => {
   assert.equal(pdfPageText([{ type: 'beginMarkedContent' }, { str: 'a', hasEOL: true }, { str: 'b' }]), 'a\nb')
 })
 
-console.log('2. Main matching (real findBookMatches)')
-await check('"fox": page numbers and per-page ranks, repeated hits on one page', () => {
-  const hits = search(textParas, 'fox')
+console.log('2. Main matching (real core collectBookSearchHits)')
+await check('"fox": page numbers and per-page ranks, repeated hits on one page', async () => {
+  const hits = await search(textParas, 'fox')
   assert.deepEqual(
     hits.map((h) => [h.chapterIndex + 1, h.chapterOccurrence, h.chapterMatchCount]),
     [[1, 0, 1], [2, 0, 3], [2, 1, 3], [2, 2, 3]],
   )
   assert.deepEqual(hits.map((h) => h.occurrence), [1, 2, 3, 4])
 })
-await check('phrase across a line break on one page', () => {
-  const hits = search(textParas, 'Readmate The quick')
+await check('phrase across a line break on one page', async () => {
+  const hits = await search(textParas, 'Readmate The quick')
   assert.equal(hits.length, 1)
   assert.equal(hits[0].chapterIndex, 0)
 })
@@ -136,11 +126,11 @@ await check('text layer index rebuilds the exact page text Main indexed', () => 
     assert.equal(buildPdfTextLayerIndex(fakeTextLayer(pageItems)).text, textParas[i].text)
   })
 })
-await check('Main rank k on page 2 picks the k-th "fox" in the layer', () => {
+await check('Main rank k on page 2 picks the k-th "fox" in the layer', async () => {
   const matcher = sdk.createTextMatcher(sdk.parseTextSearchQuery('fox', sdk.DEFAULT_TEXT_SEARCH_OPTIONS))
   const index = buildPdfTextLayerIndex(fakeTextLayer(items[1]))
   const layerHits = matcher.find(index.text)
-  for (const hit of search(textParas, 'fox').filter((h) => h.chapterIndex === 1)) {
+  for (const hit of (await search(textParas, 'fox')).filter((h) => h.chapterIndex === 1)) {
     const picked = pickSectionMatch(layerHits, hit.chapterOccurrence, hit.chapterMatchCount)
     assert.equal(index.text.slice(picked.start, picked.end), 'fox')
     assert.equal(picked, layerHits[hit.chapterOccurrence])
@@ -148,11 +138,11 @@ await check('Main rank k on page 2 picks the k-th "fox" in the layer', () => {
 })
 
 console.log('4. query changes')
-await check('no match → empty, case-sensitive and whole-word options respected', () => {
-  assert.equal(search(textParas, 'zebra').length, 0)
-  assert.equal(search(textParas, 'hello').length, 1)
-  assert.equal(search(textParas, 'hello', { matchCase: true }).length, 0)
-  assert.equal(search(textParas, 'fo', { wholeWords: true }).length, 0)
+await check('no match → empty, case-sensitive and whole-word options respected', async () => {
+  assert.equal((await search(textParas, 'zebra')).length, 0)
+  assert.equal((await search(textParas, 'hello')).length, 1)
+  assert.equal((await search(textParas, 'hello', { matchCase: true })).length, 0)
+  assert.equal((await search(textParas, 'fo', { wholeWords: true })).length, 0)
 })
 
 console.log('5. no-text state (static)')

@@ -1,78 +1,30 @@
-import { parseTextSearchQuery, toFts5MatchExpression } from '@core'
-import { ensureBookChunks } from '../chunking/book-chunk-service'
-import type {
-  BookSearchMatchDto,
-  BookSearchRequestDto,
-  BookSearchResultDto,
-} from '../ipc/api-types'
-import { getDatabase } from '../persistence/db'
 import {
-  findBookMatches,
-  matchWordIndex,
-  readBookChunkStats,
-  type BookMatch,
-} from './book-search-query'
+  bookIndexCodec,
+  collectBookSearchHits,
+  orderBookSearchHits,
+  pageOfBookSearchHits,
+  parseTextSearchQuery,
+  type BookSearchHit,
+} from '@core'
+import { ensureBookChunks } from '../chunking/book-chunk-service'
+import type { BookSearchRequestDto, BookSearchResultDto } from '../ipc/api-types'
+import { getDatabase } from '../persistence/db'
+import { bookSearchRowSource, isBuilding, readBookChunkStats, readBookIndexStateRow } from './book-search-query'
 import { tMain } from '../i18n/main-translate'
 
-const DEFAULT_PAGE_SIZE = 200
-const MAX_PAGE_SIZE = 1000
-const SNIPPET_BEFORE_CHARS = 48
-const SNIPPET_AFTER_CHARS = 80
-
 /**
- * The last computed search, so "load more" pages and switching the sort order don't redo the
- * FTS query + counting. The key includes the book's chunk range: a re-chunked book misses.
+ * The last computed search, so "load more" pages and switching the sort order don't redo the query + counting. The key
+ * includes the book's chunk count: a book whose index grew (or was rebuilt) misses.
  */
-let lastSearch: { key: string; matches: BookMatch[]; byRelevance: BookMatch[] | null } | null =
-  null
-
-function clampInt(value: number | undefined, min: number, max: number, fallback: number): number {
-  if (value === undefined || !Number.isFinite(value)) return fallback
-  return Math.min(Math.max(Math.trunc(value), min), max)
-}
-
-function collapseWhitespace(text: string): string {
-  return text.replace(/\s+/g, ' ')
-}
-
-/** Context around a match, cut on spaces so the edges don't show half words. */
-function snippetOf(content: string, start: number, end: number): BookSearchMatchDto['snippet'] {
-  let from = Math.max(0, start - SNIPPET_BEFORE_CHARS)
-  let to = Math.min(content.length, end + SNIPPET_AFTER_CHARS)
-  if (from > 0) {
-    const space = content.indexOf(' ', from)
-    if (space !== -1 && space < start) from = space + 1
-  }
-  if (to < content.length) {
-    const space = content.lastIndexOf(' ', to)
-    if (space > end) to = space
-  }
-  return {
-    before: (from > 0 ? '…' : '') + collapseWhitespace(content.slice(from, start)).trimStart(),
-    match: collapseWhitespace(content.slice(start, end)),
-    after: collapseWhitespace(content.slice(end, to)).trimEnd() + (to < content.length ? '…' : ''),
-  }
-}
-
-function toMatchDto(match: BookMatch): BookSearchMatchDto {
-  return {
-    occurrence: match.occurrence,
-    wordIndex: matchWordIndex(match),
-    chunkIndex: match.chunkIndex,
-    chapterIndex: match.chapterIndex,
-    chapterOccurrence: match.chapterOccurrence,
-    chapterMatchCount: match.chapterMatchCount,
-    snippet: snippetOf(match.content, match.start, match.end),
-    score: match.score,
-  }
-}
+let lastSearch: { key: string; hits: BookSearchHit[]; byRelevance: readonly BookSearchHit[] | null } | null = null
 
 /**
- * Search one book. Synchronous SQLite work on Main: FTS5 prunes to candidate chunks via the
- * index, so the cost is proportional to the hits, not the library (see book-search-query.ts).
+ * Search one book (spec 020-5): the shared core search (`collectBookSearchHits`) over this connection's rows — FTS5
+ * `trigram` candidates, or the ordered scan for queries under 3 folded characters. Answered in one call (no `scan`).
  *
- * A book that was never chunked starts background chunking and answers `indexing`; the renderer
- * retries when the `bookIndex:status` broadcast reports `done`.
+ * A book that was never indexed starts background indexing and answers `indexing`; the renderer retries when the
+ * `bookIndex:status` broadcast reports `done`. A book whose index is still being written is searched over the parts
+ * already done (`index: building`).
  */
 export async function searchBook(request: BookSearchRequestDto): Promise<BookSearchResultDto> {
   const startedAt = performance.now()
@@ -94,52 +46,44 @@ export async function searchBook(request: BookSearchRequestDto): Promise<BookSea
     if (ensured.state === 'error') {
       return { state: 'error', message: tMain('main.messages.search.prepareFailed') }
     }
-    // `ready`: chunking finished in the meantime, or the book has no extractable text.
+    // `ready`: indexing finished in the meantime, or the book has no extractable text.
     stats = readBookChunkStats(db, bookId)
     // Say so instead of answering every query with an empty, "successful" result list.
     if (stats.chunkCount === 0) return { state: 'noText' }
   }
 
-  let all: BookMatch[] = []
-  let ordered: BookMatch[] = []
+  const state = readBookIndexStateRow(db, bookId)
+  let hits: BookSearchHit[] = []
+  let ordered: readonly BookSearchHit[] = []
   if (query) {
     const { matchCase, matchDiacritics, wholeWords } = query.options
-    const key = [
-      bookId,
-      stats.chunkCount,
-      stats.minSeq,
-      stats.maxSeq,
-      toFts5MatchExpression(query),
-      matchCase,
-      matchDiacritics,
-      wholeWords,
-    ].join('\u0000')
-
+    const key = [bookId, stats.chunkCount, stats.totalWords, query.tokens.join(' '), matchCase, matchDiacritics, wholeWords].join('\u0000')
     if (lastSearch?.key !== key) {
-      lastSearch = { key, matches: findBookMatches(db, bookId, query, stats), byRelevance: null }
+      const collected = await collectBookSearchHits(query, bookSearchRowSource(db, bookId))
+      lastSearch = { key, hits: collected.hits, byRelevance: null }
     }
     const cached = lastSearch
-    all = cached.matches
+    hits = cached.hits
     if (request.order === 'relevance') {
-      // Stable sort: equally relevant chunks keep reading order.
-      cached.byRelevance ??= [...all].sort((a, b) => a.score - b.score)
+      cached.byRelevance ??= orderBookSearchHits(hits, 'relevance')
       ordered = cached.byRelevance
     } else {
-      ordered = all
+      ordered = hits
     }
   }
 
-  const offset = clampInt(request.offset, 0, ordered.length, 0)
-  const limit = clampInt(request.limit, 1, MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE)
-  const page = ordered.slice(offset, offset + limit)
-
-  return {
+  const page = pageOfBookSearchHits(hits, request, ordered)
+  const result: Extract<BookSearchResultDto, { state: 'ok' }> = {
     state: 'ok',
-    totalMatches: all.length,
+    totalMatches: page.totalMatches,
     totalWords: stats.totalWords,
-    offset,
-    matches: page.map(toMatchDto),
-    hasMore: offset + page.length < ordered.length,
+    offset: page.offset,
+    matches: page.matches,
+    hasMore: page.hasMore,
     elapsedMs: Math.round(performance.now() - startedAt),
   }
+  if (isBuilding(state)) result.index = { state: 'building', partsDone: state.nextPart, partsTotal: state.partsTotal }
+  const skipped = state ? bookIndexCodec.summarizeSkipped(state.skipped) : null
+  if (skipped) result.notSearched = skipped
+  return result
 }

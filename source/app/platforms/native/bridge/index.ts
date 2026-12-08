@@ -24,6 +24,8 @@ import { setNativeAudioHost } from './native-audio-element'
 import { setReadAloudHost } from './read-aloud-engine'
 import { setAdsHost } from './ads'
 import { createOverlayGroup } from './overlay'
+import { createSearchGroup } from './search'
+import { createWordCountGroup } from './word-count'
 import { createTranslationGroup, getTranslationRuntime, type TranslationGroupOptions } from './translation'
 import { setTranslationModelsHost } from './translation-models'
 import { createTxtGroup } from './txt'
@@ -80,8 +82,8 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
     zipImport: unavailableGroup<DesktopApi['zipImport']>('zipImport'),
     audio: createAudioGroup(ctx),
     bookIndex: createBookIndexGroup(ctx.bookIndexer),
-    search: unavailableGroup<DesktopApi['search']>('search'),
-    wordCount: unavailableGroup<DesktopApi['wordCount']>('wordCount'),
+    search: createSearchGroup(ctx, ctx.bookIndexer),
+    wordCount: createWordCountGroup(ctx, ctx.bookIndexer),
     cloud: unavailableGroup<DesktopApi['cloud']>('cloud'),
     notifications: unavailableGroup<DesktopApi['notifications']>('notifications'),
     background: unavailableGroup<DesktopApi['background']>('background'),

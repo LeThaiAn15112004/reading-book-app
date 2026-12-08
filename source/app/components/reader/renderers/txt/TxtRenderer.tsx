@@ -19,7 +19,17 @@ import {
   type TxtReaderHighlight,
   type TxtSelection,
   type MarkupInteractionTool,
+  type TextMatch,
+  type TextMatcher,
 } from '@core'
+import { rangeForMatch } from '../epub/search/epubSearchDom'
+import {
+  buildTxtBackdropIndex,
+  clearTextSearchHits,
+  paintTextSearchHits,
+  pickTextMatch,
+  rangesForMatches,
+} from '../search/textSearchDom'
 import {
   boxForOffsets,
   lineTopAt,
@@ -28,6 +38,8 @@ import {
   type ClientBox,
 } from './txtGeometry'
 import { txtMarkStyle } from './txtMarkStyle'
+import { useTxtReadAloud } from './txtReadAloud'
+import type { ReadAloudSurfaceApi } from '../readAloud'
 import { useT } from '../../../../i18n'
 import { markFirstPageDrawn } from '../../../../hooks/reader/firstPageSignal'
 import './txt.css'
@@ -50,7 +62,8 @@ export type TxtHighlightHit = { id: string; box: ClientBox }
 /** Ask the surface to put the caret / selection somewhere (after undo / redo). */
 export type TxtCaretRequest = { start: number; end: number; token: number }
 
-export type TxtRendererApi = {
+/** Spec 020-6: the TXT surface reads aloud through the shared contract (`txtReadAloud.ts`). */
+export type TxtRendererApi = ReadAloudSurfaceApi & {
   /** Text offset of the first line at the top of the viewport. */
   getReadingOffset: () => number
   getCurrentLocation: () => ReturnType<typeof txtReadingLocation>
@@ -64,6 +77,10 @@ export type TxtRendererApi = {
   getSelection: () => TxtSelectionInfo | null
   clearSelection: () => void
   focus: () => void
+  /** Spec 020-5: paint every hit of `matcher` in the text, or clear them (null). */
+  setSearchHighlights: (matcher: TextMatcher | null) => void
+  /** Spec 020-5: scroll to Main's `occurrence`-th hit (of `count`; TXT is one chapter) and mark it as the current one. */
+  goToSearchMatch: (target: { occurrence: number; count: number }) => Promise<void>
 }
 
 export type TxtRendererProps = {
@@ -594,6 +611,40 @@ export function TxtRenderer(props: TxtRendererProps) {
     [],
   )
 
+  // ---- search hits (spec 020-5) -----------------------------------------------------------
+  const searchRef = useRef<{ matcher: TextMatcher | null; current: TextMatch | null }>({ matcher: null, current: null })
+  /** Paint the hits on the backdrop's text nodes; re-run whenever the backdrop is re-rendered (stale ranges). */
+  const paintSearch = useCallback(() => {
+    const backdrop = backdropRef.current
+    const { matcher, current } = searchRef.current
+    if (!backdrop || !matcher) {
+      clearTextSearchHits()
+      return
+    }
+    if (shownTextRef.current !== modelTextRef.current) return // trailing a burst of typing: the next render paints
+    const index = buildTxtBackdropIndex(backdrop)
+    const ranges = rangesForMatches(document, index, matcher.find(modelTextRef.current))
+    paintTextSearchHits(ranges, current ? rangeForMatch(document, index, current) : null)
+  }, [])
+  useLayoutEffect(() => {
+    if (searchRef.current.matcher) paintSearch()
+  }, [segments, view.text, paintSearch])
+  useEffect(() => () => clearTextSearchHits(), [])
+
+  // ---- read aloud (spec 020-6, research R18) ---------------------------------------------------
+  const readAloud = useTxtReadAloud({
+    scrollerRef,
+    measure,
+    textRef: modelTextRef,
+    readingOffset,
+    scrollToOffset: (offset) => {
+      userScrolledRef.current = true
+      scrollToOffset(offset)
+      reportLocation()
+    },
+    paintKey: view,
+  })
+
   // ---- imperative API ---------------------------------------------------------------------
   useEffect(() => {
     if (!apiRef) return
@@ -642,12 +693,28 @@ export function TxtRenderer(props: TxtRendererProps) {
         if (input) input.setSelectionRange(input.selectionEnd, input.selectionEnd)
       },
       focus: () => inputRef.current?.focus({ preventScroll: true }),
+      ...readAloud,
+      setSearchHighlights: (matcher) => {
+        searchRef.current = { matcher, current: null }
+        paintSearch()
+      },
+      goToSearchMatch: async ({ occurrence, count }) => {
+        const matcher = searchRef.current.matcher
+        if (!matcher) return
+        const match = pickTextMatch(matcher, modelTextRef.current, occurrence, count)
+        if (!match) return
+        searchRef.current = { matcher, current: match }
+        userScrolledRef.current = true
+        ensureVisible(match.start)
+        reportLocation()
+        paintSearch()
+      },
     }
     apiRef.current = api
     return () => {
       if (apiRef.current === api) apiRef.current = null
     }
-  }, [apiRef, measure, readSelection, readingOffset, reportLocation, scrollToOffset])
+  }, [apiRef, readAloud, measure, readSelection, readingOffset, reportLocation, scrollToOffset, ensureVisible, paintSearch])
 
   // ---- render -----------------------------------------------------------------------------
   const widthClass = (chromeHidden ? MARGIN_IMMERSIVE : MARGIN)[margin]

@@ -141,6 +141,29 @@ export interface SurfaceReadAloud {
   cycleRate: () => void
 }
 
+/**
+ * Spec 020-5: Search in the book — the computer's `bookSearchStore` through the format's `BookSearchSurface`
+ * (`useReaderSearch`); the sheet and the match bar read the store itself.
+ */
+export interface SurfaceSearch {
+  /** Hits are painted (from the sheet's opening until Clear); the match bar shows while the sheet is closed. */
+  active: boolean
+  /** Search `query` (Enter / the Search button); the same query again moves to the next match. */
+  submit: (query: string) => void
+  /** Search off: the hits are cleared and the results dropped. */
+  clear: () => void
+}
+
+/** Spec 020-5: the range Word count counts as "this chapter" / "this page" (null: TXT, one flow). */
+export interface SurfaceWordCountRange {
+  kind: 'chapter'
+  from: number
+  to: number
+  label: string
+  /** "This page" for a PDF without an outline (R12). */
+  labelKind: 'chapter' | 'page'
+}
+
 /** Which Appearance sections take effect in this format (FR-013). */
 export interface SurfaceAppearance {
   text: boolean
@@ -199,6 +222,10 @@ export interface ReadingSurface {
   typewriter?: SurfaceTypewriter
   /** Spec 020-6: EPUB only. */
   readAloud?: SurfaceReadAloud
+  /** Spec 020-5: every format. */
+  search: SurfaceSearch
+  /** Spec 020-5: the current chapter for Word count (null for TXT). */
+  wordCountRange: SurfaceWordCountRange | null
 
   appearance: SurfaceAppearance
   zoom?: SurfaceZoom

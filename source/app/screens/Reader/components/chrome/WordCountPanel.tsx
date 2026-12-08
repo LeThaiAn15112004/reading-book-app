@@ -1,13 +1,21 @@
 import { useRef } from 'react'
 import { useDraggableWordCountPanel, useResizableWordCountPanel } from '../../logic'
 import type { WordCountStats, WordCountStatus } from '../../logic'
-import { uiText, useFormat, useT, type UiText } from '../../../../i18n'
+import { uiText, useFormat, useT, useUiLanguage, type UiText } from '../../../../i18n'
+import type { WordCountDetails } from '../../logic/wordCount/wordCountStore'
+import { labelledWordCountLanguages } from '../../logic/wordCount/wordCountLabels'
 
 type WordCountPanelProps = {
   open: boolean
   status: WordCountStatus
   stats: WordCountStats
   errorMessage: UiText | null
+  /** Spec 020-5: words per language, the current chapter, the parts not counted. */
+  details?: WordCountDetails
+  /** Spec 020-5: indexing progress while `status` is `indexing`. */
+  indexProgress?: { partsDone: number; partsTotal: number | null } | null
+  /** Spec 020-5: the chapter row is the current page (PDF without an outline). */
+  chapterIsPage?: boolean
   /** Current live page total from the reader's own pagination (reflow-dependent, so it comes
    *  from `ReaderScreen`'s nav state, not the static `book_chunks` index the other rows use). */
   pageTotal: number
@@ -89,10 +97,16 @@ export function WordCountPanel({
   status,
   stats,
   errorMessage,
+  details,
+  indexProgress,
+  chapterIsPage = false,
   pageTotal,
   onClose,
 }: WordCountPanelProps) {
   const t = useT()
+  const format = useFormat()
+  const uiLanguage = useUiLanguage()
+  const languages = labelledWordCountLanguages(details?.byLanguage, uiLanguage, t)
   const panelRef = useRef<HTMLDivElement>(null)
   const drag = useDraggableWordCountPanel(panelRef, open)
   const resize = useResizableWordCountPanel(panelRef)
@@ -153,12 +167,21 @@ export function WordCountPanel({
           {status === 'loading' || status === 'indexing' ? (
             <div className="flex items-center gap-2 py-4 text-[13px] text-lib-muted">
               <Spinner />
-              {status === 'indexing' ? t('reader.chrome.wordCount.preparing') : t('reader.chrome.wordCount.counting')}
+              {status === 'indexing'
+                ? indexProgress && indexProgress.partsTotal
+                  ? t('reader.chrome.wordCount.countingProgress', {
+                      done: format.number(indexProgress.partsDone),
+                      total: format.number(indexProgress.partsTotal),
+                    })
+                  : t('reader.chrome.wordCount.preparing')
+                : t('reader.chrome.wordCount.counting')}
             </div>
           ) : status === 'unsupported' ? (
             <p className="m-0 py-2 text-[13px] leading-snug text-lib-muted">
               {t('reader.chrome.wordCount.unsupported')}
             </p>
+          ) : status === 'noText' ? (
+            <p className="m-0 py-2 text-[13px] leading-snug text-lib-muted">{t('reader.chrome.search.noText')}</p>
           ) : status === 'error' ? (
             <p className="m-0 py-2 text-[13px] leading-snug text-lib-muted">
               {errorMessage ? uiText(t, errorMessage) : t('reader.chrome.wordCount.failed')}
@@ -173,6 +196,29 @@ export function WordCountPanel({
               <StatRow label={t('reader.chrome.wordCount.lines')} value={stats.lines} />
               <StatRow label={t('reader.chrome.wordCount.nonAsianWords')} value={stats.nonAsianWords} />
               <StatRow label={t('reader.chrome.wordCount.asianCharacters')} value={stats.asianCharacters} />
+              {details?.chapter ? (
+                <StatRow
+                  label={`${chapterIsPage ? t('reader.chrome.wordCount.thisPage') : t('reader.chrome.wordCount.thisChapter')}${
+                    details.chapter.label ? ` — ${details.chapter.label}` : ''
+                  }`}
+                  value={details.chapter.words}
+                />
+              ) : null}
+              {languages.length > 0 ? (
+                <>
+                  <div className="mt-3 mb-1 text-[12px] font-semibold text-lib-muted">{t('reader.chrome.wordCount.byLanguage')}</div>
+                  {languages.map((row) => (
+                    <StatRow key={row.lang} label={row.label} value={row.words} />
+                  ))}
+                </>
+              ) : null}
+              {details?.notCounted ? (
+                <p className="m-0 mt-2 text-[12px] leading-snug text-lib-muted">
+                  {details.notCounted.unit === 'page'
+                    ? t('reader.chrome.wordCount.notCountedPages', { count: details.notCounted.count })
+                    : t('reader.chrome.wordCount.notCountedSections', { count: details.notCounted.count })}
+                </p>
+              ) : null}
             </div>
           )}
         </div>

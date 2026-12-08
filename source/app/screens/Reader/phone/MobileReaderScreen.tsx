@@ -46,7 +46,11 @@ import { MobileMarksSheet } from './components/MobileMarksSheet'
 import { MobileReaderBottomBar, MobileReaderTopBar } from './components/MobileReaderBars'
 import { MobileReadAloudStrip, READ_ALOUD_STRIP_INSET_PX } from './components/MobileReadAloudStrip'
 import { MobileReadAloudVoiceDialog } from './components/MobileReadAloudVoiceDialog'
+import { MobileSearchMatchBar } from './components/MobileSearchMatchBar'
+import { MobileSearchSheet } from './components/MobileSearchSheet'
 import { MobileSelectionBar } from './components/MobileSelectionBar'
+import { MobileWordCountSheet } from './components/MobileWordCountSheet'
+import { useBookSearchStore } from '../logic/search/bookSearchStore'
 import { MobileSheet } from './components/MobileSheet'
 import { MobileTocSheet } from './components/MobileTocSheet'
 import { MobileToolFixDialog } from './components/MobileToolFixDialog'
@@ -199,6 +203,8 @@ export default function MobileReaderScreen() {
   // Spec 020-5 (FR-006a): the open book goes first in the phone's indexer — after its first page, like the computer.
   useBookIndexing({ bookId: reader.bookId, ready: surface !== null })
   const view: SurfaceView = surface?.view ?? 'scroll'
+  // Spec 020-5: the match bar shows while a search with results is on and its sheet is closed.
+  const searchHasResults = useBookSearchStore((s) => (s.status === 'ready' || s.status === 'stopped') && s.query !== '')
   viewRef.current = view
 
   // A new book: chrome back to its opening state (bars hidden, nothing open).
@@ -577,6 +583,14 @@ export default function MobileReaderScreen() {
           drawing={sessionOpen ? sessionHistory : isDrawTool(activeTool) ? surface.drawing : undefined}
         />
       ) : null}
+      {surface.search.active && searchHasResults && !covered ? (
+        <MobileSearchMatchBar
+          barsVisible={barsVisible}
+          belowChip={activeTool !== null}
+          onReopen={() => openLayer('search')}
+          onClear={surface.search.clear}
+        />
+      ) : null}
       {!activeTool && sessionOpen && !covered ? <MobileUndoRedoChip barsVisible={barsVisible} history={sessionHistory} /> : null}
       <ActiveToolAnnouncer tool={activeTool} />
 
@@ -618,6 +632,11 @@ export default function MobileReaderScreen() {
       ) : null}
 
       {has('translate') && translation.popoverOpen ? <MobileTranslationSheet onClose={translation.close} /> : null}
+
+      {has('search') ? <MobileSearchSheet search={surface.search} onClose={() => closeLayer('search')} /> : null}
+      {has('wordCount') ? (
+        <MobileWordCountSheet bookId={reader.bookId} range={surface.wordCountRange} onClose={() => closeLayer('wordCount')} />
+      ) : null}
 
       {has('tools') ? (
         <MobileToolsSheet

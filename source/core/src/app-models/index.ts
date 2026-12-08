@@ -474,3 +474,4 @@ export {
   type ModelStatus,
   type PhoneTranslationRoute,
 } from './phone-translation.js'
+export * from './word-count-view.js'

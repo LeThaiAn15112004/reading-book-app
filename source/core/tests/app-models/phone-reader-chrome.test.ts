@@ -358,3 +358,17 @@ describe('Translate mode and its sheet (spec 020-7)', () => {
     expect(run(withTool, { type: 'layer-close', layer: 'translate' }).activeTool).toBe('translate')
   })
 })
+
+describe('Search and Word count sheets (spec 020-5)', () => {
+  it('are layers: Back (layer-close) closes them, page turns wait, the active tool stays', () => {
+    for (const layer of ['search', 'wordCount'] as const) {
+      const open = run(shown(), { type: 'tool-pick', tool: 'highlight' }, { type: 'layer-open', layer })
+      expect(open.layers).toEqual([layer])
+      expect(swipesAllowed(open)).toBe(false)
+      const closed = run(open, { type: 'layer-close', layer })
+      expect(closed.layers).toEqual([])
+      expect(closed.activeTool).toBe('highlight')
+      expect(swipesAllowed(closed)).toBe(true)
+    }
+  })
+})

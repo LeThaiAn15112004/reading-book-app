@@ -36,9 +36,10 @@ describe('phone tool catalogue (spec 020-1)', () => {
     for (const tool of PHONE_TOOLS) expect(PHONE_TOOL_GROUPS).toContain(tool.group)
   })
 
-  it('ships Edit (spec 020-9), Read Aloud (spec 020-6), the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
+  it('ships Edit (spec 020-9), Search and Word count (spec 020-5), Read Aloud (spec 020-6), the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
     expect(PHONE_TOOLS.filter((t) => t.shippedOnPhone).map((t) => t.id)).toEqual([
       'edit',
+      'search',
       'speech',
       'translate',
       'highlight',
@@ -51,7 +52,14 @@ describe('phone tool catalogue (spec 020-1)', () => {
       'shape',
       'eraser',
       'typewriter',
+      'wordCount',
     ])
+  })
+
+  it('makes Search and Word count actions on every format, without options (spec 020-5)', () => {
+    for (const id of ['search', 'wordCount'] as const) {
+      expect(phoneTool(id)).toMatchObject({ kind: 'action', hasOptions: false, shippedOnPhone: true, formats: ['epub', 'pdf', 'txt', 'md'] })
+    }
   })
 
   it('gives options to the six Mark text tools (their colour, FR-003d), Freehand, Shapes, the Eraser (spec 020-3) and the Typewriter (020-4) and no other tool', () => {
@@ -68,15 +76,15 @@ describe('phone tool catalogue (spec 020-1)', () => {
 })
 
 describe('toolsForFormat', () => {
-  it('lists the Mark text group in every format, Read Aloud in every text format (spec 020-6) and on PDF the shipped Draw tools (spec 020-3 / 020-4), with today’s flags', () => {
+  it('lists Search, the Mark text group and Word count in every format, Read Aloud in every text format (spec 020-6) and on PDF the shipped Draw tools (spec 020-3 / 020-4), with today’s flags', () => {
     const mark = { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] }
     for (const format of FORMATS) {
-      const navigateTools = format === 'txt' ? ['edit', 'speech', 'translate'] : ['speech', 'translate']
+      const navigateTools = format === 'txt' ? ['edit', 'search', 'speech', 'translate'] : ['search', 'speech', 'translate']
       const navigate = [{ group: 'navigate', tools: navigateTools }]
       const draw = format === 'pdf' ? [{ group: 'draw', tools: ['pen', 'shape', 'eraser', 'typewriter'] }] : []
-      expect(ids(toolsForFormat(format))).toEqual([...navigate, mark, ...draw])
+      expect(ids(toolsForFormat(format))).toEqual([...navigate, mark, ...draw, { group: 'tools', tools: ['wordCount'] }])
       for (const group of toolsForFormat(format)) {
-        for (const tool of group.tools) expect(tool.def.hasOptions).toBe(!['speech', 'translate', 'edit'].includes(tool.def.id))
+        for (const tool of group.tools) expect(tool.def.hasOptions).toBe(!['search', 'speech', 'translate', 'edit', 'wordCount'].includes(tool.def.id))
       }
     }
   })

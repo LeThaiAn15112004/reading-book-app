@@ -289,7 +289,7 @@ const api: DesktopApi = {
     searchBook: (request) => ipcRenderer.invoke(SearchChannels.searchBook, request),
   },
   wordCount: {
-    getStats: (bookId) => ipcRenderer.invoke(WordCountChannels.getStats, bookId),
+    getStats: (bookId, range) => ipcRenderer.invoke(WordCountChannels.getStats, bookId, range),
   },
   txt: {
     open: (bookId) => ipcRenderer.invoke(TxtChannels.open, bookId),
