@@ -21,7 +21,8 @@
  *     the format row sits above the keyboard (with the text field when the input mode is `field`), the caret is kept
  *     above it, and the chip's Undo / Redo act on the note's typing while it is open.
  *
- * Not here yet (later 020 sub-features): TXT editing, search, read aloud, translation, word count. Never on the phone: attachments, snapshot (the phone's screenshot), export, relink, keyboard shortcuts.
+ * Read aloud (spec 020-6) is a Tools action with its strip and voice dialog here (every text format).
+ * Never on the phone: attachments, snapshot (the phone's screenshot), export, relink, keyboard shortcuts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {

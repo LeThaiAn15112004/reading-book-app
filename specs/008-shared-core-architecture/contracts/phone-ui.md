@@ -159,6 +159,16 @@ is not enough.
   screen, so component state would lose them between mounts of the list. It holds no download logic: every action is
   one `translationModels` call. Spec 020-7 also adds the chrome layer `translate` (the Translate sheet) to the chrome
   reducer above — no other new store.
+- **`screens/Reader/phone/logic/phoneReadAloudStore.ts`** (spec 020-6, research R13). Holds the phone's Read Aloud
+  session: status (starting / playing / paused / askingVoice …), the sections handed to the native queue and the key
+  of the sentence being spoken, the speed (`readmate.phoneReadAloudPrefs.v1`) and the engine state. The computer's
+  `readAloudStore` cannot hold it: it speaks one utterance at a time from JS (Web Speech), while the phone hands whole
+  sections ahead of time to a native Android TTS queue that keeps reading with the WebView suspended (Home, screen
+  lock) and follows the queue's native events back (`itemStarted`, `rate`, `stopped` …). Component state is not
+  enough: the session outlives the Tools sheet, the strip and the voice dialog, and the media notification drives it
+  while no reader component runs. Its logic is `phoneReadAloudSession.ts` on core `app-models/phone-read-aloud.ts`;
+  the renderers are reached only through the shared contract `components/reader/renderers/readAloud.ts`. The chrome
+  reducer gains the layer `readAloudVoice` (the "no voice" dialog) — Read Aloud is never the active tool.
 
 ### Risks to verify before building the Mobile Reader
 

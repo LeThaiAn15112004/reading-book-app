@@ -143,6 +143,27 @@ Note (as built): the phone's Translate tool does not pass the renderers' `transl
 selection is made with a long press and handles, so the finished pending selection is translated, as the Mark text
 tools mark it.
 
+## Read Aloud (spec 020-6)
+
+`specs/020-phone-reader-tools/020-6-read-aloud/` — Read Aloud on the phone (Android), on every text format; also on
+the computer for PDF, TXT and Markdown (EPUB unchanged). An action of the Tools panel, never the active tool.
+
+| What | Where |
+|---|---|
+| Native queue | `modules/audio-player/android/…/ReadAloudController.kt` (Android `TextToSpeech`, a queue of sentence items handed by sections, look-ahead, audio focus: a call pauses, it does not resume by itself), `ReadAloudPlayer.kt` (a Media3 `SimpleBasePlayer` view for the media session: play / pause, stop, metadata — no seek), `ReadAloudSessionGlue.kt` (the notification's 3 buttons: speed · play / pause · ■ stop; speed icons `res/drawable/readmate_read_aloud_speed_*`), `ReadAloudRates.kt` (the computer's steps), `ReadAloudModule.kt` |
+| Host service | `platforms/native/host/read-aloud-service.ts` + `read-aloud-port.ts` (`readAloud.*` requests, `readAloud` events incl. `rate` from the notification; labels validated, `speed` = one per step) |
+| Adapter | `@app/platforms/readAloudEngine` (`.native.ts` → `platforms/native/bridge/read-aloud-engine.ts`; `.electron.ts` = `null`) |
+| Core rules | `app-models/phone-read-aloud.ts` (item keys, look-ahead plan, status reducer over native events, rate cycle, voice decision, restart after a move); `text/read-aloud-blocks.ts` (TXT sections); `READ_ALOUD_RATES` |
+| Store | `screens/Reader/phone/logic/phoneReadAloudStore.ts` → `phoneReadAloudSession.ts` (one session; speed in `readmate.phoneReadAloudPrefs.v1`, reset by Settings → Reset App Settings through `logic/readAloud/readAloudPrefsReset.ts`) |
+| Renderer contract | `components/reader/renderers/readAloud.ts` (`ReadAloudSurfaceApi`): EPUB spine item, PDF page (`pdf/pdfReadAloud.ts`), TXT block (`txt/txtReadAloud.ts`), Markdown piece (`md/mdReadAloud.ts`); shared helpers `readAloudDom.ts`; the sentence is a CSS Custom Highlight, never stored |
+| Surface | `useReadingSurface.tsx`: the session gets the mounted renderer's api, the chapter line per format (EPUB chapter, PDF contents entry else "Page n", Markdown heading before the piece, TXT none), "the reader moved" (`userNavigated()`: a turn, the slider, a jump; Scroll view / TXT / Markdown: a rest of 600 ms with the sentence off screen) |
+| UI | `MobileReadAloudStrip` (play / pause, speed, stop; the reading area keeps its height clear), `MobileReadAloudVoiceDialog` (layer `readAloudVoice`: open voice settings or read with the default voice) |
+| Computer | `screens/Reader/logic/readAloud/readAloudStore.ts` on `readAloudApiRef` + `readAloudAvailable` (`ReaderScreen` passes the mounted renderer's api); a TXT edit while reading stops it |
+
+Accepted limitation (research R9): if the app is killed while the screen is off and the WebView never ran meanwhile,
+the book reopens at the last place the WebView showed, not at the last spoken sentence. Also (device finding, spec
+FR-019f): the notification can be swiped away only while paused — Android keeps a playing media notification.
+
 ## Search and Word count (spec 020-5)
 
 Tools → Search / Word count are actions (layers `search`, `wordCount`): `MobileSearchSheet`, `MobileSearchMatchBar`,

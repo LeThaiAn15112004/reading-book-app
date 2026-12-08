@@ -510,6 +510,14 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   `spike:translation:main`, `spike:translation:responsiveness`. The multilingual model stays off on the phone until
   the device trial passes (gate `source/core/tests/config/phone-multilingual-translation-gate.test.ts`). Map in
   `phone_reader.md` "Translate (spec 020-7)".
+- **Read Aloud (spec 020-6, `specs/020-phone-reader-tools/020-6-read-aloud/`, map in `phone_reader.md` "Read Aloud")**:
+  a native Android TTS queue in `modules/audio-player` (`ReadAloudController`, media session + notification with speed ·
+  play / pause · stop), host service `readAloud.*` and event `readAloud`, adapter `@app/platforms/readAloudEngine`
+  (`null` on the computer); core `app-models/phone-read-aloud.ts`, `phoneReadAloudStore` (Mobile-only, reason in
+  `contracts/phone-ui.md`), `MobileReadAloudStrip` + `MobileReadAloudVoiceDialog`. A Tools action, never the active
+  tool. Every text format through ONE renderer contract `components/reader/renderers/readAloud.ts` (EPUB spine item,
+  PDF page, TXT block, Markdown piece; CSS Custom Highlight, nothing stored) — so the computer's Read Aloud also gained
+  PDF / TXT / Markdown, EPUB unchanged.
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core

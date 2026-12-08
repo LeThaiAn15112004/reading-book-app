@@ -479,8 +479,8 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 ## Phase 4: Polish & cross-cutting
 
 - [X] T036 [P] Add a resetter for `readmate.phoneReadAloudPrefs.v1` to `APP_SETTINGS_RESETTERS` in `source/app/screens/Settings/logic/resetAppSettings.ts` (it removes the key and sets the store's rate to 1). Update `spike:settings:reset` expectations only if that spike lists the resetters.
-- [ ] T037 [P] Write the Mobile-only store's reason (research R13) in `specs/008-shared-core-architecture/contracts/phone-ui.md`. Add a "Read Aloud (spec 020-6)" section to `docs/implementation_plan/phone_reader.md`: the files, the native queue, the host service, the strip, the voice dialog and the accepted limitation of research R9.
-- [ ] T038 [P] Add one short "Read Aloud (spec 020-6)" bullet to the Mobile app section of `CLAUDE.md`:
+- [X] T037 [P] Write the Mobile-only store's reason (research R13) in `specs/008-shared-core-architecture/contracts/phone-ui.md`. Add a "Read Aloud (spec 020-6)" section to `docs/implementation_plan/phone_reader.md`: the files, the native queue, the host service, the strip, the voice dialog and the accepted limitation of research R9.
+- [X] T038 [P] Add one short "Read Aloud (spec 020-6)" bullet to the Mobile app section of `CLAUDE.md`:
   - a native Android TTS queue in `modules/audio-player` (`ReadAloudController`), `readAloud.*` host service and event, adapter `@app/platforms/readAloudEngine`;
   - core `app-models/phone-read-aloud.ts`, `phoneReadAloudStore`, the strip + voice dialog;
   - not the active tool; every text format (renderer contract `renderers/readAloud.ts`); the computer gains PDF / TXT /
