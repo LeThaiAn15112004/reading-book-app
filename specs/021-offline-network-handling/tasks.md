@@ -293,7 +293,7 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
   (`cloud-google-drive` / `cloud-dropbox` / `cloud-onedrive`) offline stay in the menu with `aria-disabled="true"`,
   cannot be activated, and show `network.cloud.entryLabel` with `entryDetail` (param = the provider's display name).
   They are never hidden (FR-003).
-- [ ] T026 [US1] Make the cloud account survive offline (FR-009, research R9):
+- [X] T026 [US1] Make the cloud account survive offline (FR-009, research R9):
   - in `APP/screens/Library/logic/useCloudSources.ts`, `sync()` no longer calls `link()`. It gets the token
     (`cloudApi.getAccessToken`) and calls `pullCatalog`. When offline it does nothing and returns.
   - In `MAIN/host-adapters/external-libraries/composite-connector.ts` `pullCatalog`, a failure classified (core
@@ -308,7 +308,7 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
     list on screen and shows no error toast.
 
   Record the Main files.
-- [ ] T027 [US1] In `APP/screens/Library/components/cloud/CloudSourcesHub.tsx`, offline (`useIsOnline()`):
+- [X] T027 [US1] In `APP/screens/Library/components/cloud/CloudSourcesHub.tsx`, offline (`useIsOnline()`):
   - linked accounts stay "linked" with `network.cloud.panel.offlineList`;
   - "Link an account" and "Sync now" are disabled (`aria-disabled`) with `network.cloud.panel.linkDisabled`;
   - a list already loaded in this session stays, under `network.cloud.panel.staleList`;
@@ -316,7 +316,7 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
   - no list is ever restored from storage (lists stay React state only, FR-003).
 
   Online again: the marks go away by themselves.
-- [ ] T028 [US1] Refuse translation model downloads offline (Story 1 sc. 2, research R7):
+- [X] T028 [US1] Refuse translation model downloads offline (Story 1 sc. 2, research R7):
   - `MAIN/translation/translation-job.ts`: add `allowDownload: boolean` to the `translate` request.
   - `MAIN/translation/translation-service.ts`: set it from `isOnline()`.
   - `MAIN/translation/translation.worker.ts`: before `serviceFor(...)`, call `ModelRegistry.is_pipeline_cached(
@@ -330,14 +330,14 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
     `KNOWN_CODES`.
 
   Record the Main files.
-- [ ] T029 [US1] In `APP/screens/Reader/components/translation/TranslationPopover.tsx` and
+- [X] T029 [US1] In `APP/screens/Reader/components/translation/TranslationPopover.tsx` and
   `APP/screens/Reader/logic/translation/translationStore.ts`:
   - `MODEL_DOWNLOAD_OFFLINE` shows `network.translate.needsDownload` (param `pair` = the two language names, from the
     existing language-name helper);
   - its "Try again", and the one of `NETWORK_UNAVAILABLE`, is disabled while `useIsOnline()` is false, with the note
     `network.translate.tryAgainOffline`, and enables by itself when online (clarification 2). The translation never
     starts without the tap.
-- [ ] T030 [US1] Refuse the speech-model download offline:
+- [X] T030 [US1] Refuse the speech-model download offline:
   - in the transcription service's `downloadModel` path (`MAIN/transcription/transcription-service.ts` /
     `transcription-runtime.ts`), keep the order `FEATURE_DISABLED` → decoder probe → then `!isOnline()` →
     `NETWORK_UNAVAILABLE` with a `tMain` message, before any byte;
@@ -347,8 +347,18 @@ on → all available again within 5 s without restart (quickstart M1, M5, M6, M9
     `network.speech.downloadDisabled`, visible and never hidden.
 
   Record the Main files.
-- [ ] T031 [US1] Verify Story 1 sc. 4 / 5 end to end with T020, then run `npm run sdk:test`, `npm run typecheck`,
+
+  Note (2026-12-08): Settings → Storage lists only downloaded speech models (with Remove); it has no Download button,
+  so nothing changed there. The dialog uses `network.speech.downloadDisabledLabel` as the button title and
+  `network.speech.needsDownload` as its described-by note. The code of T026 – T030 landed in commit 3cabe5b (swept into
+  a 020-6 commit by a parallel session); the Main reasons were completed in `desktop-main-changes.json` with T031.
+- [X] T031 [US1] Verify Story 1 sc. 4 / 5 end to end with T020, then run `npm run sdk:test`, `npm run typecheck`,
   `npm run lint`, `npm run spike:network:main`. Fix until green.
+
+  Result (2026-12-08): `spike:network:main` 30/30 (incl. (i) – (m0) for sc. 4 / 5), `sdk:test` 1753/1753, `typecheck`
+  and `lint` clean, `spike:import:queue` 11/11, `spike:open:limits` 7/7. `check:desktop-baseline` 24/25 — the one
+  failure is the migration count (031 of spec 020-5), not this feature. `spike:import:cleanup` stops at its database
+  stub (`node:sqlite` has no `fts5`), before any 021 code — unchanged by US1.
 
 **Checkpoint**: US1 is shippable alone. Offline, every entry point explains itself; a dead connection fails within 15 s
 and flips the app; nothing else changed (spec 016 / 017 spikes green).
