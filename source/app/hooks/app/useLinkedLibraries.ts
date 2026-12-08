@@ -128,11 +128,12 @@ export function useLinkedLibraries(options?: UseLinkedLibrariesOptions) {
     async (
       provider: ExternalLibraryProvider,
       query?: string,
+      overrides?: Pick<LinkLibraryOptions, 'apiKey' | 'folderPath'>,
     ): Promise<ExternalCatalogEntry[]> => {
       setIsLoading(true);
       setError(null);
       try {
-        const catalog = await pullExternalCatalog(connector, provider, query);
+        const catalog = await pullExternalCatalog(connector, provider, query, overrides);
         await refresh();
         return catalog;
       } catch (err: unknown) {

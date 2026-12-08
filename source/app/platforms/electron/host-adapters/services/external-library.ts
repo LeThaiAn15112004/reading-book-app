@@ -36,8 +36,9 @@ export async function pullExternalCatalog(
   connector: ExternalLibraryConnector,
   provider: ExternalLibraryProvider,
   query?: string,
+  overrides?: Pick<LinkLibraryOptions, 'apiKey' | 'folderPath'>,
 ): Promise<ExternalCatalogEntry[]> {
-  return connector.pullCatalog(provider, query);
+  return connector.pullCatalog(provider, query, overrides);
 }
 
 /**

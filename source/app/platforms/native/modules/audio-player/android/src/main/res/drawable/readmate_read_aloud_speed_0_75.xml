@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spec 020-6: the Read Aloud notification's speed button at 0.75× (generated: stroke digits, tinted by the system). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:pathData="M3.302,8.163 C1.46,8.163 1,10.209 1,12 C1,13.791 1.46,15.837 3.302,15.837 C5.144,15.837 5.605,13.791 5.605,12 C5.605,10.209 5.144,8.163 3.302,8.163 Z M8.905,8.163 L13.164,8.163 L10.516,15.837 M18.434,8.163 L15.095,8.163 L14.75,11.744 C15.326,11.233 15.901,11.105 16.477,11.105 C17.858,11.105 18.779,12.128 18.779,13.407 C18.779,14.942 17.743,15.837 16.477,15.837 C15.441,15.837 14.75,15.326 14.405,14.558 M19.802,11.872 L22.872,15.709 M22.872,11.872 L19.802,15.709"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeWidth="2"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round"
+    android:fillColor="#00000000" />
+  <path
+    android:pathData="M5.89,15.262 A1.25,1.25 0 1,0 8.39,15.262 A1.25,1.25 0 1,0 5.89,15.262 Z"
+    android:fillColor="#FFFFFFFF" />
+</vector>

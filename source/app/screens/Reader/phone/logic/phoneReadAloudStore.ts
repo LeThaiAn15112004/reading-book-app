@@ -54,6 +54,7 @@ export const usePhoneReadAloudStore = createPhoneReadAloudStore({
   languageName,
   loadRate,
   saveRate,
+  formatRate: (rate) => `${getFormat().number(rate, 2)}×`,
   markSentence: PHONE_READ_ALOUD_MARK_SENTENCE,
   devLog: (message, detail) => {
     if (import.meta.env.DEV) console.warn(`[readmate] ${message}`, detail)

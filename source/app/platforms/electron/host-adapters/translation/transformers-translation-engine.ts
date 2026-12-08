@@ -24,8 +24,14 @@ export interface TransformersTranslationEngineOptions {
    * read-only in a packaged app.
    */
   cacheDir?: string
-  /** Load only from `cacheDir` / `localModelPath`; never touch the network. Default false. */
-  offlineOnly?: boolean
+  /**
+   * Load only from `cacheDir` / `localModelPath`; never touch the network. Default false.
+   * - `true`: for the whole process (`env.allowRemoteModels = false`).
+   * - a function: decided per load from the model id and passed to that load only as `local_files_only` (spec 021).
+   *   `env.allowRemoteModels` is process-global and stays on, so one model loading from disk never cuts off another
+   *   model's download that is still running in the same process (spec 020-7 FR-018i parks it).
+   */
+  offlineOnly?: boolean | ((modelId: string) => boolean)
   /** Directory of pre-bundled models (e.g. shipped in `resources/`), checked before the Hub. */
   localModelPath?: string
   /** Weight precision. `q8` is ~4× smaller than `fp32` with little quality loss. Default `q8`. */
@@ -57,19 +63,21 @@ export function createTransformersTranslationEngineLoader(
 ): TranslationEngineLoader {
   return async ({ modelId, onProgress, signal }) => {
     const { env, pipeline } = await loadTransformers()
+    const perLoad = typeof options.offlineOnly === 'function'
+    const offlineOnly = perLoad ? (options.offlineOnly as (id: string) => boolean)(modelId) : options.offlineOnly === true
 
     // `env` is process-global; every loader in the process should be created with the same paths.
     if (options.cacheDir) env.cacheDir = options.cacheDir
     if (options.localModelPath) env.localModelPath = options.localModelPath
     env.allowLocalModels = options.localModelPath !== undefined || env.allowLocalModels
-    env.allowRemoteModels = !options.offlineOnly
+    if (!perLoad) env.allowRemoteModels = !offlineOnly
 
     if (signal?.aborted) throw new Error('Model load aborted')
 
     const translator = (await pipeline('translation', modelId, {
       dtype: options.dtype ?? 'q8',
       device: options.device,
-      local_files_only: options.offlineOnly ?? false,
+      local_files_only: offlineOnly,
       // `ready` is skipped: LocalTranslationService emits its own once the engine is usable.
       progress_callback: onProgress
         ? (info: ProgressInfo) => {
@@ -79,6 +87,28 @@ export function createTransformersTranslationEngineLoader(
     })) as TranslationPipeline
 
     return new TransformersTranslationEngine(translator)
+  }
+}
+
+/**
+ * Spec 021 (R7): is every file of this translation pair already in `cacheDir`? A local check, so a pair that is not on
+ * the device can be refused offline before anything starts.
+ *
+ * `env.cacheDir` is set first: Transformers.js passes `cache_dir` only to the `config.json` probe — the file list
+ * (`get_config`, `get_tokenizer_files`) reads `env.cacheDir`, and with the library default there it would ask the Hub
+ * (online: requests before every first translation; offline: a throw, so a model on disk looked missing). With the
+ * right folder a model that is on disk is answered from the cache with no request at all.
+ */
+export async function isTranslationModelCached(modelId: string, cacheDir?: string): Promise<boolean> {
+  const { ModelRegistry, env } = await loadTransformers()
+  if (cacheDir) env.cacheDir = cacheDir
+  try {
+    return await ModelRegistry.is_pipeline_cached('translation', modelId, {
+      dtype: 'q8',
+      ...(cacheDir ? { cache_dir: cacheDir } : {}),
+    })
+  } catch {
+    return false
   }
 }
 

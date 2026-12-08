@@ -1,5 +1,6 @@
 import { app, type WebContents } from 'electron'
 import path from 'node:path'
+import { isOnline } from '../network/connectivity-monitor'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { resolveTranslationRoute, sanitizeTranslationInput } from '@core'
@@ -100,6 +101,9 @@ function handleWorkerMessage(message: TranslationWorkerMessage): void {
     // A result means the model is in memory; a load failure ends the load (FR-018i: the watchers stop there).
     if (message.type === 'result') loadingModels.delete(modelId)
     else if (LOAD_FAILURES.has(message.code)) clearModel(modelId)
+    // Refused before anything started (offline, not on the device): drop the watch this request added — unless the
+    // same model is downloading for an earlier request, whose watchers must keep getting its progress.
+    else if (message.code === 'MODEL_DOWNLOAD_OFFLINE' && !loadingModels.has(modelId)) clearModel(modelId)
   }
   const entry = pending.get(message.id)
   if (!entry) return
@@ -179,7 +183,8 @@ export function translate(request: TranslateRequestDto, sender: WebContents): Pr
     requestModels.set(requestId, route.modelId)
     watchModel(route.modelId, sender)
     try {
-      post({ type: 'translate', id: requestId, text: clean, route })
+      // Spec 021 (R7): the worker downloads a missing pair only while Main's connectivity state is online.
+      post({ type: 'translate', id: requestId, text: clean, route, allowDownload: isOnline() })
     } catch (err) {
       pending.delete(requestId)
       requestModels.delete(requestId)

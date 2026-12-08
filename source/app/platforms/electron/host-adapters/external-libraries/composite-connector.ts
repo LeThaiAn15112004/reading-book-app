@@ -19,6 +19,7 @@ import { DropboxLibraryAdapter } from './dropbox-adapter.js';
 import { OneDriveLibraryAdapter } from './onedrive-adapter.js';
 import type { ExternalLibraryProviderAdapter } from './types.js';
 import { tConnector } from './connector-language.js';
+import { connectionFailureOf } from './network-errors.js';
 
 function createStoredConfig(options?: LinkLibraryOptions): ExternalLibraryInfo['config'] {
   return {
@@ -130,6 +131,7 @@ export class CompositeExternalLibraryConnector implements ExternalLibraryConnect
   async pullCatalog(
     provider: ExternalLibraryProvider,
     query?: string,
+    overrides?: Pick<LinkLibraryOptions, 'apiKey' | 'folderPath'>,
   ): Promise<ExternalCatalogEntry[]> {
     const adapter = this.adapters.get(provider);
     if (!adapter) {
@@ -141,11 +143,21 @@ export class CompositeExternalLibraryConnector implements ExternalLibraryConnect
       // Auto return empty or try with current config
     }
 
+    // Spec 021 (FR-009): a fresh token / folder for this pull only; the stored account is not re-tested.
+    const config: ExternalLibraryInfo['config'] = {
+      ...info.config,
+      ...(overrides?.apiKey ? { apiKey: overrides.apiKey } : {}),
+      ...(overrides?.folderPath !== undefined ? { folderPath: overrides.folderPath } : {}),
+    };
+
     try {
-      const entries = await adapter.pullCatalog(info.config, query);
+      const entries = await adapter.pullCatalog(config, query);
       await this.repository.updateSyncMetadata(provider, entries.length);
       return entries;
     } catch (err: unknown) {
+      // Spec 021 (FR-009): no connection is not the provider's fault — the account stays linked, no error is recorded.
+      const connection = connectionFailureOf(err);
+      if (connection) throw connection;
       const errorMsg = err instanceof Error ? err.message : String(err);
       console.error(`[CompositeExternalLibraryConnector] pullCatalog(${provider}) failed:`, err);
       await this.repository.updateSyncMetadata(provider, 0, errorMsg);

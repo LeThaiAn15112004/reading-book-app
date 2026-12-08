@@ -175,6 +175,8 @@ export const vi = {
     unknownSpeechModel: 'Không rõ mô hình giọng nói.',
   },
   transcription: {
+    modelOffline:
+      'Chưa thể tải mô hình giọng nói lúc này — việc này cần kết nối internet — hãy tải khi có mạng trở lại',
     alreadyRunning: 'Sách nói này đã có một lượt chép lời trong hàng đợi hoặc đang chạy',
     closing: 'Ứng dụng đang đóng',
     unknownBook: 'Không rõ sách',

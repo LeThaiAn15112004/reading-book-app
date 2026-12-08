@@ -64,8 +64,15 @@ class ReadAloudModule : Module() {
 
     AsyncFunction("start") { args: Map<String, Any?>, promise: Promise ->
       val metadata = args["metadata"] as? Map<*, *> ?: emptyMap<String, Any?>()
+      // `speed` is one label per speed step (index-aligned with ReadAloudRates.STEPS): kept as `speed.<index>`.
       val labels = (args["labels"] as? Map<*, *> ?: emptyMap<String, Any?>())
-        .mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }
+        .flatMap { (k, v) ->
+          when {
+            k == "speed" && v is List<*> -> v.mapIndexedNotNull { i, label -> (label as? String)?.let { "speed.$i" to it } }
+            k is String && v is String -> listOf(k to v)
+            else -> emptyList()
+          }
+        }
         .toMap()
       val options = try {
         ReadAloudStartOptions(

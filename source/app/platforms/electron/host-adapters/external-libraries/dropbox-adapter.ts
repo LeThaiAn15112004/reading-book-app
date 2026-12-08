@@ -11,6 +11,7 @@ import {
   DropboxSyncService,
 } from '../services/dropbox/index.js';
 import type { ExternalLibraryProviderAdapter } from './types.js';
+import { rethrowConnectionFailure } from './network-errors.js';
 import { tConnector } from './connector-language.js';
 
 export interface DropboxFileSystemScanner {
@@ -145,6 +146,8 @@ export class DropboxLibraryAdapter implements ExternalLibraryProviderAdapter {
           return results;
         }
       } catch (err) {
+        // Spec 021: a dead connection is reported as such, never hidden behind the local-folder fallback.
+        rethrowConnectionFailure(err);
         console.warn('Dropbox API fetch warning, checking local folder or fallback:', err);
       }
     }

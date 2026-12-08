@@ -41,6 +41,9 @@ export function transcriptionErrorText(code: string | undefined, detail?: string
       return detail ? t('audiobook.transcription.errors.invalidDetail', { detail }) : t('audiobook.transcription.errors.invalid')
     case 'FEATURE_DISABLED':
       return t('audiobook.transcription.errors.featureDisabled')
+    case 'NETWORK_UNAVAILABLE':
+      // Spec 021: no connection for the speech model download (nothing was started).
+      return t('network.speech.needsDownload')
     case 'ABORTED':
       return t('audiobook.transcription.errors.aborted')
     case 'INTERRUPTED':

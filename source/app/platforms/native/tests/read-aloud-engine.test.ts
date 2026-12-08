@@ -23,7 +23,7 @@ const request = (): ReadAloudStartRequest => ({
   items: [{ key: '0:0', text: 'Hello there.' }],
   endOfBook: false,
   metadata: { title: 'Book', hasCover: false },
-  labels: { play: 'Play', pause: 'Pause', stop: 'Stop' },
+  labels: { play: 'Play', pause: 'Pause', stop: 'Stop', speed: ['0.75×', '1×', '1.25×', '1.5×', '2×'] },
 })
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5))

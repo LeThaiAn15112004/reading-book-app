@@ -74,7 +74,7 @@ R13). Desktop's toolbar, `ReadAloudMenu` and `readAloudStore` are unchanged (par
 
 ## End
 
-- **✕** (strip or notification), closing the book, opening another book, or an audiobook → `stop`.
+- **✕** (strip), **■** or a swipe (notification), closing the book, opening another book, or an audiobook → `stop`.
 - `ended { endOfBook }` → toast "End of the book"; the strip goes; the mark is cleared.
 - `ended { error }` → toast "Reading aloud stopped" (with the engine code in the dev log only); the strip goes.
 - `ended { dismissed | replaced }` → the store goes idle silently.

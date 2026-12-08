@@ -19,6 +19,7 @@
 import { create } from 'zustand'
 import {
   READ_ALOUD_LOOKAHEAD_CHARS,
+  READ_ALOUD_RATES,
   READ_ALOUD_MAX_EMPTY_SECTIONS,
   itemsFromSection,
   lookaheadNeed,
@@ -73,6 +74,7 @@ export type PhoneReadAloudText =
   | 'play'
   | 'pause'
   | 'stop'
+  | 'speed'
   | 'voiceFallback'
   | 'noEngine'
   | 'unavailable'
@@ -90,6 +92,8 @@ export interface PhoneReadAloudDeps {
   languageName: (lang: string) => string
   loadRate: () => number
   saveRate: (rate: ReadAloudRate) => void
+  /** A speed as the strip shows it (`1.25×`, locale digits); the notification's speed labels use it. */
+  formatRate?: (rate: ReadAloudRate) => string
   /** Research R2 switch: false = the page follows the spoken sentence but it is not marked. */
   markSentence: boolean
   devLog?: (message: string, detail?: unknown) => void
@@ -185,6 +189,7 @@ const IDLE = {
 export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
   const { engine } = deps
   const log = (message: string, detail?: unknown) => deps.devLog?.(message, detail)
+  const formatRate = deps.formatRate ?? ((rate: ReadAloudRate) => `${rate}×`)
 
   let context: PhoneReadAloudContext | null = null
   let token = 0
@@ -383,7 +388,12 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
             ...(ctx.author?.trim() ? { author: clip(ctx.author.trim(), MAX_METADATA_CHARS) } : {}),
             hasCover: ctx.hasCover,
           },
-          labels: { play: deps.text('play'), pause: deps.text('pause'), stop: deps.text('stop') },
+          labels: {
+            play: deps.text('play'),
+            pause: deps.text('pause'),
+            stop: deps.text('stop'),
+            speed: READ_ALOUD_RATES.map((step) => deps.text('speed', { rate: formatRate(step) })),
+          },
         })
       } catch (error) {
         starting = false
@@ -534,6 +544,15 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
         case 'needText':
           void fill(event.queuedChars)
           return
+        case 'rate': {
+          // The notification's speed button (native already speaks at it): show it and remember it, as the strip does.
+          const rate = snapReadAloudRate(event.rate)
+          if (rate !== s.rate) {
+            set({ rate })
+            deps.saveRate(rate)
+          }
+          return
+        }
         case 'voiceFallback': {
           const lang = event.lang
           if (s.warnedLangs.includes(lang)) return
@@ -583,12 +602,15 @@ export function createPhoneReadAloudStore(deps: PhoneReadAloudDeps) {
       }
       const cursor = snapshot.currentKey ? parseReadAloudItemKey(snapshot.currentKey) : null
       const adopted = s.sessionId !== snapshot.sessionId
+      // The speed may have been changed from the notification while the app was away (its `rate` event missed).
+      const rate = snapReadAloudRate(snapshot.rate)
+      if (rate !== s.rate) deps.saveRate(rate)
       set({
         sessionId: snapshot.sessionId,
         status: snapshot.status,
         pauseReason: snapshot.status === 'paused' ? snapshot.pauseReason : null,
         cursor,
-        rate: snapReadAloudRate(snapshot.rate),
+        rate,
       })
       if (cursor) showCursor(cursor)
       if (adopted) {

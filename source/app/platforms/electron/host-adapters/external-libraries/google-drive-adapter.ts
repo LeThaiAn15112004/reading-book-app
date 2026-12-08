@@ -5,6 +5,7 @@ import type {
   LinkLibraryOptions,
 } from '../../../../../core/src/domain-ports/index.js';
 import type { ExternalLibraryProviderAdapter } from './types.js';
+import { rethrowConnectionFailure } from './network-errors.js';
 import { tConnector } from './connector-language.js';
 import {
   GoogleDriveAuthService,
@@ -160,6 +161,8 @@ export class GoogleDriveLibraryAdapter implements ExternalLibraryProviderAdapter
         });
         return result.entries.map(toCatalogEntry);
       } catch (err) {
+        // Spec 021: a dead connection keeps its kind (the account is not turned into an error).
+        rethrowConnectionFailure(err);
         console.error(
           '[GoogleDriveAdapter] pullCatalog failed',
           { folderId, query, error: err },

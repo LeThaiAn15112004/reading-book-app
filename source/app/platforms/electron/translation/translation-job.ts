@@ -8,7 +8,14 @@ export type TranslationWorkerData = {
 }
 
 export type TranslationWorkerRequest =
-  | { type: 'translate'; id: string; text: string; route: TranslationRoute }
+  | {
+      type: 'translate'
+      id: string
+      text: string
+      route: TranslationRoute
+      /** Spec 021 (R7): Main's connectivity state — a pair that is not on the device is downloaded only when true. */
+      allowDownload: boolean
+    }
   | { type: 'cancel'; id: string }
 
 export type TranslationWorkerMessage =

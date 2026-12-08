@@ -18,6 +18,8 @@ export const vi = {
         'Chưa thể liệt kê tệp trên {provider} lúc này — việc này cần kết nối internet — danh sách sẽ hiện lại khi có mạng trở lại',
       staleList:
         'Danh sách này có thể đã cũ — làm mới cần kết nối internet — tệp thêm từ đây sẽ chờ có mạng',
+      serverUnreachable:
+        'Chưa thể liệt kê tệp trên {provider} lúc này — {provider} không phản hồi dù internet vẫn hoạt động — thử lại sau',
       linkDisabledLabel: 'Cần kết nối internet',
       linkDisabledDetail: 'Liên kết tài khoản khi có mạng trở lại',
       reassuranceShort: 'Sách trong thư viện vẫn mở bình thường',

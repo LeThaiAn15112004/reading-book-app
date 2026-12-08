@@ -252,12 +252,17 @@ object ReadAloudController {
   }
 
   fun setRate(sessionId: String, rate: Double) {
-    val s = requireSession(sessionId)
+    applyRate(requireSession(sessionId), rate)
+  }
+
+  private fun applyRate(s: Session, rate: Double) {
     s.rate = rate
     if (s.status == "playing") {
       silence()
       speakCurrent(s.wordOffset)
     }
+    // The notification's speed icon follows.
+    onSessionChanged?.invoke()
   }
 
   fun stop(sessionId: String) {
@@ -289,6 +294,14 @@ object ReadAloudController {
   }
 
   internal fun systemPause(reason: String) = pauseWith(reason)
+
+  /** The notification's speed button: the next step, applied at once; the WebView shows and remembers it (`rate`). */
+  internal fun systemCycleRate() {
+    val s = session ?: return
+    val rate = ReadAloudRates.next(s.rate)
+    applyRate(s, rate)
+    emit("rate", mapOf("rate" to rate))
+  }
 
   internal fun systemStop(reason: String) {
     if (session != null) endSession(reason)

@@ -17,8 +17,8 @@ import java.io.File
 /**
  * What the media session (notification, lock screen, headset buttons) sees of Read Aloud (spec 020-6 research R8). It
  * is a view of [ReadAloudController]'s session, not a player: speech is `TextToSpeech`'s, and every command goes back to
- * the controller. Only play / pause and stop are offered — no seek, next or previous (FR-019f): a sentence queue has no
- * timeline to move along.
+ * the controller. Only play / pause and stop are offered as player commands — no seek, next or previous (FR-019f): a
+ * sentence queue has no timeline to move along. Speed is a session command of [ReadAloudSessionGlue].
  *
  * Main thread only (the controller's thread); the controller calls [refresh] after every change it wants shown.
  */
@@ -88,9 +88,20 @@ class ReadAloudPlayer(
   override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
   companion object {
-    /** FR-019f: play / pause, stop and the metadata — nothing that moves in the text. */
+    /**
+     * FR-019f: play / pause, stop and the metadata — nothing that moves in the text. The timeline and current-item
+     * commands only let controllers SEE the one item: without them Media3's notification manager gets an empty
+     * timeline and never posts the notification (so the service never goes to the foreground either, and the system
+     * stops it — and Read Aloud with it — soon after the app leaves the screen).
+     */
     private val COMMANDS: Player.Commands = Player.Commands.Builder()
-      .addAll(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP, Player.COMMAND_GET_METADATA)
+      .addAll(
+        Player.COMMAND_PLAY_PAUSE,
+        Player.COMMAND_STOP,
+        Player.COMMAND_GET_METADATA,
+        Player.COMMAND_GET_TIMELINE,
+        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+      )
       .build()
 
     /** Research R7: the same attributes as the engine's (`TextToSpeech.setAudioAttributes`). */

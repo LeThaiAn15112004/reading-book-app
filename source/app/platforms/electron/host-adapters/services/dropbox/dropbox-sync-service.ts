@@ -1,3 +1,5 @@
+// Spec 021 (FR-004): a catalogue request without an answer for 15 s fails as "no response" instead of hanging.
+import { NO_RESPONSE_LIMIT_MS } from '../../../../../../core/src/config/network.js';
 import {
   DROPBOX_API_BASE,
   SUPPORTED_BOOK_EXTENSIONS,
@@ -64,6 +66,7 @@ export class DropboxSyncService {
         const normalizedPath = normalizeDropboxPath(folderPath);
         const response = await fetch(`${DROPBOX_API_BASE}/files/list_folder`, {
           method: 'POST',
+          signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
           headers: {
             Authorization: `Bearer ${accessToken.trim()}`,
             'Content-Type': 'application/json',
@@ -105,6 +108,7 @@ export class DropboxSyncService {
             `${DROPBOX_API_BASE}/files/list_folder/continue`,
             {
               method: 'POST',
+              signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
               headers: {
                 Authorization: `Bearer ${accessToken.trim()}`,
                 'Content-Type': 'application/json',
@@ -142,6 +146,7 @@ export class DropboxSyncService {
             `${DROPBOX_API_BASE}/files/list_folder/continue`,
             {
               method: 'POST',
+              signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
               headers: {
                 Authorization: `Bearer ${accessToken.trim()}`,
                 'Content-Type': 'application/json',

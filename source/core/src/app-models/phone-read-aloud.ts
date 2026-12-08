@@ -53,6 +53,8 @@ export type ReadAloudNativeEvent =
   | { sessionId: string; type: 'state'; status: ReadAloudNativeStatus; pauseReason: ReadAloudPauseReason | null }
   | { sessionId: string; type: 'needText'; queuedChars: number }
   | { sessionId: string; type: 'voiceFallback'; lang: string }
+  /** The notification's speed button moved to the next step (the WebView shows and remembers it). */
+  | { sessionId: string; type: 'rate'; rate: number }
   | {
       sessionId: string
       type: 'ended'

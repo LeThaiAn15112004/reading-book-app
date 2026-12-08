@@ -24,7 +24,7 @@ const startArgs = (overrides: Record<string, unknown> = {}) => ({
   chapterTitle: 'Chapter One',
   endOfBook: false,
   metadata: { title: 'A Book', author: 'Someone', hasCover: true },
-  labels: { play: 'Play', pause: 'Pause', stop: 'Stop reading aloud' },
+  labels: { play: 'Play', pause: 'Pause', stop: 'Stop reading aloud', speed: ['0.75×', '1×', '1.25×', '1.5×', '2×'] },
   ...overrides,
 })
 
@@ -78,8 +78,11 @@ describe('host readAloud service', () => {
     ['title empty', { metadata: { title: '', hasCover: false } }],
     ['title over 500', { metadata: { title: tooLong(501), hasCover: false } }],
     ['author over 500', { metadata: { title: 'T', author: tooLong(501), hasCover: false } }],
-    ['a label empty', { labels: { play: '', pause: 'Pause', stop: 'Stop' } }],
-    ['a label over 80', { labels: { play: 'Play', pause: tooLong(81), stop: 'Stop' } }],
+    ['a label empty', { labels: { play: '', pause: 'Pause', stop: 'Stop', speed: ['0.75×', '1×', '1.25×', '1.5×', '2×'] } }],
+    ['a label over 80', { labels: { play: 'Play', pause: tooLong(81), stop: 'Stop', speed: ['0.75×', '1×', '1.25×', '1.5×', '2×'] } }],
+    ['speed labels missing', { labels: { play: 'Play', pause: 'Pause', stop: 'Stop' } }],
+    ['one speed label short', { labels: { play: 'Play', pause: 'Pause', stop: 'Stop', speed: ['1×', '2×'] } }],
+    ['a speed label empty', { labels: { play: 'Play', pause: 'Pause', stop: 'Stop', speed: ['', '1×', '1.25×', '1.5×', '2×'] } }],
     ['endOfBook missing', { endOfBook: undefined }],
   ])('start refuses %s (INVALID_ARGUMENT) and the port sees nothing', async (_name, overrides) => {
     expect(await call('start', startArgs(overrides))).toMatchObject({ ok: false, error: { code: 'INVALID_ARGUMENT' } })

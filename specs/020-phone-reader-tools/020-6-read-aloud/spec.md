@@ -53,6 +53,16 @@ text format (EPUB, PDF, TXT, Markdown) on the phone AND on the computer.
   blocks of whole paragraphs (a Markdown heading always starts a new block). On the computer, editing a TXT book's text
   while Read Aloud is on stops it.
 
+### Session 2026-12-08 (device check of increments A – D)
+
+- Q: What does the phone's media notification hold? → A: it sits in the notification list (and on the lock screen) with
+  three buttons: speed (cycles 0.75× → 1× → 1.25× → 1.5× → 2×; its icon shows the current speed, and the strip and the
+  remembered speed follow it), play / pause, and ■ stop. ■ stop, or swiping the notification away, removes it and ends
+  Read Aloud. This replaces the 2026-12-04 answer's "play/pause and ✕ stop".
+- Device findings: a page turned by hand while reading is stable; a phone call pauses as specified. Leaving with Home or
+  locking the screen read only to the end of the page and stopped — the notification never appeared, so the media
+  service never went to the foreground and Android stopped it. Fixed with the notification.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Listen to the book (Priority: P1)
@@ -77,8 +87,8 @@ a page end), a TXT and a Markdown book.
 3. **Given** Read Aloud is playing, **When** the reader turns the page by hand, **Then** reading continues from the new
    page's first sentence.
 4. **Given** Read Aloud is playing, **When** the app goes to the background or the screen locks, **Then** reading
-   keeps playing, with a system media notification showing the book's title, cover and current chapter, whose play /
-   pause and ✕ stop work, and the headset's play / pause button pauses and resumes it.
+   keeps playing, with a system media notification showing the book's title, cover and current chapter, whose speed,
+   play / pause and ■ stop buttons work, and the headset's play / pause button pauses and resumes it.
 5. **Given** a PDF, TXT or Markdown book is open on the computer, **When** the reader opens the toolbar's Read Aloud
    menu and picks either mode, **Then** it reads as it does for an EPUB: the spoken sentence is marked, the page follows,
    and speed, volume, pause and stop work as before.
@@ -130,9 +140,11 @@ a page end), a TXT and a Markdown book.
 - **FR-019e**: Read Aloud MUST NOT be the reader's active tool (020-1): starting it leaves the active tool as it is, and
   picking, using or clearing any tool — or selecting text — MUST NOT stop or pause the reading.
 - **FR-019f**: While Read Aloud is on, the phone MUST show a system media notification (also on the lock screen) with the
-  book's title, cover and current chapter, a play / pause button and a ✕ stop button that ends Read Aloud like the
-  strip's ✕; a headset or Bluetooth play / pause button MUST pause and resume reading. There are no previous / next
-  sentence or chapter buttons. The notification disappears when Read Aloud ends.
+  book's title, cover and current chapter and three buttons: speed (the next step of FR-019d, its icon showing the
+  current speed; the strip and the remembered speed follow it), play / pause, and a ■ stop button that ends Read Aloud
+  like the strip's ✕. Swiping the notification away also ends Read Aloud (Android lets a media notification be swiped
+  away only while paused). A headset or Bluetooth play / pause button MUST pause and resume reading. There are no
+  previous / next sentence or chapter buttons. The notification disappears when Read Aloud ends.
 
 ## Success Criteria *(mandatory)*
 

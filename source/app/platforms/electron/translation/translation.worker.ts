@@ -13,7 +13,7 @@ import {
   isSdkError,
   type TranslationLoadProgress,
 } from '@core'
-import { createTransformersTranslationEngineLoader } from '../host-adapters/translation'
+import { createTransformersTranslationEngineLoader, isTranslationModelCached } from '../host-adapters/translation'
 import type { TranslationErrorCode } from '../ipc/api-types'
 import type {
   TranslationWorkerData,
@@ -28,6 +28,7 @@ const PROGRESS_INTERVAL_MS = 120
 
 const KNOWN_CODES = new Set<TranslationErrorCode>([
   'NETWORK_UNAVAILABLE',
+  'MODEL_DOWNLOAD_OFFLINE',
   'MODEL_LOAD_FAILED',
   'TRANSLATION_FAILED',
   'INVALID_ARGUMENT',
@@ -36,7 +37,13 @@ const KNOWN_CODES = new Set<TranslationErrorCode>([
 
 const { cacheDir } = workerData as TranslationWorkerData
 const logger = createConsoleLogger('[translation-worker]')
-const loadEngine = createTransformersTranslationEngineLoader({ cacheDir })
+/**
+ * Spec 021: models known to be complete on disk. Their load is disk-only (`local_files_only`), so a pair already on the
+ * device never touches the network. Kept per model, not as one flag: a flag shared by every request let one request's
+ * choice reach another request's load (and turned a running download off).
+ */
+const onDisk = new Set<string>()
+const loadEngine = createTransformersTranslationEngineLoader({ cacheDir, offlineOnly: (modelId) => onDisk.has(modelId) })
 const inflight = new Map<string, AbortController>()
 
 /**
@@ -102,10 +109,22 @@ function throttledProgress(id: string, modelId: string): (event: TranslationLoad
 }
 
 async function translate(request: Extract<TranslationWorkerRequest, { type: 'translate' }>): Promise<void> {
-  const { id, text, route } = request
+  const { id, text, route, allowDownload } = request
   const controller = new AbortController()
   inflight.set(id, controller)
   try {
+    // A model already in memory needs no disk check: it is used as it is.
+    const inMemory = resident?.modelId === route.modelId && resident.status === 'ready'
+    if (!inMemory) {
+      // Spec 021 (FR-008): a pair that is not on the device is never downloaded while offline — nothing starts.
+      const cached = await isTranslationModelCached(route.modelId, cacheDir)
+      if (!cached && !allowDownload) {
+        post({ type: 'error', id, code: 'MODEL_DOWNLOAD_OFFLINE', message: 'translation model not on this device' })
+        return
+      }
+      if (cached) onDisk.add(route.modelId)
+      else onDisk.delete(route.modelId)
+    }
     const result = await serviceFor(route.modelId).translate({
       text,
       sourceLang: route.sourceLang,
@@ -113,6 +132,8 @@ async function translate(request: Extract<TranslationWorkerRequest, { type: 'tra
       signal: controller.signal,
       onLoadProgress: throttledProgress(id, route.modelId),
     })
+    // Loaded (downloaded if it had to be): its files are on disk now, so a reload after the idle unload is disk-only.
+    onDisk.add(result.modelId)
     post({ type: 'result', id, text: result.text, modelId: result.modelId, durationMs: result.durationMs })
   } catch (error) {
     const code: TranslationErrorCode =

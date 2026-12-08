@@ -1,3 +1,4 @@
+import { isOnline } from '../network/connectivity-monitor'
 import { features } from '@core/config'
 import { app, BrowserWindow } from 'electron'
 import { parseFile } from 'music-metadata'
@@ -126,6 +127,8 @@ export function getTranscriptionService(): TranscriptionService {
     // The release gate, read at every call: while it is off, or this platform has no shipped decoder (FR-017), `start` and
     // `downloadModel` answer FEATURE_DISABLED.
     isEnabled: () => features.audiobookTranscriptionEnabled && isTranscriptionPlatformSupported(),
+    // Spec 021: a speech model is never downloaded while the app is offline.
+    isOnline,
     events: {
       progress: (job) => broadcast(TranscriptionChannels.progress, job),
       passagesAdded: (added) => broadcast(TranscriptionChannels.passagesAdded, added),

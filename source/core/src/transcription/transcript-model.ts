@@ -26,6 +26,11 @@ export const TRANSCRIPTION_ERROR_CODES = [
    * `audio_transcripts.last_error` CHECK (migration 029) deliberately does not list it.
    */
   'FEATURE_DISABLED',
+  /**
+   * Spec 021: the speech model cannot be downloaded — the app is offline, so `downloadModel` refuses before any byte.
+   * Only ever the answer to `downloadModel`, never stored. (A connection lost mid-download still ends as `MODEL_MISSING`.)
+   */
+  'NETWORK_UNAVAILABLE',
 ] as const
 export type TranscriptionErrorCode = (typeof TRANSCRIPTION_ERROR_CODES)[number]
 

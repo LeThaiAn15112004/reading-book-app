@@ -46,7 +46,8 @@ export interface ReadAloudStartArgs extends ReadAloudBatch {
   voice: 'language' | 'default'
   rate: ReadAloudRate
   metadata: { title: string; author?: string; hasCover: boolean }
-  labels: { play: string; pause: string; stop: string }
+  /** `speed`: one label per speed step, in the order of the steps (the notification's speed button). */
+  labels: { play: string; pause: string; stop: string; speed: string[] }
 }
 
 export interface ReadAloudSnapshot {
@@ -66,6 +67,7 @@ export type ReadAloudNativeEvent =
   | { sessionId: string; type: 'state'; status: ReadAloudNativeStatus; pauseReason: ReadAloudPauseReason | null }
   | { sessionId: string; type: 'needText'; queuedChars: number }
   | { sessionId: string; type: 'voiceFallback'; lang: string }
+  | { sessionId: string; type: 'rate'; rate: number }
   | { sessionId: string; type: 'ended'; reason: 'endOfBook' | 'stopped' | 'dismissed' | 'replaced' | 'error'; code?: string }
 
 /**
@@ -150,6 +152,14 @@ function batchArg(o: Record<string, unknown>): ReadAloudBatch {
   return batch
 }
 
+/** One label per speed step (as many as `READ_ALOUD_RATES`, in order), each 1–80 characters. */
+function speedLabelsArg(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length !== READ_ALOUD_RATES.length) {
+    invalid(`labels.speed must list ${READ_ALOUD_RATES.length} labels`)
+  }
+  return value.map((label, i) => textArg(label, `labels.speed[${i}]`, MAX_LABEL_CHARS))
+}
+
 function startArg(o: Record<string, unknown>): ReadAloudStartArgs {
   const bookId = uuidArg(o.bookId, 'bookId')
   if (o.voice !== 'language' && o.voice !== 'default') invalid("voice must be 'language' or 'default'")
@@ -166,6 +176,7 @@ function startArg(o: Record<string, unknown>): ReadAloudStartArgs {
     play: textArg(l.play, 'labels.play', MAX_LABEL_CHARS),
     pause: textArg(l.pause, 'labels.pause', MAX_LABEL_CHARS),
     stop: textArg(l.stop, 'labels.stop', MAX_LABEL_CHARS),
+    speed: speedLabelsArg(l.speed),
   }
   return { bookId, ...batchArg(o), voice: o.voice, rate, metadata, labels }
 }

@@ -1167,6 +1167,13 @@ export type ConnectivityDto = {
 /** The failure kinds the renderer may report (the cloud file list); anything else is refused. */
 export type ConnectivityFailureKindDto = 'no-response' | 'connection-lost' | 'unreachable'
 
+/**
+ * Answer to `connectivity:reportFailure`: what the reachability check found (FR-005). `offline`: nothing is reachable —
+ * the app now shows itself offline. `server_unreachable`: the internet works, only that server did not answer — the
+ * caller says so itself. No `verdict` when the report was refused or the check could not finish.
+ */
+export type ConnectivityReportResultDto = { ok: boolean; verdict?: 'offline' | 'server_unreachable' }
+
 export interface DesktopApi {
   /**
    * Spec 021: the connectivity state owned by Main. Optional: the phone has none (research R13), and the shared UI
@@ -1176,7 +1183,7 @@ export interface DesktopApi {
     get(): Promise<ConnectivityDto>
     /** Subscribes to `connectivity:changed`; returns the unsubscribe. */
     onChanged(handler: (dto: ConnectivityDto) => void): () => void
-    reportFailure(kind: ConnectivityFailureKindDto): Promise<{ ok: boolean }>
+    reportFailure(kind: ConnectivityFailureKindDto): Promise<ConnectivityReportResultDto>
   }
   /**
    * Spec 016 (FR-013b): the phone keeps its unfinished import jobs across launches; Desktop has no such group
@@ -1530,6 +1537,8 @@ export interface TranslateRequestDto {
 
 export type TranslationErrorCode =
   | 'NETWORK_UNAVAILABLE'
+  /** Spec 021: the pair is not on this device and there is no connection — nothing was started. */
+  | 'MODEL_DOWNLOAD_OFFLINE'
   | 'MODEL_LOAD_FAILED'
   | 'TRANSLATION_FAILED'
   | 'INVALID_ARGUMENT'
@@ -1686,6 +1695,8 @@ export type TranscriptionErrorCodeDto =
   | 'INTEGRITY_FAILED'
   /** `features.audiobookTranscriptionEnabled` is off: `start` / `downloadModel` are refused before anything happens. */
   | 'FEATURE_DISABLED'
+  /** Spec 021: `downloadModel` while the app is offline — refused before any byte. Never stored. */
+  | 'NETWORK_UNAVAILABLE'
 
 export type TranscriptionScopeDto =
   | { kind: 'whole' }

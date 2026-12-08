@@ -1,3 +1,5 @@
+// Spec 021 (FR-004): a catalogue request without an answer for 15 s fails as "no response" instead of hanging.
+import { NO_RESPONSE_LIMIT_MS } from '../../../../../../core/src/config/network.js';
 import {
   MICROSOFT_GRAPH_API_BASE,
   ONEDRIVE_SUPPORTED_BOOK_EXTENSIONS,
@@ -127,6 +129,7 @@ export class OneDriveFileService {
 
     const response = await fetch(url, {
       method: 'GET',
+      signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',
@@ -204,6 +207,7 @@ export class OneDriveFileService {
 
     const response = await fetch(url, {
       method: 'GET',
+      signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',
@@ -238,6 +242,7 @@ export class OneDriveFileService {
 
     const response = await fetch(endpoint, {
       method: 'GET',
+      signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',

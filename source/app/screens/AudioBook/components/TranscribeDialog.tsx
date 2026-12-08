@@ -5,6 +5,7 @@ import { useAudioPlayerStore } from '../logic/audioPlayerStore'
 import { decoderUnavailableText, formatMegabytes, speechModelLabel, transcriptionErrorText } from '../logic/transcriptionMessages'
 import { isActiveJob, useTranscriptStore } from '../logic/transcriptStore'
 import { getT, useFormat, useT, useUiLanguage } from '../../../i18n'
+import { useIsOnline } from '../../../hooks/app/connectivityStore'
 
 const GHOST_BTN =
   'inline-flex h-[34px] cursor-pointer items-center rounded-lg border border-lib-border bg-transparent px-3.5 text-[13px] font-medium text-lib-muted transition-colors hover:text-lib-text-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -85,6 +86,10 @@ function DialogBody() {
   // The audio decoder decides whether any of this can work: with no decoder nothing is offered for download.
   const decoderMissing = info?.decoder.available === false
   const needsDownload = !!model && !model.installed && !decoderMissing
+  // Spec 021 (FR-008): offline, a model that is not on the device cannot be downloaded — the button stays, disabled.
+  const online = useIsOnline()
+  const downloadBlocked = needsDownload && !online
+  const offlineNoteId = useId()
   const defaultLanguage = info?.defaultLanguage ?? AUTO_LANGUAGE
   const alreadyRunning = isActiveJob(job)
 
@@ -97,7 +102,7 @@ function DialogBody() {
     return { ok: true as const, startMs, endMs }
   }, [scopeKind, startMin, endMin])
   const trackMissing = (scopeKind === 'track' || (scopeKind === 'range' && multiTrack)) && !trackId
-  const canStart = !busy && !alreadyRunning && !decoderMissing && !!model && range.ok && !trackMissing
+  const canStart = !busy && !alreadyRunning && !decoderMissing && !!model && range.ok && !trackMissing && !downloadBlocked
 
   const buildScope = (): TranscriptionScope => {
     if (scopeKind === 'track') return { kind: 'track', trackId }
@@ -210,6 +215,11 @@ function DialogBody() {
               {t('audiobook.transcription.dialog.needsDownload', { size: formatMegabytes(model?.sizeBytes ?? 0) })}
             </p>
           ) : null}
+          {downloadBlocked ? (
+            <p id={offlineNoteId} role="status" className="m-0 text-[12px] leading-relaxed text-lib-muted">
+              {t('network.speech.needsDownload')}
+            </p>
+          ) : null}
           {downloading ? (
             <div className="flex flex-col gap-1" role="status">
               <span className="text-[12px] text-lib-muted">{progress !== null ? t('audiobook.transcription.dialog.downloadingModelPercent', { percent: progress }) : t('audiobook.transcription.dialog.downloadingModel')}</span>
@@ -240,7 +250,14 @@ function DialogBody() {
           <button type="button" className={GHOST_BTN} onClick={close} disabled={busy}>
             {t('common.actions.cancel')}
           </button>
-          <button type="submit" className={PRIMARY_BTN} disabled={!canStart}>
+          <button
+            type="submit"
+            className={PRIMARY_BTN}
+            disabled={!canStart && !downloadBlocked}
+            aria-disabled={downloadBlocked || undefined}
+            aria-describedby={downloadBlocked ? offlineNoteId : undefined}
+            title={downloadBlocked ? t('network.speech.downloadDisabledLabel') : undefined}
+          >
             {busy ? (needsDownload && downloading ? t('audiobook.transcription.dialog.downloading') : t('audiobook.transcription.dialog.starting')) : needsDownload ? t('audiobook.transcription.dialog.downloadAndTranscribe') : t('audiobook.transcription.dialog.transcribe')}
           </button>
         </div>

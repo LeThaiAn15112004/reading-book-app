@@ -26,8 +26,8 @@ export interface ReadAloudStartRequest extends ReadAloudBatch {
   voice: 'language' | 'default'
   rate: ReadAloudRate
   metadata: { title: string; author?: string; hasCover: boolean }
-  /** Notification button labels, in the app language. */
-  labels: { play: string; pause: string; stop: string }
+  /** Notification button labels, in the app language; `speed` has one per step of `READ_ALOUD_RATES`, in order. */
+  labels: { play: string; pause: string; stop: string; speed: string[] }
 }
 
 export interface ReadAloudEngineInfo {

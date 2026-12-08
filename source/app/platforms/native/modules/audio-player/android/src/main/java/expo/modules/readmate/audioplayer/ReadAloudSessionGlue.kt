@@ -21,8 +21,10 @@ import java.io.File
  * What Read Aloud shows to the system (spec 020-6 research R7 / R8), kept out of [ReadAloudController] so the controller
  * stays about speech:
  * - **media session** over [ReadAloudPlayer] (id `readmate-read-aloud-<sessionId>`, session activity = the app's launch
- *   intent), published by spec 022's [AudioPlayerService] — the app keeps ONE media service. Play / pause comes from the
- *   notification's central slot (`COMMAND_PLAY_PAUSE`); ✕ is the custom command [STOP_ACTION] with the WebView's label;
+ *   intent), published by spec 022's [AudioPlayerService] — the app keeps ONE media service. The notification has three
+ *   buttons: speed (custom command [SPEED_ACTION], slot "back", its icon shows the current step), play / pause in the
+ *   central slot (`COMMAND_PLAY_PAUSE`) and ■ stop (custom command [STOP_ACTION], slot "forward"), labelled in the app
+ *   language by the WebView;
  * - **audio focus + becoming noisy** through [ReadAloudFocus];
  * - **the audiobook's session** (research R8, task T031): unpublished while Read Aloud is on and published again at its
  *   end, so only one media notification shows; its player and position are kept;
@@ -33,7 +35,18 @@ import java.io.File
  */
 internal object ReadAloudSessionGlue {
   const val STOP_ACTION = "readmate.readAloud.stop"
+  const val SPEED_ACTION = "readmate.readAloud.speed"
   private val STOP_COMMAND = SessionCommand(STOP_ACTION, Bundle.EMPTY)
+  private val SPEED_COMMAND = SessionCommand(SPEED_ACTION, Bundle.EMPTY)
+
+  /** The speed icons, index-aligned with [ReadAloudRates.STEPS] (generated stroke digits, `res/drawable`). */
+  private val SPEED_ICONS = intArrayOf(
+    R.drawable.readmate_read_aloud_speed_0_75,
+    R.drawable.readmate_read_aloud_speed_1,
+    R.drawable.readmate_read_aloud_speed_1_25,
+    R.drawable.readmate_read_aloud_speed_1_5,
+    R.drawable.readmate_read_aloud_speed_2,
+  )
   /** Renewed on every change while reading; a stuck session can hold the CPU for at most this long. */
   private const val WAKE_LOCK_MS = 10 * 60 * 1000L
 
@@ -44,6 +57,8 @@ internal object ReadAloudSessionGlue {
   private var player: ReadAloudPlayer? = null
   private var focus: ReadAloudFocus? = null
   private var wakeLock: PowerManager.WakeLock? = null
+  /** The speed step the buttons were last built for: they are rebuilt only when it changes. */
+  private var buttonsRateIndex = -1
 
   fun open(ctx: Context, session: ReadAloudController.Session) {
     close(final = false)
@@ -71,6 +86,7 @@ internal object ReadAloudSessionGlue {
       .setCallback(callback(session))
     launchIntent(app)?.let { builder.setSessionActivity(it) }
     val media = builder.build()
+    buttonsRateIndex = ReadAloudRates.indexOf(session.rate)
     media.setMediaButtonPreferences(buttons(session))
     mediaSession = media
     ReadAloudController.onSessionChanged = { refresh() }
@@ -110,6 +126,12 @@ internal object ReadAloudSessionGlue {
   /** Status or chapter changed: the system surfaces, the noisy receiver and the wake lock follow. */
   private fun refresh() {
     player?.refresh()
+    val s = ReadAloudController.session
+    val media = mediaSession
+    if (s != null && media != null && ReadAloudRates.indexOf(s.rate) != buttonsRateIndex) {
+      buttonsRateIndex = ReadAloudRates.indexOf(s.rate)
+      media.setMediaButtonPreferences(buttons(s))
+    }
     val reading = ReadAloudController.isPlayingOrStarting()
     focus?.setReading(reading)
     if (reading) holdWakeLock() else releaseWakeLock()
@@ -131,13 +153,13 @@ internal object ReadAloudSessionGlue {
   }
 
   private fun callback(session: ReadAloudController.Session) = object : MediaSession.Callback {
-    /** Every controller (notification, lock screen, Bluetooth, Android Auto) gets the ✕ command and the buttons. */
+    /** Every controller (notification, lock screen, Bluetooth, Android Auto) gets the speed and stop commands and the buttons. */
     override fun onConnect(media: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
       MediaSession.ConnectionResult.AcceptedResultBuilder(media)
         .setAvailableSessionCommands(
-          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP_COMMAND).build(),
+          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP_COMMAND).add(SPEED_COMMAND).build(),
         )
-        .setMediaButtonPreferences(buttons(session))
+        .setMediaButtonPreferences(buttons(ReadAloudController.session ?: session))
         .build()
 
     override fun onCustomCommand(
@@ -146,20 +168,36 @@ internal object ReadAloudSessionGlue {
       customCommand: SessionCommand,
       args: Bundle,
     ): ListenableFuture<SessionResult> {
-      if (customCommand.customAction != STOP_ACTION) return super.onCustomCommand(media, controller, customCommand, args)
-      ReadAloudController.systemStop("stopped")
+      when (customCommand.customAction) {
+        STOP_ACTION -> ReadAloudController.systemStop("stopped")
+        SPEED_ACTION -> ReadAloudController.systemCycleRate()
+        else -> return super.onCustomCommand(media, controller, customCommand, args)
+      }
       return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
   }
 
-  /** ✕ "Stop reading aloud", labelled in the app language by the WebView (`start.labels.stop`, FR-015). */
-  private fun buttons(session: ReadAloudController.Session): ImmutableList<CommandButton> = ImmutableList.of(
+  /**
+   * Speed (left of play / pause) and ■ stop (right of it), labelled in the app language by the WebView
+   * (`start.labels.speed` per step, `start.labels.stop`, FR-015). The speed icon shows the current step.
+   */
+  private fun buttons(session: ReadAloudController.Session): ImmutableList<CommandButton> {
+    val step = ReadAloudRates.indexOf(session.rate)
+    val speed = CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
+      .setCustomIconResId(SPEED_ICONS[step])
+      .setSessionCommand(SPEED_COMMAND)
+      .setDisplayName(session.labels["speed.$step"] ?: "Reading speed")
+      .setSlots(CommandButton.SLOT_BACK)
+      .build()
+    return ImmutableList.of(speed, stopButton(session))
+  }
+
+  private fun stopButton(session: ReadAloudController.Session): CommandButton =
     CommandButton.Builder(CommandButton.ICON_STOP)
       .setSessionCommand(STOP_COMMAND)
       .setDisplayName(session.labels["stop"] ?: "Stop reading aloud")
       .setSlots(CommandButton.SLOT_FORWARD)
-      .build(),
-  )
+      .build()
 
   /** Like spec 022's `AudioPlayerController.startService`: publish into the running service, or start it. */
   private fun publish(ctx: Context, media: MediaSession) {

@@ -152,7 +152,12 @@ describe('phone Read Aloud session', () => {
         endOfBook: false,
         items: book.sections[0]!.segments.slice(3).map((text, i) => ({ key: `0:${i + 3}`, text })),
         metadata: { title: 'A Book', author: 'Someone', hasCover: true },
-        labels: { play: 'play', pause: 'pause', stop: 'stop' },
+        labels: {
+          play: 'play',
+          pause: 'pause',
+          stop: 'stop',
+          speed: ['0.75', '1', '1.25', '1.5', '2'].map((rate) => `speed:{"rate":"${rate}×"}`),
+        },
       })
       // SC-008: no other section is loaded before the first word.
       expect(book.loaded).toEqual([])
@@ -331,6 +336,28 @@ describe('phone Read Aloud session', () => {
       for (let i = 0; i < 3; i++) page.store.getState().cycleRate()
       expect(page.store.getState().rate).toBe(0.75)
       expect(page.savedRates).toEqual([1.25, 1.5, 2, 0.75])
+    })
+
+    it("the notification's speed button (rate event): the strip shows the step and it is saved; no setRate back", async () => {
+      const page = openPage()
+      await page.store.getState().start()
+      await playing()
+      port.send({ sessionId: sessionId(), type: 'rate', rate: 1.5 })
+      await settle()
+      expect(page.store.getState().rate).toBe(1.5)
+      expect(page.savedRates).toEqual([1.5])
+      expect(calls('setRate')).toEqual([])
+    })
+
+    it('a speed changed from the notification while away comes back with the resync and is saved', async () => {
+      const page = openPage()
+      await page.store.getState().start()
+      await playing()
+      port.session!.rate = 2
+      hostEmit('lifecycle', { state: 'active' })
+      await settle()
+      expect(page.store.getState().rate).toBe(2)
+      expect(page.savedRates).toEqual([2])
     })
 
     it('a stored off-step speed snaps to the nearest step; with no session the speed is only saved', () => {

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { useIsOnline } from '../../../../hooks/app/connectivityStore'
 import type { Translator } from '@core'
 import { TransText, useFormat, useT } from '../../../../i18n'
 import {
@@ -169,6 +170,15 @@ export type CloudSourcesHubProps = {
   onOpenBook: (bookId: string) => void
 }
 
+/** Spec 021: the "needs an internet connection" mark (an icon besides the text, never colour only). */
+function NoConnectionIcon({ className }: { className?: string }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={className} aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.17-2.83M19 13a10 10 0 0 0-2.4-1.73M2 9.5a15 15 0 0 1 4.2-2.73M22 9.5A15 15 0 0 0 10.7 5.06M12 20h.01" />
+    </svg>
+  )
+}
+
 /** Dedicated per-provider Cloud Sources screen — connect, point at a folder, lazily download. */
 export function CloudSourcesHub({
   provider,
@@ -198,6 +208,10 @@ export function CloudSourcesHub({
       .map((b) => [`${b.sourceProvider}:${b.externalId}`, b.id]),
   )
   const isLinked = info.status === 'linked'
+  // Spec 021 (FR-003 / FR-009): offline, a linked account stays linked; Link and Sync now wait for the connection; a
+  // list already on screen stays (marked as possibly out of date). Lists are never restored from storage.
+  const online = useIsOnline()
+  const offlineReasonId = useId()
   const providerName = getProviderDisplayName(provider)
   const providerFormats = PROVIDER_FORMATS[provider]
   const visibleEntries = entries.filter((entry) => {
@@ -257,7 +271,12 @@ export function CloudSourcesHub({
                   : 'inline-flex h-9 cursor-pointer items-center rounded-lg border-none bg-lib-accent px-3.5 text-[13px] font-semibold text-lib-on-accent transition-colors hover:bg-lib-accent-hover disabled:cursor-not-allowed disabled:opacity-60'
               }
               disabled={isConnecting}
-              onClick={() => (isLinked ? onDisconnect() : onConnect())}
+              aria-disabled={!isLinked && !online ? true : undefined}
+              aria-describedby={!isLinked && !online ? offlineReasonId : undefined}
+              onClick={() => {
+                if (isLinked) onDisconnect()
+                else if (online) onConnect()
+              }}
             >
               {isConnecting
                 ? t('library.cloud.connecting')
@@ -266,6 +285,25 @@ export function CloudSourcesHub({
                   : t('library.cloud.connect')}
             </button>
           </div>
+
+          {online ? null : (
+            <div role="status" className="mt-4 flex flex-col gap-1 rounded-lg border border-lib-border-soft bg-lib-chip/40 px-3 py-2.5">
+              <p className="m-0 inline-flex items-start gap-1.5 text-[12px] leading-relaxed text-lib-text">
+                <NoConnectionIcon className="mt-0.5 size-3.5 shrink-0 text-lib-muted" />
+                <span>
+                  {isLinked && entries.length > 0
+                    ? t('network.cloud.panel.staleList')
+                    : isLinked
+                      ? t('network.cloud.panel.offlineList', { provider: providerName })
+                      : t('network.cloud.panel.linkDisabledLabel')}
+                </span>
+              </p>
+              <p id={offlineReasonId} className="m-0 text-[11px] text-lib-muted">
+                {isLinked ? t('network.cloud.panel.linkDisabledLabel') : t('network.cloud.panel.linkDisabledDetail')}
+              </p>
+              <p className="m-0 text-[11px] text-lib-muted">{t('network.cloud.panel.reassuranceShort')}</p>
+            </div>
+          )}
 
           {isLinked ? (
             <div className="mt-4 border-t border-lib-border-soft pt-4">
@@ -286,7 +324,11 @@ export function CloudSourcesHub({
                   type="button"
                   className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md border border-lib-border bg-transparent px-3 text-[12px] font-semibold text-lib-text-strong transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={isSyncing}
-                  onClick={() => onSync()}
+                  aria-disabled={online ? undefined : true}
+                  aria-describedby={online ? undefined : offlineReasonId}
+                  onClick={() => {
+                    if (online) onSync()
+                  }}
                 >
                   {isSyncing ? t('library.cloud.status.syncing') : t('library.cloud.syncNow')}
                 </button>

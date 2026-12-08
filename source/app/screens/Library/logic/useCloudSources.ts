@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLinkedLibraries } from '../../../hooks/app/index.js'
-import { getProviderDisplayName, type ExternalCatalogEntry, type ExternalLibraryProvider } from '@core'
+import {
+  getProviderDisplayName,
+  isNetworkFailureError,
+  type ExternalCatalogEntry,
+  type ExternalLibraryProvider,
+} from '@core'
 import type { UiText } from '../../../i18n'
-import { cloudApi } from '../../../bridge'
+import { cloudApi, connectivityApi } from '../../../bridge'
+import { getIsOnline } from '../../../hooks/app/connectivityStore'
 
 /** Byte progress for the entry currently being downloaded (keyed by externalId). */
 export type DownloadProgress = { receivedBytes: number; totalBytes: number | null }
@@ -110,18 +116,41 @@ export function useCloudSources(options: UseCloudSourcesOptions) {
     [unlink],
   )
 
+  /**
+   * "Sync now" (spec 021 FR-009): lists the files with a fresh token WITHOUT re-linking (re-linking re-tested the
+   * account and turned it into an error when offline). Offline it does nothing — the panel says why. A dead connection
+   * keeps the list on screen and is reported to Main, whose reachability check decides (FR-005): nothing reachable →
+   * the app shows itself offline (no toast here); the internet works → this provider is not answering, said in a toast.
+   */
   const sync = useCallback(
     async (provider: ExternalLibraryProvider) => {
+      if (!getIsOnline()) return
       setSyncingProvider(provider)
       try {
         const token = await cloudApi.getAccessToken(provider)
-        await link(provider, {
+        const entries = await pullCatalog(provider, undefined, {
           apiKey: token ?? undefined,
           folderPath: folderPaths[provider],
         })
-        const entries = await pullCatalog(provider)
         setCatalogs((prev) => ({ ...prev, [provider]: entries }))
       } catch (err) {
+        if (isNetworkFailureError(err)) {
+          const kind = err.failure.kind
+          if (kind === 'cancelled') return
+          if (kind === 'refused') {
+            options.showToast({ key: 'library.toast.cloudSyncFailed' }, 'error')
+            return
+          }
+          const report = await connectivityApi.reportFailure(kind).catch(() => null)
+          if (report?.verdict === 'offline') return
+          options.showToast(
+            report?.verdict === 'server_unreachable'
+              ? { key: 'network.cloud.panel.serverUnreachable', params: { provider: getProviderDisplayName(provider) } }
+              : { key: 'library.toast.cloudSyncFailed' },
+            'error',
+          )
+          return
+        }
         console.error(`[Cloud Sources] Sync now failed for ${provider}:`, err)
         options.showToast(
           err instanceof Error ? err.message : { key: 'library.toast.cloudSyncFailed' },
@@ -131,7 +160,7 @@ export function useCloudSources(options: UseCloudSourcesOptions) {
         setSyncingProvider(null)
       }
     },
-    [link, pullCatalog, folderPaths, options],
+    [pullCatalog, folderPaths, options],
   )
 
   const download = useCallback(

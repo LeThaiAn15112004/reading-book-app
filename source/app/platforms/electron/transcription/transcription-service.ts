@@ -95,6 +95,11 @@ export interface TranscriptionServiceOptions {
    * downloaded or queued. Main wires `() => features.audiobookTranscriptionEnabled`; the default (always on) is for the spikes.
    */
   isEnabled?: () => boolean
+  /**
+   * Spec 021: Main's connectivity state (shown). Offline, `downloadModel` answers `NETWORK_UNAVAILABLE` before any byte.
+   * Default (always online) is for the spikes.
+   */
+  isOnline?: () => boolean
 }
 
 type JobState = TranscriptionJobDto['state']
@@ -175,6 +180,7 @@ export function createTranscriptionService(options: TranscriptionServiceOptions)
   const progressIntervalMs = options.progressIntervalMs ?? 250
   /** The release gate (`features.audiobookTranscriptionEnabled`), read at every call so it can change while the app runs. */
   const isEnabled = options.isEnabled ?? ((): boolean => true)
+  const isOnline = options.isOnline ?? ((): boolean => true)
 
   /** Whether the audio decoder can run here, for the dialog (so it does not offer a model download that could not be used). */
   async function decoderStatus(): Promise<TranscriptionDecoderStatusDto> {
@@ -642,6 +648,8 @@ export function createTranscriptionService(options: TranscriptionServiceOptions)
     if (typeof modelId !== 'string' || !models.catalog.some((model) => model.id === modelId)) return failure('INVALID_ARGUMENT', tMain('main.messages.transcription.unknownModel'))
     const availability = await decoder.availability()
     if (!availability.available) return failure('DECODE_FAILED', decoderUnavailableMessage(availability))
+    // Spec 021 (FR-008): offline, nothing starts (order: FEATURE_DISABLED → decoder → connection).
+    if (!isOnline()) return failure('NETWORK_UNAVAILABLE', tMain('main.messages.transcription.modelOffline'))
     try {
       await models.download(modelId, {
         onProgress: (progress) => {

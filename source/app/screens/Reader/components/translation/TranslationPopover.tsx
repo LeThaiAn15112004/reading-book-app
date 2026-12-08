@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef } from 'react'
 import { findTranslationLanguage } from '@core'
 import { useDismissOnOutsideOrEscape, type DismissReason } from '../../logic/highlights/useDismissOnOutsideOrEscape'
 import { useDraggableTranslationPanel } from '../../logic/translation/useDraggableTranslationPanel'
@@ -11,6 +11,7 @@ import {
 import type { TranslationErrorCode } from '../../../../bridge'
 import { LanguageCombobox } from './LanguageCombobox'
 import { getFormat, getT, useT } from '../../../../i18n'
+import { useIsOnline } from '../../../../hooks/app/connectivityStore'
 
 const iconBtn =
   'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-lib-muted transition-colors hover:bg-lib-bg-mid/60 hover:text-lib-text-strong focus-visible:bg-lib-bg-mid/60 focus-visible:outline-none disabled:cursor-default disabled:opacity-40'
@@ -18,9 +19,15 @@ const iconBtn =
 const actionBtn =
   'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-lib-border bg-lib-bg-mid/40 px-3 text-[12px] font-semibold text-lib-text transition-colors hover:border-lib-accent-ring hover:bg-lib-accent-soft hover:text-lib-text-strong focus-visible:border-lib-accent focus-visible:outline-none'
 
-function errorText(code: TranslationErrorCode, message: string): string {
+/** Spec 021: the codes whose "Try again" needs the connection (enabled by itself when back online, starts only on the tap). */
+const NEEDS_CONNECTION: ReadonlySet<TranslationErrorCode> = new Set(['MODEL_DOWNLOAD_OFFLINE', 'NETWORK_UNAVAILABLE'])
+
+function errorText(code: TranslationErrorCode, message: string, pair: string): string {
   const t = getT()
   switch (code) {
+    case 'MODEL_DOWNLOAD_OFFLINE':
+      // Spec 021 (Story 1 sc. 2): the pair is not on the device and there is no connection — nothing was started.
+      return t('network.translate.needsDownload', { pair })
     case 'NETWORK_UNAVAILABLE':
       return t('reader.tools.translate.errors.network')
     case 'MODEL_LOAD_FAILED':
@@ -148,6 +155,8 @@ export function TranslationPopover() {
   const multilingual = useTranslationStore((s) => s.multilingual)
   const result = useTranslationStore((s) => s.result)
   const error = useTranslationStore((s) => s.error)
+  const online = useIsOnline()
+  const retryNoteId = useId()
   const speaking = useTranslationStore((s) => s.speaking)
   const close = useTranslationStore((s) => s.close)
   const setSourceLang = useTranslationStore((s) => s.setSourceLang)
@@ -203,6 +212,9 @@ export function TranslationPopover() {
   if (!popover) return null
 
   const targetName = findTranslationLanguage(targetLang)?.name ?? targetLang
+  // Spec 021: "English → Tiếng Việt" for the download messages; offline, a Try again that needs the connection waits.
+  const pairName = `${findTranslationLanguage(sourceLang)?.name ?? sourceLang} → ${targetName}`
+  const retryBlocked = !online && error !== null && NEEDS_CONNECTION.has(error.code)
 
   return (
     <div
@@ -297,12 +309,27 @@ export function TranslationPopover() {
             {status === 'error' && error ? (
               <div className="flex flex-col items-start gap-2">
                 <p className="text-[12px] leading-snug text-lib-text" role="alert">
-                  {errorText(error.code, error.message)}
+                  {errorText(error.code, error.message, pairName)}
                 </p>
                 {error.code !== 'SAME_LANGUAGE' && error.code !== 'UNSUPPORTED_LANGUAGE' ? (
-                  <button type="button" className={actionBtn} onClick={retry}>
-                    {t('reader.tools.translate.tryAgain')}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={`${actionBtn} aria-disabled:cursor-default aria-disabled:opacity-50`}
+                      aria-disabled={retryBlocked || undefined}
+                      aria-describedby={retryBlocked ? retryNoteId : undefined}
+                      onClick={() => {
+                        if (!retryBlocked) retry()
+                      }}
+                    >
+                      {t('reader.tools.translate.tryAgain')}
+                    </button>
+                    {retryBlocked ? (
+                      <p id={retryNoteId} className="m-0 text-[11px] text-lib-muted" role="status">
+                        {t('network.translate.tryAgainOfflineShort')}
+                      </p>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
             ) : null}

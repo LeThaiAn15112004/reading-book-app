@@ -10,14 +10,17 @@ All four places of CLAUDE.md "IPC" are updated together: `ipc/channels.ts`, `ipc
 |---|---|---|---|
 | `connectivity:get` | invoke | — | `ConnectivityDto` |
 | `connectivity:changed` | Main → every window | `ConnectivityDto` | — (sent only when the SHOWN state changes) |
-| `connectivity:reportFailure` | invoke | `{ kind: 'no-response' \| 'connection-lost' \| 'unreachable' }` | `{ ok: boolean }` |
+| `connectivity:reportFailure` | invoke | `{ kind: 'no-response' \| 'connection-lost' \| 'unreachable' }` | `{ ok: boolean; verdict?: 'offline' \| 'server_unreachable' }` |
 
 ```ts
 type ConnectivityDto = { state: 'online' | 'offline'; reason: 'os-signal' | 'network-failure' | null; since: number }
 ```
 
 - `reportFailure` is untrusted input: an unknown `kind` → `{ ok: false }`. A valid report starts the reachability check
-  (research R2). It never flips the state by itself, and it is rate-limited to one check in flight.
+  (research R2). It never flips the state by itself, and it is rate-limited to one check in flight: a report within 5 s
+  of the last accepted one gets that check's verdict. The answer waits for the check (≤ 5 s) and carries its `verdict`:
+  `offline` (the app now shows itself offline — the caller adds nothing) or `server_unreachable` (the internet works,
+  only that server did not answer — the caller says so, FR-005); no `verdict` when the check could not finish.
 - Bridge: `bridge/connectivity.ts` → `connectivityApi.get()`, `.onChanged(cb) → unsubscribe`, `.reportFailure(kind)`.
 - Renderer store: `hooks/app/connectivityStore.ts` (`{ state, reason, since }`), seeded by `get()` at start and
   updated by `onChanged`. It is a mirror only.

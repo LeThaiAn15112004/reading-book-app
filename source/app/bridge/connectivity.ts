@@ -5,10 +5,15 @@
  * changes on that host.
  */
 import { api } from '../platforms/api'
-import type { ConnectivityDto, ConnectivityFailureKindDto } from '../platforms/electron/ipc/api-types'
+import type {
+  ConnectivityDto,
+  ConnectivityFailureKindDto,
+  ConnectivityReportResultDto,
+} from '../platforms/electron/ipc/api-types'
 
 export type Connectivity = ConnectivityDto
 export type ConnectivityFailureKind = ConnectivityFailureKindDto
+export type ConnectivityReportResult = ConnectivityReportResultDto
 
 const ALWAYS_ONLINE: Connectivity = { state: 'online', reason: null, since: 0 }
 
@@ -23,7 +28,7 @@ export const connectivityApi = {
     if (!group) return () => {}
     return group.onChanged(handler)
   },
-  reportFailure: async (kind: ConnectivityFailureKind): Promise<{ ok: boolean }> => {
+  reportFailure: async (kind: ConnectivityFailureKind): Promise<ConnectivityReportResult> => {
     const group = api.connectivity
     if (!group) return { ok: false }
     return group.reportFailure(kind)

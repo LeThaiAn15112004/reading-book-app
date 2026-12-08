@@ -51,10 +51,14 @@ export interface ExternalLibraryConnector {
   /** Unlink a provider. Does NOT delete already imported books or highlights. */
   unlink(provider: ExternalLibraryProvider): Promise<void>;
 
-  /** Pull document catalog entries from the linked provider. */
+  /**
+   * Pull document catalog entries from the linked provider. `overrides` (spec 021) replaces stored config values for
+   * this pull only — e.g. a fresh access token — without re-testing or re-linking the account.
+   */
   pullCatalog(
     provider: ExternalLibraryProvider,
     query?: string,
+    overrides?: Pick<LinkLibraryOptions, 'apiKey' | 'folderPath'>,
   ): Promise<ExternalCatalogEntry[]>;
 
   /** Test connection/path validity before saving link. */

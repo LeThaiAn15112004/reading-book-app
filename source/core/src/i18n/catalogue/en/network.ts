@@ -23,6 +23,8 @@ export const en = {
         'Your files on {provider} can’t be listed right now — this needs an internet connection — they show again when you’re back online',
       staleList:
         'This list may be out of date — refreshing it needs an internet connection — files you add from it wait for the connection',
+      serverUnreachable:
+        'Your files on {provider} can’t be listed right now — {provider} isn’t responding, although the internet works — try again later',
       linkDisabledLabel: 'Needs an internet connection',
       linkDisabledDetail: 'Link an account when you’re back online',
       reassuranceShort: 'Your books still open as usual',

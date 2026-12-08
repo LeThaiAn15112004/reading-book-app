@@ -33,7 +33,8 @@ type StartArgs = {
   chapterTitle?: string               // ≤ 200 chars
   endOfBook: boolean
   metadata: { title: string; author?: string; hasCover: boolean } // title 1–500, author ≤ 500
-  labels: { play: string; pause: string; stop: string }           // each 1–80 chars, app language
+  labels: { play: string; pause: string; stop: string; speed: string[] } // each 1–80 chars, app language;
+                                      // speed: exactly one per rate step, in the order of the steps
 }
 
 type ReadAloudSnapshot = {
@@ -62,6 +63,7 @@ type ReadAloudEvent =
   | { sessionId: string; type: 'state'; status: 'starting' | 'playing' | 'paused'; pauseReason: string | null }
   | { sessionId: string; type: 'needText'; queuedChars: number }      // fewer than 10 000 left, not endOfBook
   | { sessionId: string; type: 'voiceFallback'; lang: string }         // a batch's language has no voice; default used
+  | { sessionId: string; type: 'rate'; rate: number }                 // the notification's speed button: already applied
   | { sessionId: string; type: 'ended'; reason: 'endOfBook' | 'stopped' | 'dismissed' | 'replaced' | 'error'; code?: string }
 ```
 
@@ -81,8 +83,12 @@ Event rules:
   resumed by itself. A short sound that only asks for lower volume (`LOSS_TRANSIENT_CAN_DUCK`) → `paused` / `ducked`,
   resumed by native itself when focus returns, if the reason is still `ducked` (research R7).
 - **Media session**: the session is published by `AudioPlayerService` with title, author, chapter title and cover, and
-  play / pause and ✕ stop buttons. Headset play / pause toggles. There are no next, previous or seek commands. Swiping a
-  paused notification away → `ended { reason: 'dismissed' }` (research R8).
+  three buttons: speed (slot back, custom command `readmate.readAloud.speed`: the next step, applied at once, then the
+  event `rate`; the icon shows the current step), play / pause (central) and ■ stop (slot forward, custom command
+  `readmate.readAloud.stop`). The player offers the timeline / current-item commands so the notification is posted —
+  without them Media3 posts nothing and the service never goes to the foreground. Headset play / pause toggles. There
+  are no next, previous or seek commands. Swiping a paused notification away → `ended { reason: 'dismissed' }`
+  (research R8). The WebView keeps the speed of a `rate` event (and of `state().rate` at a resync) as its preference.
 - **Audiobook session**: if one exists, it is unpublished while Read Aloud is on and republished at `ended`.
 - **Missing module**: when the running binary lacks the module (Expo Go, an older build, iOS), every request answers
   `NOT_AVAILABLE_ON_PLATFORM`, and the WebView then reports the tool `unavailable` without a fix.

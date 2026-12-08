@@ -1,3 +1,5 @@
+// Spec 021 (FR-004): a catalogue request without an answer for 15 s fails as "no response" instead of hanging.
+import { NO_RESPONSE_LIMIT_MS } from '../../../../../../core/src/config/network.js';
 import { tConnector } from '../../external-libraries/connector-language.js';
 import {
   GOOGLE_DRIVE_API_BASE,
@@ -162,6 +164,7 @@ export class GoogleDriveFileService {
 
     const response = await fetch(url.toString(), {
       method: 'GET',
+      signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',
@@ -251,6 +254,7 @@ export class GoogleDriveFileService {
 
     const response = await fetch(url.toString(), {
       method: 'GET',
+      signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',
@@ -309,6 +313,7 @@ export class GoogleDriveFileService {
 
     const response = await fetch(url.toString(), {
       method: 'GET',
+      signal: AbortSignal.timeout(NO_RESPONSE_LIMIT_MS),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',

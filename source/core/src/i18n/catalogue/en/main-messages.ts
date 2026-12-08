@@ -179,6 +179,9 @@ export const en = {
     unknownSpeechModel: 'Unknown speech model.',
   },
   transcription: {
+    /** Spec 021 (FR-016): three parts. */
+    modelOffline:
+      'The speech model can’t be downloaded right now — it needs an internet connection — download it when you’re back online',
     alreadyRunning: 'This audiobook already has a transcription queued or running',
     closing: 'The app is closing',
     unknownBook: 'Unknown book',

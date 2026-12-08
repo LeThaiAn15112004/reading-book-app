@@ -5,6 +5,7 @@ import type {
   LinkLibraryOptions,
 } from '../../../../../core/src/domain-ports/index.js';
 import type { ExternalLibraryProviderAdapter } from './types.js';
+import { rethrowConnectionFailure } from './network-errors.js';
 import { tConnector } from './connector-language.js';
 import type { FileSystemScanner } from './google-drive-adapter.js';
 import {
@@ -111,6 +112,8 @@ export class OneDriveLibraryAdapter implements ExternalLibraryProviderAdapter {
         });
         return result.entries.map(toCatalogEntry);
       } catch (err) {
+        // Spec 021: a dead connection is reported as such, never hidden behind the local-folder fallback.
+        rethrowConnectionFailure(err);
         console.warn('[OneDriveAdapter] API fetch failed, falling back to local/sample:', err);
       }
     }
