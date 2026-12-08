@@ -77,6 +77,10 @@ export type TxtRendererApi = ReadAloudSurfaceApi & {
   getSelection: () => TxtSelectionInfo | null
   clearSelection: () => void
   focus: () => void
+  /** Spec 020-9: focus the text box with the caret at the first line on screen, without scrolling (phone Edit). */
+  focusAtTop: () => void
+  /** Spec 020-9: let go of the text box (the keyboard closes). */
+  blur: () => void
   /** Spec 020-5: paint every hit of `matcher` in the text, or clear them (null). */
   setSearchHighlights: (matcher: TextMatcher | null) => void
   /** Spec 020-5: scroll to Main's `occurrence`-th hit (of `count`; TXT is one chapter) and mark it as the current one. */
@@ -116,6 +120,12 @@ export type TxtRendererProps = {
   onUndo?: () => void
   onRedo?: () => void
   onSaveShortcut?: () => void
+  /**
+   * Spec 020-9 (research R8): the system's own text menu (Android's Cut / Copy / Paste / Select all toolbar) is left to
+   * the platform: a long-press / right-click is not cancelled and opens no app menu. The phone sets it while editing;
+   * the computer never does (its right-click menu is the app's).
+   */
+  nativeEditMenu?: boolean
   /**
    * The text selection changed (null = none). The phone uses it for one-step marking (spec 019 FR-015): a textarea's
    * selection is not visible through `document.getSelection()`.
@@ -582,6 +592,7 @@ export function TxtRenderer(props: TxtRendererProps) {
   }
 
   const onContextMenu = (event: ReactMouseEvent<HTMLTextAreaElement>) => {
+    if (propsRef.current.nativeEditMenu && !propsRef.current.markupTool) return
     event.preventDefault()
     const selection = readSelection()
     if (selection) {
@@ -699,6 +710,14 @@ export function TxtRenderer(props: TxtRendererProps) {
         if (input) input.setSelectionRange(input.selectionEnd, input.selectionEnd)
       },
       focus: () => inputRef.current?.focus({ preventScroll: true }),
+      focusAtTop: () => {
+        const input = inputRef.current
+        if (!input) return
+        const offset = Math.min(readingOffset(), input.value.length)
+        input.focus({ preventScroll: true })
+        input.setSelectionRange(offset, offset)
+      },
+      blur: () => inputRef.current?.blur(),
       ...readAloud,
       setSearchHighlights: (matcher) => {
         searchRef.current = { matcher, current: null }

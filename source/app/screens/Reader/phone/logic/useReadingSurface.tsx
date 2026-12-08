@@ -17,6 +17,9 @@ import { chapterRangeFor } from '@core'
 import {
   CfiLocation,
   INSERT_MARK_COLOR,
+  PHONE_TXT_EDIT_MAX_CHARS,
+  canRedoTxt,
+  canUndoTxt,
   applyStyle,
   PageRectLocation,
   autoMarkStep,
@@ -53,7 +56,7 @@ import { TxtRenderer, type TxtRendererApi, type TxtSelectionInfo } from '../../.
 import type { ReadAloudSurfaceApi } from '../../../../components/reader/renderers/readAloud'
 import { MdRenderer, type MdRendererApi } from '../../../../components/reader/renderers/md'
 import { leaveBookOpening } from '../../../../hooks/reader/readerOpeningStore'
-import { useT } from '../../../../i18n'
+import { useFormat, useT } from '../../../../i18n'
 import { ReaderZoomViewport } from '../../components/chrome/ReaderZoomViewport'
 import { useHighlightsStore } from '../../logic/highlights/highlightsStore'
 import { usePdfHighlightsStore } from '../../logic/pdfHighlights/pdfHighlightsStore'
@@ -93,6 +96,7 @@ import {
   type SurfaceFormat,
   type SurfaceSelection,
   type SurfaceTools,
+  type SurfaceTxtEdit,
   type SurfaceReadAloud,
   type SurfaceSearch,
   type SurfaceWordCountRange,
@@ -404,10 +408,25 @@ export function useReadingSurface({
       },
     }
   }, [readAloudEngineState])
-  const tools = useMemo<SurfaceTools>(
-    () => (isReadAloudFormat && speechAvailability ? { availability: { speech: speechAvailability } } : ALL_TOOLS_READY),
-    [isReadAloudFormat, speechAvailability],
-  )
+  /**
+   * Spec 020-9 (FR-021b): Edit runs once the text is loaded and short enough for the phone; else the reason, no fix.
+   */
+  const fmt = useFormat()
+  const editAvailability = useMemo<ToolAvailability | undefined>(() => {
+    if (format !== 'txt') return undefined
+    if (txt.loadStatus !== 'ready') return { status: 'unavailable', reasonKey: 'reader.phone.edit.notReady' }
+    if (!txt.editable) {
+      return { status: 'unavailable', reasonKey: 'reader.phone.edit.tooLong', reasonParams: { limit: fmt.number(PHONE_TXT_EDIT_MAX_CHARS) } }
+    }
+    return undefined
+  }, [format, txt.loadStatus, txt.editable, fmt])
+  const tools = useMemo<SurfaceTools>(() => {
+    if (!speechAvailability && !editAvailability) return ALL_TOOLS_READY
+    const availability: SurfaceTools['availability'] = {}
+    if (isReadAloudFormat && speechAvailability) availability.speech = speechAvailability
+    if (editAvailability) availability.edit = editAvailability
+    return { availability }
+  }, [isReadAloudFormat, speechAvailability, editAvailability])
   /**
    * The reader's own moves (spec 020-6 scenario 3, research R10): a turn (swipe, edge tap, Previous / Next), the slider,
    * contents, a bookmark or a mark. Each one marks a move; the next location change — the page settled at the new place
@@ -1205,6 +1224,29 @@ export function useReadingSurface({
         }
       : undefined
 
+  // ── Spec 020-9: Edit (TXT) — the computer's store, history and save loop ────────────────────────────────────
+  const editing = format === 'txt' && activeTool === 'edit' && txt.editable
+  const txtCanUndo = useTxtDocumentStore((st) => (st.doc ? canUndoTxt(st.doc) : false))
+  const txtCanRedo = useTxtDocumentStore((st) => (st.doc ? canRedoTxt(st.doc) : false))
+  const txtEdit: SurfaceTxtEdit | undefined =
+    format === 'txt'
+      ? {
+          undo: txt.undo,
+          redo: txt.redo,
+          canUndo: txtCanUndo,
+          canRedo: txtCanRedo,
+          saveStatus: txt.saveStatus,
+          saveError: txt.saveError,
+          retrySave: txt.retrySave,
+          begin: () => txtApiRef.current?.focusAtTop(),
+          end: () => {
+            txtApiRef.current?.blur()
+            // Not awaited: the reading view comes back at once; a failure stays in the store (and its save line).
+            void useTxtDocumentStore.getState().flush()
+          },
+        }
+      : undefined
+
   const surface: ReadingSurface | null =
     format && markStore
       ? {
@@ -1264,6 +1306,7 @@ export function useReadingSurface({
           drawing,
           typewriter,
           readAloud,
+          txtEdit,
           search,
           wordCountRange,
           appearance: { text: format !== 'pdf', view: format === 'epub' || format === 'pdf', zoom: format === 'pdf' },
@@ -1550,16 +1593,32 @@ export function useReadingSurface({
         text={txt.text}
         highlights={txt.highlights}
         focusedHighlightId={txt.focusedHighlightId}
-        editable={false}
         markupTool={null}
         margin={effectiveMargin}
         chromeHidden
         initialOffset={txtInitialOffset}
-        onSelectionChange={onTxtSelectionChange}
-        onSelectionContextMenu={(sel) => onTxtSelectionChange(sel)}
         onMarkupSelection={(sel, tool) => txt.commitMarkupSelection(sel, tool)}
-        onHighlightClick={(hit) => txt.openHighlight(hit.id)}
-        onHighlightContextMenu={(hit) => txt.openHighlight(hit.id)}
+        {...(editing
+          ? {
+              // Spec 020-9 (FR-021d): the computer's editing callbacks; no selection bar, no one-step marking, no mark
+              // sheet — a tap on a marked word only places the caret; the system's own text menu (R8).
+              editable: true,
+              caretRequest: txt.caretRequest,
+              onEdit: txt.applyEdit,
+              onUndo: txt.undo,
+              onRedo: txt.redo,
+              nativeEditMenu: true,
+              onSelectionContextMenu: () => {},
+              onHighlightClick: () => txt.dismissAnnotationUi(),
+              onHighlightContextMenu: () => txt.dismissAnnotationUi(),
+            }
+          : {
+              editable: false,
+              onSelectionChange: onTxtSelectionChange,
+              onSelectionContextMenu: (sel: TxtSelectionInfo) => onTxtSelectionChange(sel),
+              onHighlightClick: (hit: { id: string }) => txt.openHighlight(hit.id),
+              onHighlightContextMenu: (hit: { id: string }) => txt.openHighlight(hit.id),
+            })}
         onBlankClick={() => {
           txt.dismissAnnotationUi()
           blankTap()

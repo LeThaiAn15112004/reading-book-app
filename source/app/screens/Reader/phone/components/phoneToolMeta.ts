@@ -34,6 +34,9 @@ export const GROUP_LABEL: Record<PhoneToolGroup, MessageKey> = {
 /** Tools without an icon of their own yet use the wrench; each sub-feature adds its tool's icon when it ships. */
 export function toolIcon(id: PhoneToolId): MobileReaderIconName {
   switch (id) {
+    // Spec 020-9: Edit (TXT) — the pencil.
+    case 'edit':
+      return 'edit'
     case 'highlight':
       return 'highlight'
     case 'underline':

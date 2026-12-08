@@ -24,7 +24,7 @@
  * Read aloud (spec 020-6) is a Tools action with its strip and voice dialog here (every text format).
  * Never on the phone: attachments, snapshot (the phone's screenshot), export, relink, keyboard shortcuts.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   fixDialogStillNeeded,
   isDrawTool,
@@ -332,6 +332,20 @@ export default function MobileReaderScreen() {
   useEffect(() => {
     if (activeTool && surfaceNowRef.current?.drawing?.selection) surfaceNowRef.current.drawing.clearSelection()
   }, [activeTool])
+
+  // ── Spec 020-9: Edit (TXT). Picking it focuses the text with the caret at the first line on screen (the keyboard
+  // opens; a layout effect, so it runs inside the tap that picked the tool). Leaving it — ✕ on the chip, or Back closing
+  // the `txtEdit` layer (the reducer drops the tool with its layer) — lets go of the text and saves at once, not awaited.
+  // Back with the keyboard open is the system's: it closes the keyboard and Edit stays.
+  const editActive = activeTool === 'edit'
+  const editWasActiveRef = useRef(false)
+  useLayoutEffect(() => {
+    const was = editWasActiveRef.current
+    editWasActiveRef.current = editActive
+    if (editActive && !was) surfaceNowRef.current?.txtEdit?.begin()
+    else if (!editActive && was) surfaceNowRef.current?.txtEdit?.end()
+  }, [editActive])
+  useBackClose(editActive, () => closeLayer('txtEdit'))
   useEffect(() => {
     const el = surfaceRef.current
     if (!el || !mountable || !drawingSelected) return
@@ -513,8 +527,13 @@ export default function MobileReaderScreen() {
   }
 
   const has = (layer: (typeof layers)[number]) => layers.includes(layer)
-  /** The chip stays over the page, but not over a sheet or dialog (contracts/tools-ui.md); a note being typed is not one. */
-  const covered = layers.some((layer) => layer !== 'selection' && layer !== 'typewriterEdit' && layer !== 'translate')
+  /**
+   * The chip stays over the page, but not over a sheet or dialog (contracts/tools-ui.md); a note being typed, or the
+   * text being edited (spec 020-9), is not one.
+   */
+  const covered = layers.some(
+    (layer) => layer !== 'selection' && layer !== 'typewriterEdit' && layer !== 'translate' && layer !== 'txtEdit',
+  )
   const openTools = () => {
     // One layer at a time: a selection is dropped before the Tools panel opens (spec 020-1 edge case).
     if (surface.selection) surface.clearSelection()
@@ -582,6 +601,7 @@ export default function MobileReaderScreen() {
           onOptions={() => openLayer('toolOptions')}
           onOff={clearTool}
           drawing={sessionOpen ? sessionHistory : isDrawTool(activeTool) ? surface.drawing : undefined}
+          txtEdit={activeTool === 'edit' ? surface.txtEdit : undefined}
         />
       ) : null}
       {surface.search.active && searchHasResults && !covered ? (

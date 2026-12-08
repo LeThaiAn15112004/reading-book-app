@@ -182,6 +182,24 @@ export interface SurfaceZoom {
   panBy: (dx: number, dy: number) => void
 }
 
+/**
+ * Spec 020-9 (TXT only): editing the text — the computer's `txtDocumentStore` (its history, its save loop). The chip
+ * shows `undo` / `redo` and the save line; the screen calls `begin` / `end` when the Edit tool is picked / left.
+ */
+export interface SurfaceTxtEdit {
+  undo: () => void
+  redo: () => void
+  canUndo: boolean
+  canRedo: boolean
+  saveStatus: 'saved' | 'dirty' | 'saving' | 'error'
+  saveError: string | null
+  retrySave: () => void
+  /** Focus the text with the caret at the first line on screen (the keyboard opens). */
+  begin: () => void
+  /** Let go of the text and save what is pending now (a failure stays in the save line). */
+  end: () => void
+}
+
 export interface ReadingSurface {
   format: SurfaceFormat
   view: SurfaceView
@@ -222,6 +240,8 @@ export interface ReadingSurface {
   typewriter?: SurfaceTypewriter
   /** Spec 020-6: every text format. */
   readAloud?: SurfaceReadAloud
+  /** Spec 020-9: TXT only. */
+  txtEdit?: SurfaceTxtEdit
   /** Spec 020-5: every format. */
   search: SurfaceSearch
   /** Spec 020-5: the current chapter for Word count (null for TXT). */
