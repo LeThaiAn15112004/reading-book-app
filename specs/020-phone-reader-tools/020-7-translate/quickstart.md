@@ -107,6 +107,53 @@ As D0, on the phone, with `readmate.devTiming` on:
 
 `spike:translation:responsiveness` applies the same pass rule.
 
+## Increment E — run sheet (T2, M1, P1 on the trial phone)
+
+One trial build serves all three. Phone timing works in it (`bridge/app.ts`: a trial build counts like a development
+build for `readmate.devTiming`; a release never has the trial flag).
+
+**0. Build and set up** (from the repository root in PowerShell, phone connected — `adb devices`):
+
+```text
+npm run android:trial                 # production WebView UI + trial pages, installed on the phone
+adb logcat -c                         # empty the log before measuring
+```
+
+`chrome://inspect` → the app's WebView → Console:
+
+```js
+localStorage.setItem('readmate.devTiming', '1')        // then reload the app once
+location.hash = '#/spike/translation'                   // the trial page (T2)
+```
+
+**T2** (NLLB vi → ja): on the trial page, "Download NLLB" → wait for `ready · 100%` (≈ 900 MB, Wi-Fi). Airplane mode on.
+Paste a Vietnamese passage, run the NLLB row (5 runs; T2 needs 3). Copy the report (button) into the T2 row below, with
+`adb shell dumpsys meminfo com.anle.readmate | Select-String 'TOTAL PSS'` (PowerShell; peak, during a run). Pass = translated every
+time, the app never closed. **Pass** → `phoneMultilingualTranslation: true` in `source/core/src/config/features.ts` and
+the gate test `source/core/tests/config/phone-multilingual-translation-gate.test.ts` expecting `true` with this date, in
+the same commit as the result. **Fail** → both stay; check vi → ja shows "Available on the computer only".
+
+**M1** (one log holds every label; set the label in the Console before each part):
+
+```js
+localStorage.setItem('readmate.devTimingLabel', 'baseline')   // 20 page turns, another book, Library → Collections → More → Library
+localStorage.setItem('readmate.devTimingLabel', 'download')   // remove the largest model (NLLB if T2 passed), translate again, same actions during download + load
+localStorage.setItem('readmate.devTimingLabel', 'translate')  // model ready: translate 500 characters en → vi, same actions while it runs
+localStorage.setItem('readmate.devTimingLabel', 'load')       // after the idle unload (5 min) or a restart: first translation, same actions
+```
+
+```powershell
+adb logcat -d | Select-String -SimpleMatch '[timing]' | ForEach-Object Line | Set-Content "$env:TEMP\phone-timing.txt"
+npm run spike:translation:responsiveness -- --file "$env:TEMP\phone-timing.txt" --compare baseline,download
+npm run spike:translation:responsiveness -- --file "$env:TEMP\phone-timing.txt" --compare baseline,translate
+npm run spike:translation:responsiveness -- --file "$env:TEMP\phone-timing.txt" --compare baseline,load
+```
+
+Paste the three tables into the M1 row (exit 0 = pass). The file stays outside the repo.
+
+**P1**: steps 1 – 12 above, on the same build, from the normal Library (`location.hash = '#/'`). One line per step:
+pass / fail + what was seen.
+
 ## Results (fill in)
 
 | Check | Device | Date | Result | Notes |

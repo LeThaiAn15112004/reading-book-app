@@ -39,9 +39,14 @@ export const MEMORY_LOW_EVENT = 'readmate:memory-low'
 /** Spec 016: the last timing lines kept for the WebView devtools (development builds only). */
 const TIMING_KEEP = 500
 
-/** Spec 016 (research R1): timing is on only in a development build with `localStorage['readmate.devTiming'] = '1'`. */
+/**
+ * Spec 016 (research R1): timing is on only in a development build with `localStorage['readmate.devTiming'] = '1'`.
+ * Spec 020-7 (M1): also in a trial build (`npm run android:trial`, `VITE_READMATE_TRIALS=1`) — it is a production build,
+ * where `DEV` is false, and the phone measurements are taken on it. Never in a release: `npm run android` / `build:web`
+ * build without the trial flag. The `readmate.devTiming` opt-in is still required.
+ */
 function phoneTimingEnabled(): boolean {
-  if (!import.meta.env.DEV) return false
+  if (!import.meta.env.DEV && import.meta.env.VITE_READMATE_TRIALS !== '1') return false
   try {
     return typeof localStorage !== 'undefined' && localStorage.getItem('readmate.devTiming') === '1'
   } catch {

@@ -336,6 +336,11 @@ and the toast on the Library.
 
 ### Increment E — trials and measurements (FR-018c, SC-009, SC-009a, SC-009b)
 
+Prepared (2026-12-08): one `npm run android:trial` build serves T2, M1 and P1 — the exact steps and commands are in
+quickstart § "Increment E — run sheet". Phone timing now also works in a trial build (`native/bridge/app.ts`: the trial
+flag counts like a development build; the `readmate.devTiming` opt-in is still required; a release never has the flag).
+Before that, M1 could not be measured on the trial build: it is a production build, where timing was always off.
+
 - [ ] T052 [US1] Run quickstart **T2** (NLLB vi → ja, 3 runs) on the trial phone. Record the result and the date in quickstart § Results and the parent spec's trial results.
   - **Pass**: set `phoneMultilingualTranslation: true` in `source/core/src/config/features.ts`; change the gate test of T005 to expect `true`, with the message naming this trial's date; commit both with the result.
   - **Fail**: leave both as they are, and check that vi → ja shows "Available on the computer only".
