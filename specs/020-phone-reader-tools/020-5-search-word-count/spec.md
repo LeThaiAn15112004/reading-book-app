@@ -6,11 +6,13 @@
 
 **Created**: 2026-12-01
 
-**Status**: Implemented (2026-12-08) — code, tests and spikes done; device rows still open.
+**Status**: Implemented — closed 2026-12-08 (accepted by the user)
 
-**Trial result**: not run yet (T022). Memory at rest and the PSS peak while indexing, and the quickstart's device rows
-(SC-003, "Search while building", SC-503, SC-506, "Word count UI", "Nav / title page", "TXT edited (computer)",
-"Part timing") are still to be run on a real phone.
+**Trial result**: accepted by the user on 2026-12-08 (T022) — the full-text index works on the phone. Phone, WebView
+version and memory figures not recorded.
+
+**Final result (T022, T028, T041, T051)**: accepted by the user on 2026-12-08 — Search and Word count work on the phone
+and the computer; 020-5 is closed.
 
 **Depends on**: 020-1 (Tools panel).
 

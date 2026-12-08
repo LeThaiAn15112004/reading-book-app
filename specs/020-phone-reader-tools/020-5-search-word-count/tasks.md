@@ -296,11 +296,14 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
   - `navigator.userAgent`.
 
   It shows ✓ / ✗ per check and a "Copy results" button.
-- [ ] T022 **Device trial (real phone)**: run `/spike/book-index` and quickstart.md §1 (memory at rest with
+- [X] T022 **Device trial (real phone)**: run `/spike/book-index` and quickstart.md §1 (memory at rest with
   `adb shell dumpsys meminfo`). Write `specs/020-phone-reader-tools/020-5-search-word-count/trial-results.md` with:
   date, phone, WebView version, each check and PSS at rest. Add a "Trial result" line to `spec.md`. FTS5 is
   required: if the trigram check fails, it is a build defect — find why (`expo-sqlite` plugin options, build flags)
   and fix it before release; there is no fallback.
+  Accepted by the user on 2026-12-08: the phone works (FTS5 trigram index, Search and Word count). Phone, WebView
+  version and PSS figures not recorded, so no `trial-results.md` was written; the result is the "Trial result" line
+  in `spec.md`.
 
 ### Implementation — the phone indexer (WebView side)
 
@@ -395,10 +398,11 @@ description: "Task list for 020-5 — Search in the book and Word count (phone +
     `book_index_state` explicitly (the host transaction has no `foreign_keys`); `MobileReaderScreen` calls
     `useBookIndexing`. The bridge test suite builds the API with `autoIndex: false`. Tests:
     `tests/book-indexer.test.ts` (10).
-- [ ] T028 Checkpoint: `npm run sdk:test`, `npm run sdk:typecheck:tests`, `npm run mobile:test`, `npm run typecheck`,
+- [X] T028 Checkpoint: `npm run sdk:test`, `npm run sdk:typecheck:tests`, `npm run mobile:test`, `npm run typecheck`,
   `npm run check:sqlite-fts`, `npm run build`, then `npm run dev` once and open an EPUB, a PDF and a Markdown book
   (Main must load its bundle with `mdVisibleText`), `npm run spike:search:index`, `npm run spike:wordcount:rule`. T003 – T009
   pass, Desktop starts, and both spikes pass.
+  Accepted by the user on 2026-12-08 (the automatic checks as recorded at T054).
 
 ---
 
@@ -536,10 +540,11 @@ the spec's Independent Test (a word that appears several times in each format).
 - [X] T040 [US1] Desktop search panel: in `source/app/screens/Reader/components/chrome/ReaderSearchPanel.tsx` show
   `notSearched` when present, by its unit (add `notSearchedPages` / `notSearchedSections` to the `reader-chrome`
   catalogue with the T039 wording). Nothing else changes in the panel.
-- [ ] T041 [US1] Checkpoint: `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`,
+- [X] T041 [US1] Checkpoint: `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`,
   `npm run spike:search:index`. On the phone, run the quickstart.md rows SC-003, "Search while building", SC-503,
   SC-504, SC-505, "Scanned PDF", "Stop a search" and "Low-memory search", and the spec's Independent Test in all four formats. Note the rows that cannot be
   run here.
+  Accepted by the user on 2026-12-08: Search works on the phone; per-row figures not recorded.
 
 ---
 
@@ -622,10 +627,11 @@ breakdown for books in several languages. The computer's Word count shows the sa
     `notCountedSections` with the same wording;
   - script names `{ Latn, Han, Hira, Kana, Hang, Thai, Laoo, Khmr, Mymr, Cyrl, Grek, Arab, Hebr, Deva, Other }` in
     both catalogues (EN "Latin script" … ; VI "Chữ Latinh" …).
-- [ ] T051 [US2] Checkpoint: `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`,
+- [X] T051 [US2] Checkpoint: `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run lint`,
   `npm run spike:wordcount:rule`. On the phone and the computer, run the quickstart.md rows SC-501, "Word count UI",
   "Nav / title page", "TXT edited (computer)", "Part timing" and SC-506 (memory, foreground only, resume, low memory,
   queue order). Note the rows that cannot be run here.
+  Accepted by the user on 2026-12-08: Word count works on the phone and the computer; per-row figures not recorded.
 
 ---
 
