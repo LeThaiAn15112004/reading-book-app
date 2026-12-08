@@ -101,6 +101,11 @@ export type TxtRendererProps = {
   margin: MarginMode
   chromeHidden: boolean
   initialOffset: number
+  /**
+   * Spec 020-9 (research R7): above this many characters the backdrop trails typing (`BACKDROP_DEFER_MIN_CHARS`
+   * by default — the computer never passes it). The phone passes the value its typing-speed trial T1 measured.
+   */
+  backdropDeferMinChars?: number
   /** Undo / redo caret placement; absent on a host that never edits the text (spec 019 FR-022). */
   caretRequest?: TxtCaretRequest | null
   /**
@@ -186,6 +191,7 @@ export function TxtRenderer(props: TxtRendererProps) {
     initialOffset,
     caretRequest,
     apiRef,
+    backdropDeferMinChars = BACKDROP_DEFER_MIN_CHARS,
   } = props
 
   const scrollerRef = useRef<HTMLElement | null>(null)
@@ -204,7 +210,7 @@ export function TxtRenderer(props: TxtRendererProps) {
   const lastReportedRef = useRef<number>(-1)
 
   // What the backdrop shows. Live for ordinary texts; for a long one it trails typing by a moment.
-  const deferBackdrop = text.length > BACKDROP_DEFER_MIN_CHARS
+  const deferBackdrop = text.length > backdropDeferMinChars
   const [deferred, setDeferred] = useState({ text, highlights })
   const view = deferBackdrop ? deferred : { text, highlights }
   /** The text the backdrop DOM currently holds — every measurement must use this one. */

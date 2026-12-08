@@ -12,10 +12,10 @@ const dist = path.join(appRoot, 'web-dist')
 const shipped = path.join(appRoot, 'modules', 'local-server', 'ui-assets', 'web-ui')
 const feasibility = process.argv.includes('--feasibility')
 // --trials: the same production build plus the device trial pages (`/spike/translation`, `/spike/book-index`,
-// `/spike/typewriter`; `App.tsx` `TRIALS`). Never for a release: `npm run android` / `build:web` rebuild without them.
+// `/spike/typewriter`, `/spike/txt-edit`; `App.tsx` `TRIALS`). Never for a release: `npm run android` / `build:web` rebuild without them.
 if (process.argv.includes('--trials')) {
   process.env.VITE_READMATE_TRIALS = '1'
-  console.log('Trial pages ON (/spike/translation, /spike/book-index, /spike/typewriter): not for a release build.')
+  console.log('Trial pages ON (/spike/translation, /spike/book-index, /spike/typewriter, /spike/txt-edit): not for a release build.')
 } else {
   delete process.env.VITE_READMATE_TRIALS
 }

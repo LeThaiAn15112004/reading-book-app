@@ -52,6 +52,11 @@ const BookIndexTrialPage = TRIALS
   ? lazy(() => import('./screens/Reader/phone/debug/BookIndexTrialPage').then((m) => ({ default: m.BookIndexTrialPage })))
   : null
 
+/** Spec 020-9 (T013): the TXT typing-speed trial T1 — trial builds only. */
+const TxtEditTrialPage = TRIALS
+  ? lazy(() => import('./screens/Reader/phone/debug/TxtEditTrialPage').then((m) => ({ default: m.TxtEditTrialPage })))
+  : null
+
 /** Spec 020-7 (T038): the translation device trial page — trial builds on the phone only. */
 const TranslationTrialPage = TRIALS
   ? lazy(() => import('./screens/Reader/phone/debug/TranslationTrialPage').then((m) => ({ default: m.TranslationTrialPage })))
@@ -185,6 +190,16 @@ function App() {
                           element={
                             <Suspense fallback={null}>
                               <BookIndexTrialPage />
+                            </Suspense>
+                          }
+                        />
+                      ) : null}
+                      {TxtEditTrialPage ? (
+                        <Route
+                          path="/spike/txt-edit"
+                          element={
+                            <Suspense fallback={null}>
+                              <TxtEditTrialPage />
                             </Suspense>
                           }
                         />
