@@ -73,6 +73,7 @@ Applies only when `__DEV__` is true and the app runs in Expo Go. A release build
 | Foreground | Host checks the server and restarts it if needed |
 | WebView process gone (`onRenderProcessGone`, `onContentProcessDidTerminate`) | Host reloads the WebView; UI re-reads from SQLite |
 | Android back | Host sends `back`; bridge calls `history.back()`; at the root, the app exits normally |
+| Finger on / off the WebView (spec 020-7 FR-018d) | Host sends `touch { down }` on each change (`onTouchStart` / `onTouchEnd` / `onTouchCancel` of its root view); the bridge dispatches the DOM event `readmate:touch`. The phone reader counts a selection as finished only after the lift: Android's long-press selection cancels the page's own pointer events |
 
 ## WebView settings
 

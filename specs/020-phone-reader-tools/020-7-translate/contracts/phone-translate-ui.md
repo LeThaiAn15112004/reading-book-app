@@ -9,7 +9,7 @@
 |---|---|
 | Selection bar (normal reading AND each Mark text tool's bar) | New button "Translate" → `useTranslationStore.openForSelection({ text, lang })` with the selection's language hint (EPUB `lang`, PDF `/Lang`, none for TXT / Markdown) |
 | Tools panel → Translate | Core `PHONE_TOOLS`: `tool('translate', 'navigate', ALL, 'mode', true)`; new kind `'mode'` → `isModeTool(id)`. Picking it sets `activeTool = 'translate'` (chip "Translate", ✕). It ends on ✕, on another tool, or on `open-book`, as every active tool does. |
-| While `activeTool === 'translate'` | `useReadingSurface` passes the renderers' existing `translateModeActive = true` and `onTranslateDragEnd = openForSelection` (EPUB / PDF / TXT / Markdown, spec 011). A finished selection opens the sheet translated; no selection bar is shown. |
+| While `activeTool === 'translate'` | `useReadingSurface` passes the renderers' existing `translateModeActive = true` and `onTranslateDragEnd = openForSelection` (EPUB / PDF / TXT / Markdown, spec 011). A finished selection opens the sheet translated; no selection bar is shown. Finished = unchanged for 250 ms AND the finger lifted (the host's `touch` event, as on the computer's mouse-up): a selection still being dragged out is never translated. |
 
 `setMode` of the shared store mirrors `activeTool === 'translate'`, so the store's mode rules are the computer's.
 

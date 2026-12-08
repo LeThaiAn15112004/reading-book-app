@@ -23,7 +23,15 @@ export type RpcResponse =
   | { v: 1; id: string; ok: true; result: unknown }
   | { v: 1; id: string; ok: false; error: RpcError }
 
-export type HostEventName = 'lifecycle' | 'back' | 'importProgress' | 'audio' | 'readAloud' | 'ads' | 'translationModels'
+export type HostEventName =
+  | 'lifecycle'
+  | 'back'
+  | 'importProgress'
+  | 'audio'
+  | 'readAloud'
+  | 'ads'
+  | 'translationModels'
+  | 'touch'
 
 /**
  * `audio` payload (spec 022, `specs/022-mobile-audiobooks/contracts/host-audio-service.md`): an event of the native
@@ -50,6 +58,15 @@ export interface HostEvent {
   v: 1
   event: HostEventName
   payload: unknown
+}
+
+/**
+ * `touch` payload (spec 020-7 FR-018d): whether a finger is on the WebView, seen by the host. Android's long-press
+ * selection cancels the page's own pointer / touch events, so the page cannot see the finger lift that ends a
+ * selection; the host sees every touch. Sent on each change only.
+ */
+export interface TouchPayload {
+  down: boolean
 }
 
 /** `lifecycle` payload. */

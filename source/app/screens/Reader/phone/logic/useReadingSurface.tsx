@@ -99,7 +99,7 @@ import {
   type SurfaceTypewriter,
   type SurfaceView,
 } from './readingSurface'
-import { SELECTION_STABLE_MS, useLiveSelection } from '../components/useLiveSelection'
+import { SELECTION_STABLE_MS, isHostFingerDown, onHostFingerLift, useLiveSelection } from '../components/useLiveSelection'
 
 /** The phone has no Hand tool: the page scrolls and selects natively. */
 const TOOL: InteractionTool = 'select'
@@ -869,26 +869,38 @@ export function useReadingSurface({
     setLive({ mdSelection: null })
   }, [format, domSelection, setLive, pdfSelectionMenu, highlights])
 
-  // TXT: the box reports its selection; it counts once unchanged for the stable delay.
+  // TXT: the box reports its selection; it counts once unchanged for the stable delay AND with the finger lifted
+  // (spec 020-7 FR-018d: a selection still being dragged out is not finished).
   const txtSelectionTimer = useRef<number | null>(null)
+  const txtSelectionLift = useRef<(() => void) | null>(null)
+  const stopTxtSelectionWait = useCallback(() => {
+    if (txtSelectionTimer.current !== null) window.clearTimeout(txtSelectionTimer.current)
+    txtSelectionTimer.current = null
+    txtSelectionLift.current?.()
+    txtSelectionLift.current = null
+  }, [])
   const onTxtSelectionChange = useCallback(
     (selection: TxtSelectionInfo | null) => {
-      if (txtSelectionTimer.current !== null) window.clearTimeout(txtSelectionTimer.current)
-      txtSelectionTimer.current = null
+      stopTxtSelectionWait()
       if (!selection) {
         setLive({ txtSelection: null })
         return
       }
-      txtSelectionTimer.current = window.setTimeout(() => setLive({ txtSelection: selection }), SELECTION_STABLE_MS)
+      txtSelectionTimer.current = window.setTimeout(() => {
+        txtSelectionTimer.current = null
+        if (!isHostFingerDown()) {
+          setLive({ txtSelection: selection })
+          return
+        }
+        txtSelectionLift.current = onHostFingerLift(() => {
+          txtSelectionLift.current = null
+          setLive({ txtSelection: selection })
+        })
+      }, SELECTION_STABLE_MS)
     },
-    [setLive],
+    [setLive, stopTxtSelectionWait],
   )
-  useEffect(
-    () => () => {
-      if (txtSelectionTimer.current !== null) window.clearTimeout(txtSelectionTimer.current)
-    },
-    [],
-  )
+  useEffect(() => stopTxtSelectionWait, [stopTxtSelectionWait])
 
   /** Mark the pending selection with one style and colour; returns the new mark's id. */
   const markPending = useCallback(

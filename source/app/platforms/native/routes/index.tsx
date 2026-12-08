@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Linking, StyleSheet, Text, View } from 'react-native'
+import { Linking, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native'
 import { NavigationBar } from 'expo-navigation-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
@@ -110,6 +110,24 @@ export default function ReaderHost() {
   }, [post])
 
   const send = useCallback((event: HostEventName, payload: unknown) => post({ v: RPC_VERSION, event, payload }), [post])
+  // Spec 020-7 (FR-018d): the finger state over the WebView, sent on each change. Android's long-press selection
+  // cancels the page's own touch events, so only the host sees the finger lift that ends a selection.
+  const fingerDown = useRef(false)
+  const onTouches = useCallback(
+    (event: GestureResponderEvent) => {
+      const down = event.nativeEvent.touches.length > 0
+      if (down === fingerDown.current) return
+      fingerDown.current = down
+      send('touch', { down })
+    },
+    [send],
+  )
+  const onTouchCancel = useCallback(() => {
+    if (!fingerDown.current) return
+    fingerDown.current = false
+    send('touch', { down: false })
+  }, [send])
+
   const lifecycle = useHostLifecycle({
     enabled: runtime !== null,
     usesLocalServer: source?.baseUrl != null,
@@ -153,7 +171,12 @@ export default function ReaderHost() {
   const bootScript = runtime ? `window.__READMATE_BOOT__=${JSON.stringify(runtime.boot)};true;` : undefined
 
   return (
-    <View style={[styles.fill, { backgroundColor: bars.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View
+      style={[styles.fill, { backgroundColor: bars.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}
+      onTouchStart={onTouches}
+      onTouchEnd={onTouches}
+      onTouchCancel={onTouchCancel}
+    >
       {statusBar}
       <View style={{ height: insets.top, backgroundColor: bars.top }} />
       {sqlite && <Text selectable style={styles.report}>{sqlite}</Text>}

@@ -3,7 +3,7 @@
  * app goes to the background (the host's `lifecycle` event), so the Reader saves its position before the OS may end
  * the process; Android back arrives as `back` and becomes `history.back()`.
  */
-import type { LifecyclePayload } from '../host/protocol'
+import type { LifecyclePayload, TouchPayload } from '../host/protocol'
 import type { BridgeContext } from './context'
 import { startSystemBarSync } from '@app/platforms/window-system-bars'
 import { UI_READY_EVENT } from '@app/platforms/ui-ready'
@@ -35,6 +35,13 @@ export const FOREGROUND_EVENT = 'readmate:foreground'
 
 /** Spec 020-5 (research R10): the OS says memory is low; the book indexer stops after the part in progress. */
 export const MEMORY_LOW_EVENT = 'readmate:memory-low'
+
+/**
+ * Spec 020-7 (FR-018d): the host's finger state (`touch` event) as a DOM event `{ detail: { down } }`. The phone reader's
+ * selection watch waits for the finger to lift before a selection counts as finished — the page itself gets no
+ * pointer-up after Android's long-press selection.
+ */
+export const TOUCH_EVENT = 'readmate:touch'
 
 /** Spec 016: the last timing lines kept for the WebView devtools (development builds only). */
 const TIMING_KEEP = 500
@@ -99,6 +106,11 @@ export function createAppGroup(ctx: BridgeContext): AppMethods {
     }
   })
   ctx.client.onEvent('back', () => window.history.back())
+  ctx.client.onEvent('touch', (payload) => {
+    const down = (payload as TouchPayload | null)?.down
+    if (typeof down !== 'boolean' || typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return
+    window.dispatchEvent(new CustomEvent(TOUCH_EVENT, { detail: { down } }))
+  })
   // Status / navigation bar colours follow the page (no DOM in the Node test suite, so nothing to follow there).
   const refreshSystemBars =
     typeof document !== 'undefined' && typeof requestAnimationFrame === 'function' ? startSystemBarSync(ctx.client) : () => {}

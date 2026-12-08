@@ -17,6 +17,44 @@ const POLL_MS = 125
 /** A selection unchanged for this long, with no finger on the screen, is "finished" (spec 019 R10). */
 export const SELECTION_STABLE_MS = 250
 
+/**
+ * Spec 020-7 (FR-018d): same name as the phone bridge's `TOUCH_EVENT` — the host's finger state `{ detail: { down } }`.
+ * Android's long-press selection cancels the page's own pointer events, so a selection still being dragged out (the
+ * finger never lifted) looked finished after the stable delay; the host sees the lift. Without a host (the computer),
+ * the finger counts as lifted.
+ */
+const HOST_TOUCH_EVENT = 'readmate:touch'
+let hostFingerDown = false
+const liftListeners = new Set<() => void>()
+let hostTouchWatched = false
+
+function watchHostTouch(): void {
+  if (hostTouchWatched || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+  hostTouchWatched = true
+  window.addEventListener(HOST_TOUCH_EVENT, (event) => {
+    hostFingerDown = (event as CustomEvent<{ down?: unknown }>).detail?.down === true
+    if (hostFingerDown) return
+    for (const listener of [...liftListeners]) listener()
+  })
+}
+
+/** Whether the host says a finger is on the screen (false without a host). */
+export function isHostFingerDown(): boolean {
+  watchHostTouch()
+  return hostFingerDown
+}
+
+/** Runs `listener` at the next finger lift the host reports. Returns the unsubscribe. */
+export function onHostFingerLift(listener: () => void): () => void {
+  watchHostTouch()
+  const once = () => {
+    liftListeners.delete(once)
+    listener()
+  }
+  liftListeners.add(once)
+  return () => liftListeners.delete(once)
+}
+
 function selectionIn(doc: Document, root: Element | null): LiveSelection | null {
   const selection = doc.getSelection()
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null
@@ -71,7 +109,7 @@ export function requestSelectionMenu(selection: LiveSelection): void {
 
 /**
  * Follows the native text selection inside the reading surface and, once it is FINISHED (unchanged for
- * `SELECTION_STABLE_MS`, no finger down), asks the renderer for its selection menu itself (spec 019 FR-015, research
+ * `SELECTION_STABLE_MS`, no finger down — on the page or, as the host reports it, on the screen), asks the renderer for its selection menu itself (spec 019 FR-015, research
  * R10): the renderer then reports the selection through its existing `onSelectionContextMenu` path and the colour bar
  * shows at once — no separate "Mark" step. Each distinct selection is requested once. Polling (not `selectionchange`)
  * also covers the iframes EPUB adds and removes while paging.
@@ -105,7 +143,7 @@ export function useLiveSelection(rootRef: RefObject<HTMLElement | null>, enabled
         if (!next) requestedRef.current = null
         return
       }
-      if (!next || fingerDownRef.current) return
+      if (!next || fingerDownRef.current || isHostFingerDown()) return
       if (same(requestedRef.current, next)) return
       if (performance.now() - stableSinceRef.current < SELECTION_STABLE_MS) return
       requestedRef.current = next
