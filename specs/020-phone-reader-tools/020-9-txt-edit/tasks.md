@@ -50,7 +50,13 @@ Device passes and docs close it (Phase 4).
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `npm run sdk:test`, `npm run mobile:test`, `npm run mobile:typecheck:web`, `npm run typecheck`, `npm run lint`, `npm run check:desktop-baseline`, `npm run spike:txt:main`, `npm run spike:txt:store` and `npm run spike:reader:toolbar` from the repository root, and record the results in this task as the baseline (do not fix unrelated failures). Run the Mobile suite with the committed `source/app/platforms/native/ads/ads.config.json` (a local `enabled: true` makes `ads-config` / `app-config` fail; `git stash push -- <file>` … `git stash pop`). The three `spike:txt:*` / `spike:reader:toolbar` results are the reference that T046 compares against.
+- [X] T001 Run `npm run sdk:test`, `npm run mobile:test`, `npm run mobile:typecheck:web`, `npm run typecheck`, `npm run lint`, `npm run check:desktop-baseline`, `npm run spike:txt:main`, `npm run spike:txt:store` and `npm run spike:reader:toolbar` from the repository root, and record the results in this task as the baseline (do not fix unrelated failures). Run the Mobile suite with the committed `source/app/platforms/native/ads/ads.config.json` (a local `enabled: true` makes `ads-config` / `app-config` fail; `git stash push -- <file>` … `git stash pop`). The three `spike:txt:*` / `spike:reader:toolbar` results are the reference that T046 compares against.
+  - **Baseline (2026-12-08, HEAD `3569937` + the uncommitted working copy, before any 020-9 code)**:
+    - ✅ `sdk:test` (126 files), `mobile:test` (34 files, with the committed `ads.config.json`), `mobile:typecheck:web`, `lint`.
+    - ❌ `typecheck`: TS2322 in `platforms/electron/transcription/transcription-service.ts` (166 / 208 / 582) from the uncommitted transcription work — not 020-9.
+    - ❌ `check:desktop-baseline` 3 of 25: "SDK test" (1 failure: `audiobook-zip-gate` — the local-only `audiobookZipImportEnabled: true` in `features.ts`), "Desktop typecheck" (the TS2322 above), "no new or removed migration" (031 of spec 020-5).
+    - ❌ `spike:txt:main` and `spike:txt:store` do not start: `db-stub.mjs` builds the schema with `node:sqlite`, which has no FTS5, and migration 031 (020-5) needs it (`no such module: fts5`). Since 020-5 they give no reference; T046 must use them only if they are fixed first (e.g. re-launch with the app's Electron binary in `ELECTRON_RUN_AS_NODE` mode like `spike:search:index`) — otherwise the computer-unchanged check rests on `sdk:test`, typecheck and the build.
+    - ❌ `spike:reader:toolbar`: expects the audiobook sidebar tab `transcript`, which is hidden while `audiobookTranscriptionEnabled` is `false` (committed value) — the spike is behind the flag, not 020-9; it stops at that assertion (`run-toolbar.mjs:256`).
 
 ---
 
@@ -176,7 +182,7 @@ Device passes and docs close it (Phase 4).
 - [ ] T043 [P] Update `specs/008-shared-core-architecture/contracts/phone-ui.md`: Edit as an active tool of kind `edit`, layer `txtEdit`, no new Mobile-only store (state in `txtDocumentStore`).
 - [ ] T044 [P] Add a section "TXT editing (spec 020-9)" to `docs/implementation_plan/phone_reader.md`: storage (`books/{id}/edits/r{n}.txt`, host `txtCopies.*`, mobile migration 003), commit order (copy → one transaction → prune → index reset), the phone limit and its gate, the UI (chip Undo / Redo, save line, Back), and the differences from the computer (research R11).
 - [ ] T045 [P] Update `CLAUDE.md`: in the "Mobile app" section add the 020-9 bullet (Edit tool, `txtCopies.*`, migration 003, `PHONE_TXT_EDIT_MAX_CHARS` gate, rules not to "simplify": copy BEFORE the transaction, CAS in the bridge inside `ctx.writes.run`, the phone never relies on cascades); in "Commands" add `/spike/txt-edit` to the `android:trial` trial pages.
-- [ ] T046 Final gate: `npm run check` green, and `npm run spike:txt:main`, `npm run spike:txt:store`, `npm run spike:reader:toolbar` give the same results as the T001 baseline (the computer unchanged, FR-017).
+- [ ] T046 Final gate: `npm run check` green, and `npm run spike:txt:main`, `npm run spike:txt:store`, `npm run spike:reader:toolbar` give the same results as the T001 baseline (the computer unchanged, FR-017). The T001 baseline has failures unrelated to 020-9 (see T001): compare failure by failure, and a check that already failed must fail the same way, not newly.
 
 ---
 
