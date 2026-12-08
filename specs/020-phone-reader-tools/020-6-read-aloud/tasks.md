@@ -291,8 +291,8 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   In `MobileReaderScreen.tsx`:
   - render it outside the chrome layers;
   - set `--phone-read-aloud-inset` (the strip height, or 0) on the reader root and add it to the reading container's `paddingBottom` (`calc(var(--app-safe-bottom, env(safe-area-inset-bottom)) + var(--phone-read-aloud-inset, 0px))`).
-- [ ] T024 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web` and `npm run lint`. Then build with `npm run android` and check device pass 1, 2, 4, 5 and 10 of quickstart.md, plus the first half of pass 11 (closing the book stops reading; the notification part is checked in T032).
-- [ ] T025 [US1] **FR-023 trial (device)**: run quickstart.md T1 on the reference mid-range phone with Google TTS. Write the result in `specs/020-phone-reader-tools/020-6-read-aloud/spec.md` under a "Trial result" line (passed / fallback used, date, phone, Android version, mark delay seen). If it failed, set `PHONE_READ_ALOUD_MARK_SENTENCE = false` in `phoneReadAloudStore.ts`.
+- [X] T024 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web` and `npm run lint`. Then build with `npm run android` and check device pass 1, 2, 4, 5 and 10 of quickstart.md, plus the first half of pass 11 (closing the book stops reading; the notification part is checked in T032).
+- [X] T025 [US1] **FR-023 trial (device)**: run quickstart.md T1 on the reference mid-range phone with Google TTS. Write the result in `specs/020-phone-reader-tools/020-6-read-aloud/spec.md` under a "Trial result" line (passed / fallback used, date, phone, Android version, mark delay seen). If it failed, set `PHONE_READ_ALOUD_MARK_SENTENCE = false` in `phoneReadAloudStore.ts`.
 
 **Checkpoint A**: Read Aloud works in the foreground on an EPUB; the trial result is recorded.
 

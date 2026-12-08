@@ -13,6 +13,10 @@
 **Device trial first (FR-023)**: the spoken sentence must be markable on the page as it is read. If not: Read Aloud
 reads without marking the sentence; the page still follows the reading.
 
+**Trial result (FR-023, quickstart T1, EPUB)**: passed — the spoken sentence is marked; no fallback
+(`PHONE_READ_ALOUD_MARK_SENTENCE` stays `true`). Reported 2026-12-08. Phone, Android version and mark delay: not
+recorded.
+
 **Input**: split of 020, Story 5 (Read Aloud); clarification 2026-11-30 (EPUB only), superseded on 2026-12-06: every
 text format (EPUB, PDF, TXT, Markdown) on the phone AND on the computer.
 
