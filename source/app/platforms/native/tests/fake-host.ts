@@ -14,6 +14,7 @@ import { RPC_VERSION, type BootValues, type HostEvent, type ImportProgressPayloa
 import { createRpcDispatcher, type ServiceTable } from '../host/rpc'
 import type { TranslationGroupOptions } from '../bridge/translation'
 import { createSqlService, type SqlEngine, type SqlEngineConnection, type SqlParam } from '../host/sql-service'
+import { createTxtCopiesService } from '../host/txt-copies-service'
 import { createMobileApi, prepareMobileStorage, type DesktopApi } from '../bridge'
 import { MOBILE_MIGRATIONS_WITHOUT_FTS } from './migrate-without-fts'
 import type { BridgeContext } from '../bridge/context'
@@ -249,6 +250,8 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
         openUrl: async () => {},
         onReaderOpening: (opening) => gate.set(opening),
       }),
+      // Spec 020-9: the real edited-copy service over the in-memory disk.
+      txtCopies: createTxtCopiesService(fs),
       ...options.services,
     },
   })

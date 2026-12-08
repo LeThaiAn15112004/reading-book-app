@@ -133,7 +133,7 @@ function requireUuid(value: unknown, name: string): string {
   return value.toLowerCase()
 }
 
-function isNoSpace(error: unknown): boolean {
+export function isNoSpace(error: unknown): boolean {
   const text = error instanceof Error ? error.message : String(error)
   return /ENOSPC|no space|disk full|not enough space/i.test(text)
 }

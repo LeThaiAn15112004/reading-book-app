@@ -128,6 +128,8 @@ export class MobileLibraryStore implements LibraryStore {
       bookIndexStatements.deleteBookChunks(bookId),
       bookIndexStatements.deleteBookIndexState(bookId),
       q.deleteNotesOfBook(bookId),
+      // Spec 020-9: the TXT revision row (its copies go with the book folder, `files.removeBook`).
+      q.deleteTxtDocumentOfBook(bookId),
       q.deleteCollectionLinksOfBook(bookId),
       q.deleteBookAuthors(bookId),
       q.deleteBook(bookId),

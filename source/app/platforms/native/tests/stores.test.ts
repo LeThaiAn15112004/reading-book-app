@@ -271,6 +271,83 @@ describe('MobileOverlayStore validation (Main re-validation, SDK functions)', ()
   })
 })
 
+describe('MobileOverlayStore.commitTxtRevision (spec 020-9 FR-021a)', () => {
+  const HASH = 'b'.repeat(64)
+  const SOURCE = 'c'.repeat(64)
+  const mark = (id: string, startOffset = 0, endOffset = 5) =>
+    ({
+      id,
+      bookId: ID,
+      locator: { kind: 'text-offset', offset: startOffset, blockId: 'txt', chapterIndex: 0 },
+      styleKind: 'highlight',
+      colorHex: '#FFEB3B',
+      txtAnnotation: { startOffset, endOffset },
+    }) as never
+  const saveTxtBook = () => new MobileLibraryStore(driver).save(book({ format: DocumentFormat.Txt }))
+  const revisionRow = () => driver.query('SELECT revision, content_sha256, char_count, source_sha256 FROM txt_documents WHERE book_id = ?', [ID])
+  const markIds = async () => (await driver.query<{ id: string }>('SELECT id FROM notes WHERE book_id = ? ORDER BY id', [ID])).map((r) => r.id)
+
+  it('writes the revision row and the marks together; the source hash is written once', async () => {
+    await saveTxtBook()
+    const store = new MobileOverlayStore(driver)
+    await store.commitTxtRevision({ bookId: ID, document: { revision: 1, contentSha256: HASH, charCount: 12, sourceSha256: SOURCE }, upserts: [mark('m1')], deletedIds: [] })
+    expect(await revisionRow()).toEqual([{ revision: 1, content_sha256: HASH, char_count: 12, source_sha256: SOURCE }])
+    expect(await markIds()).toEqual(['m1'])
+    await store.commitTxtRevision({
+      bookId: ID,
+      document: { revision: 2, contentSha256: 'd'.repeat(64), charCount: 13, sourceSha256: 'e'.repeat(64) },
+      upserts: [mark('m2', 1, 4)],
+      deletedIds: ['m1'],
+    })
+    expect(await revisionRow()).toEqual([{ revision: 2, content_sha256: 'd'.repeat(64), char_count: 13, source_sha256: SOURCE }])
+    expect(await markIds()).toEqual(['m2'])
+  })
+
+  it('a marks-only commit leaves the revision row as it is', async () => {
+    await saveTxtBook()
+    const store = new MobileOverlayStore(driver)
+    await store.commitTxtRevision({ bookId: ID, document: { revision: 3, contentSha256: HASH, charCount: 5 }, upserts: [], deletedIds: [] })
+    await store.commitTxtRevision({ bookId: ID, upserts: [mark('m1')], deletedIds: [] })
+    expect(await revisionRow()).toEqual([{ revision: 3, content_sha256: HASH, char_count: 5, source_sha256: null }])
+    expect(await markIds()).toEqual(['m1'])
+  })
+
+  it('is one transaction: when it fails, neither the revision nor the marks are written', async () => {
+    await saveTxtBook()
+    const failing = {
+      ...driver,
+      query: driver.query.bind(driver),
+      run: driver.run.bind(driver),
+      transaction: (statements: readonly { sql: string; params?: readonly unknown[] }[]) =>
+        driver.transaction([...statements, { sql: 'INSERT INTO no_such_table (x) VALUES (1)' }] as never),
+    }
+    const store = new MobileOverlayStore(failing as never)
+    await expect(
+      store.commitTxtRevision({ bookId: ID, document: { revision: 1, contentSha256: HASH, charCount: 5 }, upserts: [mark('m1')], deletedIds: [] }),
+    ).rejects.toThrow()
+    expect(await revisionRow()).toEqual([])
+    expect(await markIds()).toEqual([])
+  })
+
+  it('refuses a revision row that breaks the table’s rules, writing nothing', async () => {
+    await saveTxtBook()
+    const store = new MobileOverlayStore(driver)
+    for (const document of [
+      { revision: 0, contentSha256: HASH, charCount: 1 },
+      { revision: 1.5, contentSha256: HASH, charCount: 1 },
+      { revision: 1, contentSha256: HASH, charCount: -1 },
+      { revision: 1, contentSha256: 'not-a-hash', charCount: 1 },
+      { revision: 1, contentSha256: HASH, charCount: 1, sourceSha256: 'x' },
+    ]) {
+      await expect(store.commitTxtRevision({ bookId: ID, document, upserts: [mark('m1')], deletedIds: [] }), JSON.stringify(document)).rejects.toBeInstanceOf(
+        OverlayValidationError,
+      )
+    }
+    expect(await revisionRow()).toEqual([])
+    expect(await markIds()).toEqual([])
+  })
+})
+
 describe('MobileOverlayStore typewriter notes (spec 020-4, Main rule)', () => {
   const save = async (over: Record<string, unknown>) => {
     const library = new MobileLibraryStore(driver)

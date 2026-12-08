@@ -58,6 +58,49 @@ describe('removeBook', () => {
     expect(host.fs.paths()).toEqual([])
   })
 
+  it('spec 020-9: removes a TXT book’s revision row explicitly (foreign_keys off) and its edited copies with the folder', async () => {
+    host = await createFakeHost()
+    // The phone's sql.transaction runs without foreign_keys: the row must go by its own statement, not by cascade.
+    host.sql.db.exec('PRAGMA foreign_keys = OFF')
+    host.fs.queuePick('Edited.txt', 'Hello\n')
+    const { bookId } = await host.api.import.fromFile()
+    const id = bookId!
+    host.sql.db
+      .prepare('INSERT INTO txt_documents (book_id, revision, content_sha256, char_count, source_sha256, updated_at) VALUES (?, 2, ?, 6, NULL, ?)')
+      .run(id, 'a'.repeat(64), '2026-12-08T00:00:00.000Z')
+    host.fs.writeFile(`books/${id}/edits/r2.txt`, new TextEncoder().encode('Hello!'))
+    expect(await host.api.library.removeBook(id)).toEqual({ ok: true })
+    expect(count(host, 'txt_documents')).toBe(0)
+    expect(count(host, 'books')).toBe(0)
+    expect(host.fs.paths()).toEqual([])
+  })
+
+  it('spec 020-9: removes a TXT book that was never edited (no revision row)', async () => {
+    host = await createFakeHost()
+    host.sql.db.exec('PRAGMA foreign_keys = OFF')
+    host.fs.queuePick('Plain.txt', 'Plain\n')
+    const { bookId } = await host.api.import.fromFile()
+    expect(await host.api.library.removeBook(bookId!)).toEqual({ ok: true })
+    expect(count(host, 'books')).toBe(0)
+    expect(count(host, 'txt_documents')).toBe(0)
+  })
+
+  it('spec 020-9: leaves another book’s revision row alone', async () => {
+    host = await createFakeHost()
+    host.sql.db.exec('PRAGMA foreign_keys = OFF')
+    host.fs.queuePick('One.txt', 'One\n')
+    host.fs.queuePick('Two.txt', 'Two\n')
+    const one = (await host.api.import.fromFile()).bookId!
+    const two = (await host.api.import.fromFile()).bookId!
+    const insert = host.sql.db.prepare(
+      "INSERT INTO txt_documents (book_id, revision, content_sha256, char_count, updated_at) VALUES (?, 1, ?, 4, '2026-12-08T00:00:00.000Z')",
+    )
+    insert.run(one, 'a'.repeat(64))
+    insert.run(two, 'b'.repeat(64))
+    expect(await host.api.library.removeBook(one)).toEqual({ ok: true })
+    expect(host.sql.db.prepare('SELECT book_id FROM txt_documents').all()).toEqual([{ book_id: two }])
+  })
+
   it('answers ok: false for an unknown id and touches nothing', async () => {
     host = await createFakeHost()
     const bookId = await bookWithEverything()

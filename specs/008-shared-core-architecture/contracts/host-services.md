@@ -28,6 +28,9 @@ The host accepts messages only from the bundled origin, and rejects unknown serv
 | `files.removeBook` | `bookId` | Done | Validates `bookId` as a UUID; removes exactly `books/{id}/` and `covers/{id}.png` |
 | `files.writeCover` | `bookId`, PNG as base64 | Relative path | At most 4 MB, PNG signature checked; covers only |
 | `files.sweep` | Known book ids | Removed count | Clears staging (except running jobs) and orphan book folders and covers |
+| `txtCopies.write` | `bookId` (UUID), `revision` (whole ≥ 1), `text` | `{ sha256, bytes }` | Spec 020-9: the edited copy `books/{bookId}/edits/r{revision}.txt` (UTF-8, no BOM), written as `r{n}.txt.tmp` then moved, so a revision file is complete or absent; any failure removes the temp file and never touches another revision. `NOT_FOUND` (no `books/{bookId}/file`), `TOO_LARGE` (> 4 MiB of UTF-8), `NO_SPACE`, `WRITE_FAILED` |
+| `txtCopies.read` | `bookId`, `revision` | `{ text, sha256 }` or `null` (no such file) | Spec 020-9: strict UTF-8; the SHA-256 is over the bytes read. `READ_FAILED` |
+| `txtCopies.prune` | `bookId`, `keep` (revision or `null`) | `{ removed }` | Spec 020-9: removes every `r*.txt` / `*.tmp` in `books/{bookId}/edits/` except `r{keep}.txt`; nothing else in the folder, nothing of another book |
 | `app.info` | None | Version, platform, OS version | |
 | `app.setSystemBars` | `top`, `bottom` as `#rrggbb` | Done | The bars are transparent (edge-to-edge): the host paints the areas behind the status bar and the navigation bar with these colours, and picks light or dark status bar icons by luminance. The bridge reads them from the page's top and bottom edge (`web/src/bridge/system-bars.ts`) on theme change, navigation, resize and once a second; only changes are sent (added 2026-11-05) |
 | `app.uiReady` | none | Done | The UI drew its first real screen (after the boot splash): the host hides the system splash screen, which it keeps up from launch (`preventAutoHideAsync`, 12 s fallback). Sent once by the bridge on the shared UI's `readmate:ui-ready` window event (`source/app/platforms/ui-ready.ts`) (added 2026-11-25) |
@@ -36,7 +39,8 @@ The host accepts messages only from the bundled origin, and rejects unknown serv
 
 Implementation (M4): `src/host/rpc.ts` (dispatcher), `sql-service.ts`, `file-service.ts`, `app-service.ts`, plain TypeScript over ports, run by the vitest suite (`web/tests/host-services.test.ts`, and the bridge suites through `web/tests/fake-host.ts`); the device adapters are `expo-sqlite-engine.ts` and `expo-host-fs.ts`, wired in `host-runtime.ts`.
 
-No service writes to an imported book file, and none accepts an arbitrary path.
+No service writes to an imported book file, and none accepts an arbitrary path. (`txtCopies.*` writes only the app's
+own edited copies beside the book file, spec 020-9; the book file itself stays read-only.)
 
 ## Local server (`baseUrl`, loopback only)
 

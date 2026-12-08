@@ -18,10 +18,10 @@
  * know (anything newer) are never listed and never touched, so they survive unchanged (forward compatibility).
  *
  * TXT (data-model.md, resolved at M3): a TXT markup row has the same shape as on Desktop and this store reads and
- * writes it like any other. Desktop writes TXT rows only inside `txt:commit`, with a text revision; Mobile has no
- * text revisions because TXT is read-only in the first release, so the bridge refuses a TXT save before the store
- * (as Main refuses `txtAnnotationRef` in `overlay:saveHighlight`), and the store accepts the shape for reads and for
- * the contract.
+ * writes it like any other. As on Desktop, TXT rows are written only inside `txt.commit` (`commitTxtRevision`): since
+ * spec 020-9 with a text revision row (`txt_documents`) in the same transaction when the text changed. The bridge
+ * refuses a TXT save through `overlay.saveHighlight` before the store (as Main refuses `txtAnnotationRef` in
+ * `overlay:saveHighlight`).
  */
 import {
   Location,
@@ -45,6 +45,8 @@ import {
   parsePdfAnnotation,
   parseReadingState,
   parseTxtAnnotation,
+  txtCodec,
+  txtStatements,
   type BookmarkRecord,
   type HighlightRecord,
   type HighlightStyleKind,
@@ -89,6 +91,19 @@ export class OverlayValidationError extends Error {
 
 const newId = () => globalThis.crypto.randomUUID()
 const nowIso = () => new Date().toISOString()
+
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+/** Spec 020-9: the revision row's values, with the table's own checks (revision ≥ 1, char_count ≥ 0) and hex hashes. */
+function validateTxtDocument(document: txtCodec.TxtDocumentValues): void {
+  const fail = (message: string): never => {
+    throw new OverlayValidationError(message)
+  }
+  if (!Number.isSafeInteger(document.revision) || document.revision < 1) fail('a TXT revision is a whole number ≥ 1')
+  if (!Number.isSafeInteger(document.charCount) || document.charCount < 0) fail('a TXT revision needs its character count')
+  if (!SHA256_HEX.test(document.contentSha256)) fail('a TXT revision needs the SHA-256 of its copy')
+  if (document.sourceSha256 !== undefined && !SHA256_HEX.test(document.sourceSha256)) fail('the source SHA-256 is not a SHA-256')
+}
 
 /** Main's checks of `overlay:saveHighlight`, on the store input; SDK functions only. */
 export function validateHighlightInput(input: SaveHighlightInput): void {
@@ -372,8 +387,25 @@ export class MobileOverlayStore implements OverlayStore {
    * against the book's text; here every id must be new or already a TXT mark of THIS book, else nothing is written.
    */
   async commitTxtAnnotations(bookId: string, upserts: readonly SaveHighlightInput[], deletedIds: readonly string[]): Promise<void> {
-    const book = bookId.trim()
-    if (!book) throw new OverlayValidationError('commitTxtAnnotations requires a bookId')
+    await this.commitTxtRevision({ bookId, upserts, deletedIds })
+  }
+
+  /**
+   * Spec 020-9 (FR-021a, research R2): a TXT commit — the book's new revision row (`txt_documents`, when the text
+   * changed) AND the marks it changes, in ONE host transaction: never one without the other. The caller (`txt.commit`)
+   * has written the revision's copy file first and validated the marks against the NEW text; the ownership rule of
+   * `commitTxtAnnotations` applies to every id. Without `document` it is a marks-only commit at the current revision.
+   */
+  async commitTxtRevision(input: {
+    bookId: string
+    document?: txtCodec.TxtDocumentValues
+    upserts: readonly SaveHighlightInput[]
+    deletedIds: readonly string[]
+  }): Promise<void> {
+    const { upserts, deletedIds, document } = input
+    const book = input.bookId.trim()
+    if (!book) throw new OverlayValidationError('commitTxtRevision requires a bookId')
+    if (document) validateTxtDocument(document)
     for (const id of [...upserts.map((u) => u.id?.trim() ?? ''), ...deletedIds.map((d) => d.trim())]) {
       if (!id) throw new OverlayValidationError('every TXT mark needs an id')
       const row = await queryOne<{ book_id: string; is_txt: number | null }>(this.db, {
@@ -383,7 +415,7 @@ export class MobileOverlayStore implements OverlayStore {
       if (row && (row.book_id !== book || !row.is_txt)) throw new OverlayValidationError(`note ${id} is not a TXT mark of this book`)
     }
     const now = nowIso()
-    const statements: SqlStatement[] = []
+    const statements: SqlStatement[] = document ? [txtStatements.upsertTxtDocument(book, document, now)] : []
     for (const input of upserts) {
       validateHighlightInput({ ...input, bookId: book })
       if (!input.txtAnnotation) throw new OverlayValidationError('a TXT mark needs its range')

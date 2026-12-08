@@ -1,6 +1,6 @@
 /**
  * The host's service table (spec 008, M4; spec 022 `audio`; spec 020-6 `readAloud`): `sql`, `files`, `app`, `audio`,
- * `readAloud`, `ads` (spec 023), `translationModels` (spec 020-7), behind one RPC dispatcher whose only accepted origin is the UI page's (`resolveUiSource()`, T091).
+ * `readAloud`, `ads` (spec 023), `translationModels` (spec 020-7), `txtCopies` (spec 020-9), behind one RPC dispatcher whose only accepted origin is the UI page's (`resolveUiSource()`, T091).
  * `files.readChunk` / `files.readCover` exist only in Expo Go.
  */
 import Constants from 'expo-constants'
@@ -24,6 +24,7 @@ import { HostServiceError, RPC_VERSION, type BootValues, type HostEvent, type Ho
 import { createRpcDispatcher, type ServiceTable } from './rpc'
 import { createSqlService, type SqlEngine } from './sql-service'
 import { createTranslationModelsService, type NetworkSource } from './translation-models-service'
+import { createTxtCopiesService } from './txt-copies-service'
 import type { UiSource } from './ui-source'
 
 export interface HostRuntime {
@@ -146,6 +147,8 @@ export function createHostRuntime(
           storageInfo: () => translationModels.storageInfo(),
         }
       : { list: noModels, status: noModels, download: noModels, cancel: noModels, remove: noModels, networkInfo: noModels, storageInfo: noModels },
+    // Spec 020-9: the edited copy of a TXT book (`books/{id}/edits/r{n}.txt`), written atomically and hashed.
+    txtCopies: createTxtCopiesService(hostFs),
     files: createFileService({
       fs: hostFs,
       pickStore: startupPicks,
