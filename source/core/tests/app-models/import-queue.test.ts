@@ -192,10 +192,10 @@ describe('placeholders and activity (FR-010, FR-013a)', () => {
     let q = startJob(queued('a', 'b'), 'a', 1)
     q = progressJob(q, 'a', { step: 'checking', done: 1, total: 4 }, 2)
     expect(placeholdersOf(q)).toEqual([
-      { jobId: 'a', name: 'a.pdf', state: 'running', step: 'checking', percent: 25 },
-      { jobId: 'b', name: 'b.pdf', state: 'waiting', step: null, percent: null },
+      { jobId: 'a', name: 'a.pdf', state: 'running', step: 'checking', percent: 25, network: false },
+      { jobId: 'b', name: 'b.pdf', state: 'waiting', step: null, percent: null, network: false },
     ])
-    expect(activityOf(q)).toEqual({ running: 1, waiting: 1 })
+    expect(activityOf(q)).toEqual({ running: 1, waiting: 1, network: 0 })
     q = finishJob(q, 'a', { kind: 'done', bookId: 'x' }, 3)
     expect(placeholdersOf(q).map((p) => p.jobId)).toEqual(['b'])
   })
@@ -230,7 +230,7 @@ describe('phone snapshot (FR-013b)', () => {
       ['b', 'running'],
       ['c', 'waiting'],
     ])
-    expect(Object.keys(snap.jobs[0]!).sort()).toEqual(['batchId', 'id', 'name', 'queuedAt', 'sizeBytes', 'source', 'state'])
+    expect(Object.keys(snap.jobs[0]!).sort()).toEqual(['attempts', 'batchId', 'id', 'name', 'queuedAt', 'sizeBytes', 'source', 'state'])
   })
 
   it('restores a running job as "Interrupted" (Try again) and keeps the waiting ones in order', () => {

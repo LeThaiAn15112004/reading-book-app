@@ -90,6 +90,12 @@ export const ImportChannels = {
   cancelAll: 'import:cancelAll',
 } as const
 
+/** Spec 021 (FR-013): Desktop keeps its URL / cloud import jobs across launches (`{userData}/import-queue.json`). */
+export const ImportQueueChannels = {
+  load: 'importQueue:load',
+  save: 'importQueue:save',
+} as const
+
 export const CloudChannels = {
   connect: 'cloud:connect',
   disconnect: 'cloud:disconnect',

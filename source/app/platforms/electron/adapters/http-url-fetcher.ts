@@ -6,7 +6,6 @@ import {
   type UrlFetchOptions,
   type UrlFetchResult,
 } from '@core'
-import { NO_DATA_LIMIT_MS } from '@core/config'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -48,11 +47,6 @@ export class UrlFetchError extends Error {
   }
 }
 
-/**
- * Spec 021: the no-data limit of every download now lives in the guarded fetch (`NO_DATA_LIMIT_MS`); kept as an alias
- * for the cloud download race until it moves to the guarded fetch too.
- */
-export const DOWNLOAD_IDLE_TIMEOUT_MS = NO_DATA_LIMIT_MS
 export const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
 export const MAX_REDIRECTS = 5
 

@@ -8,6 +8,7 @@ import { registerCloudIpc } from './cloud.ipc'
 import { registerConnectivityIpc } from './connectivity.ipc'
 import { registerGraphicsIpc } from './graphics.ipc'
 import { registerImportIpc } from './import.ipc'
+import { registerImportQueueIpc } from './import-queue.ipc'
 import { registerLibraryIpc } from './library.ipc'
 import { registerMiniPlayerIpc } from './mini-player.ipc'
 import { registerNotificationsIpc } from './notifications.ipc'
@@ -27,6 +28,7 @@ export function registerAllIpcHandlers(): void {
   registerConnectivityIpc()
   registerLibraryIpc()
   registerImportIpc()
+  registerImportQueueIpc()
   registerOverlayIpc()
   registerAnnotationTransferIpc()
   registerAudioIpc()

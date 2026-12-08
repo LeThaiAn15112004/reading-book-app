@@ -120,7 +120,7 @@ await check('runs one job at a time, oldest first; a second import waits', async
   assert.equal(running()[0].name, 'c.epub')
   await finishRunning({ ok: true, bookId: 'C' })
   assert.deepEqual(calls.filter((c) => c[0] !== 'cancelUrl').map((c) => c[1]), ['p1', 'p2', 'https://example.org/c.epub'])
-  assert.deepEqual(activity.at(-1), { running: 0, waiting: 0 })
+  assert.deepEqual(activity.at(-1), { running: 0, waiting: 0, network: 0 })
 })
 
 await check('progress events update the running job (step, bytes, elapsed clock restarts on a step change)', async () => {

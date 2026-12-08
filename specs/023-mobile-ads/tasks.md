@@ -367,7 +367,7 @@ the content.
   false. Once it has, and `screen === 'libraryHub'`, the store calls `prepare()` once per app start (T017), then
   `requestBannerUpdate()`. `markBannersStarted` waits for the first banner `loaded` event (T020). No `prepare` from
   any other screen.
-- [ ] T033 [US1] Run quickstart M1–M5, M13 (SC-003: 10 cold launches with ads off and 10 with ads on, median
+- [X] T033 [US1] Run quickstart M1–M5, M13 (SC-003: 10 cold launches with ads off and 10 with ads on, median
   difference ≤ 100 ms) and M14 (no request to Google ad hosts with the switch off or before the threshold) on the
   reference phone; record the screen at 60 fps for M3. Note the results in `specs/023-mobile-ads/m0-results.md` under
   "US1". The Now playing bar part of M1 waits for spec 022 US4 (see Dependencies).
@@ -427,7 +427,7 @@ the content.
   the reader starts opening a book, the opening waits for the form's answer: the form is modal and on top.
 
   Document this in a comment in `adsStore.ts` and check it in M6.
-- [ ] T038 [US2] Run quickstart M6 and M7 on the reference phone. Note the results under "US2" in
+- [X] T038 [US2] Run quickstart M6 and M7 on the reference phone. Note the results under "US2" in
   `specs/023-mobile-ads/m0-results.md`.
 
 **Checkpoint**: US1 + US2 = the MVP (banner with valid consent).
@@ -513,7 +513,7 @@ the content.
 - [X] T044 [US3] Preload on the Library. In `APP/hooks/app/adsStore.ts`, when `screen === 'libraryHub' |
   'collectionsList' | 'collectionPage'` and `shouldPreload(...)` is true, call `preloadInterstitial()` at most once per
   Library visit. Start `adBreakTracker` from the store's `start()` (phone only).
-- [ ] T045 [US3] Run quickstart M9, M10 and M11 on the reference phone. Note the results under "US3".
+- [X] T045 [US3] Run quickstart M9, M10 and M11 on the reference phone. Note the results under "US3".
 
 **Checkpoint**: US1–US3 work; SC-005 can be measured.
 
@@ -547,7 +547,7 @@ clock back → still nothing early. After the threshold → US2, then US1.
   - add foreground time with a 30 s ticker while visible (each tick clamped by `addForegroundTime`).
 
   Add a short comment that cites FR-017 / FR-005.
-- [ ] T048 [US4] Run quickstart M8 on the reference phone (real policy, a fresh install, the device clock moved back
+- [X] T048 [US4] Run quickstart M8 on the reference phone (real policy, a fresh install, the device clock moved back
   and forward). Note the results under "US4".
 
 ---
@@ -572,7 +572,7 @@ to `ads.config.json` later is enough. Android is never blocked.
 
   Add a section "Ads (spec 023)" to `specs/008-shared-core-architecture/ios-readiness.md` listing what follows the rules
   by reading the code and what M12 must confirm on a Mac.
-- [ ] T051 [US5] Android release build check: `ads.config.json` locally filled with Android ids only and `enabled:
+- [X] T051 [US5] Android release build check: `ads.config.json` locally filled with Android ids only and `enabled:
   true` (uncommitted), `npx expo prebuild` + a release build. Confirm that it builds, that the manifest has the real
   Android app id and that the iOS side is untouched. Record the result under "US5" in `specs/023-mobile-ads/m0-results.md`. M12 itself stays open until a Mac
   is available.

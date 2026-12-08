@@ -1,5 +1,7 @@
 import { useId, useState } from 'react'
 import { useIsOnline } from '../../../../hooks/app/connectivityStore'
+import { useImportQueueStore } from '../../../../hooks/library/importQueueStore'
+import { progressPercent as jobPercent } from '@core'
 import type { Translator } from '@core'
 import { TransText, useFormat, useT } from '../../../../i18n'
 import {
@@ -156,15 +158,11 @@ export type CloudSourcesHubProps = {
   onFolderPathChange: (value: string) => void
   isConnecting: boolean
   isSyncing: boolean
-  downloadingId: string | null
-  /** Byte progress for `downloadingId`'s in-flight download, or null when unknown/idle. */
-  downloadProgress?: { receivedBytes: number; totalBytes: number | null } | null
   onConnect: () => void
   onDisconnect: () => void
   onSync: () => void
+  /** Spec 021: queues the file (the import queue downloads it, online or once back online). */
   onDownload: (entry: ExternalCatalogEntry) => void
-  /** Abort the in-flight download of `entry`. */
-  onCancelDownload: (entry: ExternalCatalogEntry) => void
   /** Local library, used to tell which catalog entries are already downloaded. */
   books: LibraryBook[]
   onOpenBook: (bookId: string) => void
@@ -188,13 +186,10 @@ export function CloudSourcesHub({
   onFolderPathChange,
   isConnecting,
   isSyncing,
-  downloadingId,
-  downloadProgress,
   onConnect,
   onDisconnect,
   onSync,
   onDownload,
-  onCancelDownload,
   books,
   onOpenBook,
 }: CloudSourcesHubProps) {
@@ -208,6 +203,15 @@ export function CloudSourcesHub({
       .map((b) => [`${b.sourceProvider}:${b.externalId}`, b.id]),
   )
   const isLinked = info.status === 'linked'
+  // Spec 021 (research R5): this provider's files waiting / downloading in the import queue, by file id.
+  const queueJobs = useImportQueueStore((s) => s.queue.jobs)
+  const queuedByExternalId = new Map(
+    queueJobs.flatMap((job) =>
+      (job.state === 'waiting' || job.state === 'running') && job.source.kind === 'cloud' && job.source.provider === provider
+        ? [[job.source.externalId, job] as const]
+        : [],
+    ),
+  )
   // Spec 021 (FR-003 / FR-009): offline, a linked account stays linked; Link and Sync now wait for the connection; a
   // list already on screen stays (marked as possibly out of date). Lists are never restored from storage.
   const online = useIsOnline()
@@ -382,16 +386,11 @@ export function CloudSourcesHub({
                 const downloadedBookId = downloadedByExternalId.get(key)
                 const size =
                   entry.fileSizeBytes != null && entry.fileSizeBytes >= 0 ? format.bytes(entry.fileSizeBytes) : undefined
-                const isDownloading = downloadingId === entry.externalId
-                const progressTotal = downloadProgress?.totalBytes
-                const progressPercent =
-                  isDownloading && progressTotal && progressTotal > 0
-                    ? (downloadProgress.receivedBytes / progressTotal) * 100
-                    : null
+                const queued = queuedByExternalId.get(entry.externalId) ?? null
+                const isDownloading = queued?.state === 'running'
+                const progressPercent = queued && isDownloading ? jobPercent(queued) : null
                 const receivedLabel =
-                  isDownloading && downloadProgress
-                    ? format.bytes(downloadProgress.receivedBytes)
-                    : undefined
+                  queued && isDownloading && queued.progress ? format.bytes(queued.progress.done) : undefined
                 return (
                   <li
                     key={entry.externalId}
@@ -419,7 +418,7 @@ export function CloudSourcesHub({
                         <button
                           type="button"
                           className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-lib-border bg-transparent px-2.5 text-[11px] font-semibold text-lib-muted transition-colors hover:bg-white/5 hover:text-lib-text-strong disabled:cursor-not-allowed disabled:opacity-60"
-                          disabled={isDownloading || downloadingId !== null}
+                          disabled={queued !== null}
                           onClick={() => onDownload(entry)}
                         >
                           {isDownloading ? (
@@ -429,6 +428,8 @@ export function CloudSourcesHub({
                                 ? t('library.cloud.downloadingBytes', { received: receivedLabel })
                                 : t('library.cloud.downloading')}
                             </>
+                          ) : queued ? (
+                            t('import.queue.placeholder.waiting')
                           ) : (
                             <>
                               <CloudIcon className="size-3.5" />
@@ -436,12 +437,12 @@ export function CloudSourcesHub({
                             </>
                           )}
                         </button>
-                        {isDownloading ? (
+                        {queued ? (
                           <button
                             type="button"
                             className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md border-none bg-transparent px-2 text-[11px] font-semibold text-lib-faint transition-colors hover:bg-white/5 hover:text-lib-text-strong"
                             aria-label={t('library.cloud.cancelDownloadAria', { title: entry.title })}
-                            onClick={() => onCancelDownload(entry)}
+                            onClick={() => useImportQueueStore.getState().cancel(queued.id)}
                           >
                             {t('common.actions.cancel')}
                           </button>

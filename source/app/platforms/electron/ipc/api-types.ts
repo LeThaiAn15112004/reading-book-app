@@ -317,6 +317,8 @@ export interface CloudDownloadResult {
   bookId: string | null
   errorCode?: ImportErrorCode
   errorMessage?: string
+  /** Spec 021: with `errorCode: 'offline'`, whether the download had started (counts as an attempt). */
+  downloadStarted?: boolean
 }
 
 /** Streamed byte progress for one in-flight cloud download (main → renderer). */
@@ -1233,8 +1235,8 @@ export interface DesktopApi {
     reportFailure(kind: ConnectivityFailureKindDto): Promise<ConnectivityReportResultDto>
   }
   /**
-   * Spec 016 (FR-013b): the phone keeps its unfinished import jobs across launches; Desktop has no such group
-   * (its queue is session-only), so it is optional.
+   * Spec 016 (FR-013b): the phone keeps its unfinished import jobs across launches. Spec 021 (FR-013): Desktop has
+   * it too, for its URL / cloud jobs only (`importQueue:load` / `save`). Optional: the mini-player window has none.
    */
   importQueue?: {
     load(): Promise<QueueSnapshot | null>
@@ -1352,8 +1354,11 @@ export interface DesktopApi {
     cancelJob(input: { jobId: string }): Promise<CancelImportJobResultDto>
     /** Spec 017 (US4): forget picks of waiting jobs that were cancelled / dismissed / cleared (unknown ids ignored). */
     releasePicks(input: { pickIds: string[] }): Promise<{ ok: true; released: number }>
-    /** Spec 016: running / waiting counts for the quit confirmation (Desktop; the phone ignores it). */
-    reportActivity(input: { running: number; waiting: number }): Promise<OkResult>
+    /**
+     * Spec 016: running / waiting counts for the quit confirmation (Desktop; the phone ignores it). Spec 021: `network`
+     * = how many of them are URL / cloud imports (kept, not cancelled, on Quit).
+     */
+    reportActivity(input: { running: number; waiting: number; network?: number }): Promise<OkResult>
     /** Spec 016: Main asks the renderer to cancel every import before a confirmed quit. Returns unsubscribe. */
     onCancelAll(handler: () => void): () => void
   }

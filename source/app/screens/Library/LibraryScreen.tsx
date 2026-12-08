@@ -185,13 +185,10 @@ export function LibraryScreen() {
             onFolderPathChange={(value) => cloudSources.setFolderPath(view.provider, value)}
             isConnecting={cloudSources.connectingProvider === view.provider}
             isSyncing={cloudSources.syncingProvider === view.provider}
-            downloadingId={cloudSources.downloadingId}
-            downloadProgress={cloudSources.downloadProgress}
             onConnect={() => cloudSources.connect(view.provider)}
             onDisconnect={() => cloudSources.disconnect(view.provider)}
             onSync={() => cloudSources.sync(view.provider)}
-            onDownload={(entry) => void cloudSources.download(view.provider, entry)}
-            onCancelDownload={cloudSources.cancelDownload}
+            onDownload={(entry) => cloudSources.download(view.provider, entry)}
             books={bookList}
             onOpenBook={openReader}
           />

@@ -43,6 +43,13 @@ export const vi = {
     quitConfirm: {
       title: 'Vẫn đang nhập sách',
       message: { other: 'Còn {count} lượt nhập đang chạy hoặc đang chờ. Thoát và hủy các lượt nhập này?' },
+      networkOnly: {
+        other: '{count} cuốn sách đang chờ kết nối — việc tải cần kết nối internet — sẽ tiếp tục vào lần mở Readmate tiếp theo',
+      },
+      networkMixed: {
+        other:
+          '{count} lượt nhập sẽ bị hủy, {network} cuốn đang chờ kết nối được giữ lại — việc tải cần kết nối internet — sẽ tiếp tục vào lần mở Readmate tiếp theo',
+      },
       quit: 'Thoát',
       cancel: 'Hủy',
     },
@@ -100,6 +107,8 @@ export const vi = {
     unknownFormat: 'Không rõ định dạng tệp.',
     prepareFailed: 'Không chuẩn bị được việc tải xuống.',
     unknownProvider: 'Không rõ nhà cung cấp đám mây.',
+    downloadFailed: 'Không tải được “{title}”.',
+    importFailed: 'Không nhập được “{title}”.',
   },
   search: {
     invalid: 'Yêu cầu tìm kiếm không hợp lệ.',

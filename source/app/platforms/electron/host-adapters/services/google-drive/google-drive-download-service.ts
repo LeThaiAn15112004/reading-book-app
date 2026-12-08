@@ -1,6 +1,7 @@
 import { GOOGLE_DRIVE_API_BASE, type GoogleDriveDownloadResult, type GoogleDriveFileMetadata } from './types.js';
 import { GoogleDriveFileService, detectBookFormat } from './google-drive-file-service.js';
 import { readResponseBodyWithProgress, type DownloadProgressListener } from '../download-progress.js';
+import { defaultCloudDownloadFetch, type CloudDownloadFetch } from '../download-fetch.js';
 
 export interface GoogleDriveDownloadOptions {
   /**
@@ -10,6 +11,8 @@ export interface GoogleDriveDownloadOptions {
   fetchMetadata?: boolean;
   /** Called with cumulative bytes received as the binary content streams in. */
   onProgress?: DownloadProgressListener;
+  /** Spec 021: the caller's cancel (aborts the request and the body read). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -32,9 +35,12 @@ export class GoogleDriveTokenExpiredError extends Error {
  */
 export class GoogleDriveDownloadService {
   private readonly fileService: GoogleDriveFileService;
+  private readonly fetchImpl: CloudDownloadFetch;
 
-  constructor() {
+  /** Spec 021: `fetchImpl` (the file's bytes) defaults to the guarded fetch (FR-004 limits). */
+  constructor(options: { fetchImpl?: CloudDownloadFetch } = {}) {
     this.fileService = new GoogleDriveFileService();
+    this.fetchImpl = options.fetchImpl ?? defaultCloudDownloadFetch;
   }
 
   /**
@@ -81,11 +87,12 @@ export class GoogleDriveDownloadService {
     const downloadUrl = new URL(`${GOOGLE_DRIVE_API_BASE}/files/${encodeURIComponent(fileId)}`);
     downloadUrl.searchParams.set('alt', 'media');
 
-    const response = await fetch(downloadUrl.toString(), {
+    const response = await this.fetchImpl(downloadUrl.toString(), {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
+      ...(options?.signal ? { signal: options.signal } : {}),
     });
 
     if (!response.ok) {
@@ -131,12 +138,13 @@ export class GoogleDriveDownloadService {
     fileId: string,
     localPath: string,
     onProgress?: DownloadProgressListener,
+    signal?: AbortSignal,
   ): Promise<GoogleDriveFileMetadata> {
     if (!localPath?.trim()) {
       throw new Error('GoogleDriveDownloadService: localPath is required.');
     }
 
-    const result = await this.downloadFile(accessToken, fileId, { onProgress });
+    const result = await this.downloadFile(accessToken, fileId, { onProgress, signal });
     const buffer = Buffer.from(result.data);
 
     // Dynamic import so the module doesn't break in browser builds

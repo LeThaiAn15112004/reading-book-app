@@ -9,6 +9,7 @@
  * Every function returns a NEW queue (or the same object when nothing changes). No I/O, no clock: `now` is passed.
  */
 import type { MessageRef } from '../i18n/translate.js'
+import { MAX_DOWNLOAD_ATTEMPTS } from '../config/network.js'
 
 /** `verifying` (spec 022): the phone plays an imported audiobook briefly to prove it plays. */
 export type ImportStep = 'downloading' | 'copying' | 'checking' | 'verifying' | 'reading' | 'saving'
@@ -19,8 +20,23 @@ export type ImportJobState = 'waiting' | 'running' | 'done' | 'duplicate' | 'fai
 export type ImportJobSource =
   | { kind: 'pick'; pickId: string }
   | { kind: 'url'; url: string }
-  | { kind: 'cloud'; provider: string; externalId: string }
+  | {
+      /**
+       * Spec 021 (research R5): everything Main needs to download the file again without the panel's catalogue entry —
+       * never a token or a local path. `remoteRef` is Dropbox's file path (its download address is not derived from
+       * `externalId`).
+       */
+      kind: 'cloud'
+      provider: CloudImportProvider
+      externalId: string
+      title: string
+      formatHint: string
+      remoteRef?: string
+      sizeBytes?: number | null
+    }
   | { kind: 'zip'; selection: unknown }
+
+export type CloudImportProvider = 'google_drive' | 'dropbox' | 'onedrive'
 
 /** A message from a host (already in the interface language) or a catalogue reference. */
 export type ImportMessage = string | MessageRef
@@ -44,6 +60,8 @@ export type ImportJob = {
   bookId: string | null
   error: ImportJobError | null
   queuedAt: number
+  /** Spec 021: download attempts that actually started (0 – `MAX_DOWNLOAD_ATTEMPTS`); a new job / Try again → 0. */
+  attempts: number
 }
 
 type BatchOutcome = { state: ImportJobState; name: string; bookId: string | null; message: ImportMessage | null }
@@ -79,9 +97,27 @@ export type ImportJobOutcome =
   | { kind: 'failed'; error: { code: string; message: ImportMessage } }
   | { kind: 'cancelled' }
   | { kind: 'interrupted'; error: { code: string; message: ImportMessage } }
+  /**
+   * Spec 021: a URL / cloud download had no connection. Back to `waiting`; `started` (the download had begun) counts an
+   * attempt; the last allowed attempt ends the job `failed` `connection_dropped`.
+   */
+  | { kind: 'connection-lost'; started: boolean }
 
-/** data-model.md: retryable — network, timeout, http, interrupted, file_changed, save_failed, no_space. */
-const RETRYABLE = new Set(['network', 'timeout', 'http', 'http_status', 'interrupted', 'file_changed', 'save_failed', 'no_space'])
+/**
+ * data-model.md: retryable — network, timeout, http, interrupted, file_changed, save_failed, no_space; spec 021:
+ * connection_dropped (the connection kept dropping). `server_unreachable` and `cloud_account_unlinked` are not.
+ */
+const RETRYABLE = new Set([
+  'network',
+  'timeout',
+  'http',
+  'http_status',
+  'interrupted',
+  'file_changed',
+  'save_failed',
+  'no_space',
+  'connection_dropped',
+])
 
 export function isRetryableImportError(code: string): boolean {
   return RETRYABLE.has(code)
@@ -143,6 +179,7 @@ export function enqueueJobs(
     bookId: null,
     error: item.failed ? { ...item.failed, retryable: isRetryableImportError(item.failed.code) } : null,
     queuedAt: options.now,
+    attempts: 0,
   }))
   let next: ImportQueue = { ...queue, jobs: [...queue.jobs, ...added] }
   if (batchId) {
@@ -158,10 +195,30 @@ export function enqueueJobs(
   return next
 }
 
-/** The job to run now: the oldest waiting one, and none while a job runs. */
-export function nextToRun(queue: ImportQueue): ImportJob | undefined {
+/** Spec 021: the sources that need an internet connection to run. */
+export function needsNetwork(source: ImportJobSource): boolean {
+  return source.kind === 'url' || source.kind === 'cloud'
+}
+
+/**
+ * The job to run now: the oldest waiting one, and none while a job runs. Spec 021 (FR-006): offline, `url` / `cloud`
+ * jobs are skipped (they keep their order), so a local file behind them runs at once.
+ */
+export function nextToRun(queue: ImportQueue, options: { online: boolean } = { online: true }): ImportJob | undefined {
   if (queue.jobs.some((j) => j.state === 'running')) return undefined
-  return queue.jobs.find((j) => j.state === 'waiting')
+  return queue.jobs.find((j) => j.state === 'waiting' && (options.online || !needsNetwork(j.source)))
+}
+
+export type ImportJobView = ImportJobState | 'waiting-for-connection'
+
+/** Spec 021: what a job shows — "Waiting for connection" is a view of a waiting network job while offline, not a state. */
+export function jobView(job: Pick<ImportJob, 'state' | 'source'>, options: { online: boolean }): ImportJobView {
+  return job.state === 'waiting' && !options.online && needsNetwork(job.source) ? 'waiting-for-connection' : job.state
+}
+
+/** The message of a network job that ran out of download attempts. */
+export function connectionDroppedMessage(name: string): MessageRef {
+  return { key: 'network.queue.connectionDropped', params: { name } }
 }
 
 function firstStep(source: ImportJobSource): ImportStep {
@@ -217,6 +274,17 @@ export function finishJob(queue: ImportQueue, id: string, outcome: ImportJobOutc
       case 'interrupted':
         finished = { ...base, state: 'interrupted', error: { ...outcome.error, retryable: true } }
         break
+      case 'connection-lost': {
+        const attempts = Math.min(MAX_DOWNLOAD_ATTEMPTS, job.attempts + (outcome.started ? 1 : 0))
+        if (attempts < MAX_DOWNLOAD_ATTEMPTS) return { ...base, state: 'waiting', progress: null, error: null, attempts }
+        finished = {
+          ...base,
+          state: 'failed',
+          attempts,
+          error: { code: 'connection_dropped', message: connectionDroppedMessage(job.name), retryable: true },
+        }
+        break
+      }
     }
     return finished
   })
@@ -253,6 +321,7 @@ export function retryJob(queue: ImportQueue, id: string, newId: string, now: num
     bookId: null,
     error: null,
     queuedAt: now,
+    attempts: 0,
   }
   let batches = queue.batches
   if (job.batchId && batches[job.batchId]) {
@@ -339,6 +408,8 @@ export type ImportPlaceholder = {
   state: 'waiting' | 'running'
   step: ImportStep | null
   percent: number | null
+  /** Spec 021: a URL / cloud job (shown "Waiting for connection" while waiting offline). */
+  network: boolean
 }
 
 /** FR-010: what the Library shows for jobs still to finish (running first, then waiting in order). */
@@ -351,6 +422,7 @@ export function placeholdersOf(queue: ImportQueue): ImportPlaceholder[] {
     state: j.state as 'waiting' | 'running',
     step: j.state === 'running' ? j.step : null,
     percent: j.state === 'running' ? progressPercent(j) : null,
+    network: needsNetwork(j.source),
   }))
 }
 
@@ -379,18 +451,27 @@ export function importedLeadCount(visibleBookIds: readonly string[], imported: R
   return n
 }
 
-/** FR-013a: what the quit guard asks about. */
-export function activityOf(queue: ImportQueue): { running: number; waiting: number } {
+/**
+ * FR-013a: what the quit guard asks about. Spec 021: `network` = the running + waiting URL / cloud jobs (the quit
+ * message names them apart; the connection notice counts them).
+ */
+export function activityOf(queue: ImportQueue): { running: number; waiting: number; network: number } {
   let running = 0
   let waiting = 0
+  let network = 0
   for (const j of queue.jobs) {
     if (j.state === 'running') running += 1
     else if (j.state === 'waiting') waiting += 1
+    else continue
+    if (needsNetwork(j.source)) network += 1
   }
-  return { running, waiting }
+  return { running, waiting, network }
 }
 
-export type QueueSnapshotJob = Pick<ImportJob, 'id' | 'batchId' | 'source' | 'name' | 'sizeBytes' | 'state' | 'queuedAt'>
+/** Spec 021: `attempts` is optional so older snapshots (spec 016) still read; missing → 0. */
+export type QueueSnapshotJob = Pick<ImportJob, 'id' | 'batchId' | 'source' | 'name' | 'sizeBytes' | 'state' | 'queuedAt'> & {
+  attempts?: number
+}
 
 export type QueueSnapshot = { version: 1; jobs: QueueSnapshotJob[] }
 
@@ -402,31 +483,54 @@ export function toQueueSnapshot(queue: ImportQueue): QueueSnapshot {
     version: 1,
     jobs: queue.jobs
       .filter((j) => KEPT_IN_SNAPSHOT.has(j.state))
-      .map(({ id, batchId, source, name, sizeBytes, state, queuedAt }) => ({ id, batchId, source, name, sizeBytes, state, queuedAt })),
+      .map(({ id, batchId, source, name, sizeBytes, state, queuedAt, attempts }) => ({
+        id,
+        batchId,
+        source,
+        name,
+        sizeBytes,
+        state,
+        queuedAt,
+        attempts,
+      })),
   }
 }
 
 /** The interrupted message every restored running job gets (`import.queue.interrupted`). */
 export const INTERRUPTED_MESSAGE: MessageRef = { key: 'import.queue.interrupted' }
 
-/** After a relaunch: a job that was running is "Interrupted" (Try again); waiting jobs continue in order. */
+function restoredAttempts(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) ? Math.max(0, Math.min(MAX_DOWNLOAD_ATTEMPTS, value)) : 0
+}
+
+/**
+ * After a relaunch: a job that was running is "Interrupted" (Try again); waiting jobs continue in order. Spec 021
+ * (research R6): a URL / cloud job that was running comes back `waiting` with its attempts (its partial download was
+ * removed by the startup sweep); a failed one that ran out of attempts is `connection_dropped` again.
+ */
 export function fromQueueSnapshot(snapshot: QueueSnapshot | null | undefined): ImportQueue {
   if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.jobs)) return emptyImportQueue()
   const jobs: ImportJob[] = snapshot.jobs.map((s) => {
-    const wasRunning = s.state === 'running' || s.state === 'interrupted'
+    const attempts = restoredAttempts(s.attempts)
+    const network = needsNetwork(s.source)
+    const wasRunning = (s.state === 'running' && !network) || s.state === 'interrupted'
+    const failed = s.state === 'failed'
     return {
       ...s,
       batchId: null, // batches are session-only: a relaunch starts a fresh summary
-      state: wasRunning ? 'interrupted' : s.state === 'failed' ? 'failed' : 'waiting',
+      state: wasRunning ? 'interrupted' : failed ? 'failed' : 'waiting',
       step: null,
       stepStartedAt: null,
       progress: null,
       cancelRequested: false,
       bookId: null,
+      attempts,
       error: wasRunning
         ? { code: 'interrupted', message: INTERRUPTED_MESSAGE, retryable: true }
-        : s.state === 'failed'
-          ? { code: 'save_failed', message: INTERRUPTED_MESSAGE, retryable: true }
+        : failed
+          ? network && attempts >= MAX_DOWNLOAD_ATTEMPTS
+            ? { code: 'connection_dropped', message: connectionDroppedMessage(s.name), retryable: true }
+            : { code: 'save_failed', message: INTERRUPTED_MESSAGE, retryable: true }
           : null,
     }
   })

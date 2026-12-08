@@ -459,6 +459,7 @@ export {
   type NetworkFailureKind,
   type NetworkVerdict,
 } from './network-failure.js'
+export { noticeFor, type ConnectivityChange } from './connectivity-notice.js'
 // Spec 020-7: Translate on the phone
 export {
   DOWNLOAD_SPACE_MARGIN_BYTES,

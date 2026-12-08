@@ -260,3 +260,53 @@
   box-shadow: var(--lib-overlay-shadow, 0 12px 32px rgba(0, 0, 0, 0.3));
   text-align: center;
 }
+
+/* Spec 021 (FR-011, FR-015): the connection notice — one short line at the top centre, never takes focus. */
+.connectivity-notice-region {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 160;
+  width: min(440px, calc(100% - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.connectivity-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--lib-border);
+  border-radius: 12px;
+  background: var(--lib-surface-strong);
+  padding: 8px 8px 8px 14px;
+  color: var(--lib-text-strong);
+  box-shadow: var(--lib-overlay-shadow, 0 20px 48px rgba(0, 0, 0, 0.35));
+  pointer-events: auto;
+}
+.connectivity-notice-text {
+  margin: 0;
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.connectivity-notice-close {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lib-muted);
+  cursor: pointer;
+}
+.connectivity-notice-close:hover {
+  background: var(--lib-surface-hover);
+  color: var(--lib-text-strong);
+}
+[data-mobile-host] .connectivity-notice-close {
+  width: 44px;
+  height: 44px;
+}

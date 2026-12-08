@@ -10,6 +10,7 @@ import type {
 import { CompositeExternalLibraryConnector } from '../../platforms/electron/host-adapters/external-libraries/composite-connector.js';
 import { setConnectorLanguage } from '../../platforms/electron/host-adapters/external-libraries/connector-language.js';
 import { getUiLanguage, useUiLanguage } from '../../i18n';
+import { registerLinkedProviderCheck } from '../library/importQueueStore';
 import {
   getAllExternalLibrariesStatus,
   linkExternalLibrary,
@@ -26,6 +27,15 @@ function getSharedConnector(): ExternalLibraryConnector {
     defaultConnectorInstance = new CompositeExternalLibraryConnector();
   }
   return defaultConnectorInstance;
+}
+
+/**
+ * Spec 021 (research R5): tells the import queue whether a provider is still linked, so a cloud job restored after a
+ * relaunch can fail as "link your account again" instead of downloading. Registered once at app start (Desktop); the
+ * queue store itself never imports the cloud connector (R11).
+ */
+export function registerCloudLinkCheck(): void {
+  registerLinkedProviderCheck(async (provider) => (await getSharedConnector().getProviderInfo(provider)).status === 'linked');
 }
 
 export interface UseLinkedLibrariesOptions {

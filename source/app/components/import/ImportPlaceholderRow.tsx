@@ -1,5 +1,6 @@
 import type { ImportPlaceholder } from '@core'
 import { useT } from '../../i18n'
+import { useIsOnline } from '../../hooks/app/connectivityStore'
 import { placeholderStatus } from './importQueueText'
 
 /** Columns of the Desktop Library table (`LibraryBookTable`): a placeholder row spans them all. */
@@ -11,7 +12,8 @@ const TABLE_COLUMNS = 8
  */
 export function ImportPlaceholderRow({ placeholder, as }: { placeholder: ImportPlaceholder; as: 'li' | 'tr' }) {
   const t = useT()
-  const status = placeholderStatus(t, placeholder)
+  const online = useIsOnline()
+  const status = placeholderStatus(t, placeholder, online)
   const label = t('import.queue.placeholder.label', { name: placeholder.name })
   const content = (
     <div className="import-placeholder-row">

@@ -137,7 +137,6 @@ export function useLibraryScreen() {
     progress,
     canCancel,
     conflict,
-    showConflict,
     urlDialog,
     closeUrlDialog,
     handleFromDevice,
@@ -165,12 +164,8 @@ export function useLibraryScreen() {
       useLibraryBrowseStore.getState().setFilter(filter === 'to-read' ? 'not-started' : filter),
   })
 
-  const cloudSources = useCloudSources({
-    showToast,
-    onDownloaded: refreshLibrary,
-    onDuplicate: showConflict,
-    onOpenBook: openReader,
-  })
+  // Spec 021: cloud files are downloaded by the import queue, which adds the book and reports duplicates itself.
+  const cloudSources = useCloudSources({ showToast })
 
   // An audiobook ZIP import finished (its dialog lives outside this hook): reload the list once per success.
   const zipImportedNonce = useZipImportStore((s) => s.importedNonce)

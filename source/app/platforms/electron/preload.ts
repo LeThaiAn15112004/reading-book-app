@@ -8,6 +8,7 @@ import {
   CloudChannels,
   ConnectivityChannels,
   ImportChannels,
+  ImportQueueChannels,
   LibraryChannels,
   MiniPlayerChannels,
   NotificationChannels,
@@ -158,6 +159,11 @@ const api: DesktopApi = {
         ipcRenderer.removeListener(ImportChannels.cancelAll, listener)
       }
     },
+  },
+  // Spec 021 (FR-013): the URL / cloud import jobs kept across launches (the phone has the same group).
+  importQueue: {
+    load: () => ipcRenderer.invoke(ImportQueueChannels.load),
+    save: (snapshot) => ipcRenderer.invoke(ImportQueueChannels.save, snapshot),
   },
   attachments: {
     list: (bookId) => ipcRenderer.invoke(AttachmentChannels.list, bookId),

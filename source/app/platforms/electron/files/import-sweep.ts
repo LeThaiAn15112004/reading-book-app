@@ -5,6 +5,11 @@
  *     importer's own sweep);
  *   - `{userData}/covers/*` files no `books.cover_path` references;
  *   - download temp folders `{tmp}/reading-book-*` older than one hour.
+ * Spec 021 (FR-007, SC-002, research R8) adds what a lost connection, quit or crash may leave of a download:
+ *   - URL download temp files `{tmp}/rb-import-*` older than one hour (the OS temp folder may be shared);
+ *   - speech-model download folders `{userData}/transcription-models/.partial-*`, at once (only this app writes there);
+ *   - transformers.js writes in progress `{userData}/models/**` + `*.tmp.*` files, at once. Nothing else under
+ *     `models/` is touched.
  * A referenced book's file lives outside these folders and is never looked at.
  */
 import fsp from 'node:fs/promises'
@@ -14,12 +19,30 @@ import { getDatabase } from '../persistence/db'
 import { getBooksSandboxPath, getCoversPath } from './sandbox'
 
 const TEMP_PREFIX = 'reading-book-'
+/** Spec 021: the URL fetcher's temp file (`http-url-fetcher.ts`). */
+const URL_TEMP_FILE_PREFIX = 'rb-import-'
+/** Spec 021: the speech-model manager's download folder (`transcription/model-manager.ts`). */
+const SPEECH_PARTIAL_PREFIX = '.partial-'
+/** Spec 021: a transformers.js file still being written (`<name>.tmp.<random>`). */
+const MODEL_TEMP_RE = /\.tmp\./
+/** How deep the translation models folder is walked (`models/<org>/<model>/onnx/<file>` is 4). */
+const MODEL_WALK_DEPTH = 8
 const TEMP_MAX_AGE_MS = 60 * 60 * 1000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const norm = (p: string) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p))
 
-export type SweepReport = { bookDirs: number; covers: number; tempDirs: number }
+export type SweepReport = {
+  bookDirs: number
+  covers: number
+  tempDirs: number
+  /** Spec 021: `{tmp}/rb-import-*` files. */
+  tempFiles: number
+  /** Spec 021: `transcription-models/.partial-*` folders. */
+  speechPartials: number
+  /** Spec 021: `models/**` `*.tmp.*` files. */
+  modelTempFiles: number
+}
 
 export type SweepSources = {
   /** `books.file_path` and `books.cover_path` of every row. */
@@ -27,7 +50,29 @@ export type SweepSources = {
   booksDir: string
   coversDir: string
   tempDir: string
+  /** Spec 021: `{userData}/transcription-models`. */
+  transcriptionModelsDir: string
+  /** Spec 021: `{userData}/models` (translation models). */
+  translationModelsDir: string
   now: number
+}
+
+/** Spec 021: removes `*.tmp.*` files under `dir` (walks folders only, never follows links, bounded depth). */
+async function removeModelTempFiles(dir: string, depth: number): Promise<number> {
+  if (depth < 0) return 0
+  let removed = 0
+  const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) removed += await removeModelTempFiles(full, depth - 1)
+    else if (entry.isFile() && MODEL_TEMP_RE.test(entry.name)) {
+      await fsp.rm(full, { force: true }).then(
+        () => (removed += 1),
+        () => {},
+      )
+    }
+  }
+  return removed
 }
 
 export async function sweepImportLeftovers(sources?: Partial<SweepSources>): Promise<SweepReport> {
@@ -39,10 +84,12 @@ export async function sweepImportLeftovers(sources?: Partial<SweepSources>): Pro
     booksDir: getBooksSandboxPath(),
     coversDir: getCoversPath(),
     tempDir: os.tmpdir(),
+    transcriptionModelsDir: path.join(path.dirname(getBooksSandboxPath()), 'transcription-models'),
+    translationModelsDir: path.join(path.dirname(getBooksSandboxPath()), 'models'),
     now: Date.now(),
     ...sources,
   }
-  const report: SweepReport = { bookDirs: 0, covers: 0, tempDirs: 0 }
+  const report: SweepReport = { bookDirs: 0, covers: 0, tempDirs: 0, tempFiles: 0, speechPartials: 0, modelTempFiles: 0 }
   let rows: { filePath: string | null; coverPath: string | null }[]
   try {
     rows = s.rows()
@@ -77,14 +124,36 @@ export async function sweepImportLeftovers(sources?: Partial<SweepSources>): Pro
   }
 
   for (const name of await fsp.readdir(s.tempDir).catch(() => [] as string[])) {
-    if (!name.startsWith(TEMP_PREFIX)) continue
-    const dir = path.join(s.tempDir, name)
-    const info = await fsp.stat(dir).catch(() => null)
-    if (!info?.isDirectory() || s.now - info.mtimeMs < TEMP_MAX_AGE_MS) continue
+    if (name.startsWith(TEMP_PREFIX)) {
+      const dir = path.join(s.tempDir, name)
+      const info = await fsp.stat(dir).catch(() => null)
+      if (!info?.isDirectory() || s.now - info.mtimeMs < TEMP_MAX_AGE_MS) continue
+      await fsp.rm(dir, { recursive: true, force: true }).then(
+        () => (report.tempDirs += 1),
+        () => {},
+      )
+    } else if (name.startsWith(URL_TEMP_FILE_PREFIX)) {
+      const file = path.join(s.tempDir, name)
+      const info = await fsp.lstat(file).catch(() => null)
+      if (!info?.isFile() || s.now - info.mtimeMs < TEMP_MAX_AGE_MS) continue
+      await fsp.rm(file, { force: true }).then(
+        () => (report.tempFiles += 1),
+        () => {},
+      )
+    }
+  }
+
+  for (const name of await fsp.readdir(s.transcriptionModelsDir).catch(() => [] as string[])) {
+    if (!name.startsWith(SPEECH_PARTIAL_PREFIX)) continue
+    const dir = path.join(s.transcriptionModelsDir, name)
+    const info = await fsp.lstat(dir).catch(() => null)
+    if (!info?.isDirectory()) continue
     await fsp.rm(dir, { recursive: true, force: true }).then(
-      () => (report.tempDirs += 1),
+      () => (report.speechPartials += 1),
       () => {},
     )
   }
+
+  report.modelTempFiles = await removeModelTempFiles(s.translationModelsDir, MODEL_WALK_DEPTH)
   return report
 }

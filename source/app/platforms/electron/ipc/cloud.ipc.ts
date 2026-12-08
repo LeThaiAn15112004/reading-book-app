@@ -37,7 +37,11 @@ import { sanitizeFilename } from '../files/metadata-filename'
 import { openGoogleOAuthViaLoopback } from '../oauth/google-loopback-server'
 import { getLibraryStore } from '../persistence/sqlite-library-store'
 import { SafeStorageTokenStore } from '../security/token-vault'
-import { DOWNLOAD_IDLE_TIMEOUT_MS } from '../adapters/http-url-fetcher'
+import { guardedFetch } from '../network/guarded-fetch'
+import { resolveFailure, startEarlyCheck } from '../network/connectivity-monitor'
+import { connectionFailureOf } from '../host-adapters/external-libraries/network-errors.js'
+import type { CloudDownloadFetch } from '../host-adapters/services/download-fetch.js'
+import { isNetworkFailureError } from '@core'
 import { beginCancellable, cancelInFlight, endCancellable } from './import-cancel'
 import {
   cancelledResult,
@@ -93,8 +97,16 @@ interface CloudKit {
     remoteId: string,
     localPath: string,
     onProgress?: DownloadProgressListener,
+    signal?: AbortSignal,
   ): Promise<void>
 }
+
+/**
+ * Spec 021 (research R3, R5): every cloud download goes through the guarded fetch (15 s without a response, 30 s
+ * without data) and starts the reachability check 10 s into a request without headers, like a URL import.
+ */
+const cloudDownloadFetch: CloudDownloadFetch = (input, init) =>
+  guardedFetch(input, init, { onSlowResponse: startEarlyCheck })
 
 function buildGoogleDriveKit(): CloudKit {
   const creds = loadGoogleDriveOAuthCredentials()
@@ -102,7 +114,7 @@ function buildGoogleDriveKit(): CloudKit {
     credentials: creds ? { clientId: creds.clientId, clientSecret: creds.clientSecret } : undefined,
     tokenStore: new SafeStorageTokenStore<GoogleDriveStoredTokens>('google_drive'),
   })
-  const downloadService = new GoogleDriveDownloadService()
+  const downloadService = new GoogleDriveDownloadService({ fetchImpl: cloudDownloadFetch })
   return {
     // Google's Desktop-app OAuth client policy rejects custom URI scheme redirects — this must be
     // the loopback URI caught by `openGoogleOAuthViaLoopback` below, not the shared `REDIRECT_URI`.
@@ -123,8 +135,8 @@ function buildGoogleDriveKit(): CloudKit {
     },
     getValidAccessToken: () => authService.getValidAccessToken(),
     revoke: () => authService.revokeToken(),
-    downloadToFile: async (accessToken, remoteId, localPath, onProgress) => {
-      await downloadService.downloadToFile(accessToken, remoteId, localPath, onProgress)
+    downloadToFile: async (accessToken, remoteId, localPath, onProgress, signal) => {
+      await downloadService.downloadToFile(accessToken, remoteId, localPath, onProgress, signal)
     },
   }
 }
@@ -135,7 +147,7 @@ function buildDropboxKit(): CloudKit {
     credentials: creds ?? undefined,
     tokenStore: new SafeStorageTokenStore<DropboxStoredTokens>('dropbox'),
   })
-  const downloadService = new DropboxDownloadService()
+  const downloadService = new DropboxDownloadService({ fetchImpl: cloudDownloadFetch })
   return {
     getAuthorizationUrl: (state, codeChallenge) =>
       authService.getAuthorizationUrl({
@@ -150,8 +162,8 @@ function buildDropboxKit(): CloudKit {
     },
     getValidAccessToken: () => authService.getValidAccessToken(),
     revoke: () => authService.revokeToken(),
-    downloadToFile: async (accessToken, remoteId, localPath, onProgress) => {
-      await downloadService.downloadToFile(accessToken, remoteId, localPath, onProgress)
+    downloadToFile: async (accessToken, remoteId, localPath, onProgress, signal) => {
+      await downloadService.downloadToFile(accessToken, remoteId, localPath, onProgress, signal)
     },
   }
 }
@@ -167,7 +179,7 @@ function buildOneDriveKit(): CloudKit {
     credentials: { redirectUri: REDIRECT_URI, ...creds },
     tokenStore: new SafeStorageTokenStore<OneDriveStoredTokens>('onedrive'),
   })
-  const downloadService = new OneDriveDownloadService()
+  const downloadService = new OneDriveDownloadService({ fetchImpl: cloudDownloadFetch })
   return {
     getAuthorizationUrl: (state, codeChallenge) =>
       authService.getAuthorizationUrl({ redirectUri: REDIRECT_URI, state, codeChallenge, codeChallengeMethod: 'S256' }),
@@ -176,8 +188,8 @@ function buildOneDriveKit(): CloudKit {
     },
     getValidAccessToken: () => authService.getValidAccessToken(),
     revoke: () => authService.logout(),
-    downloadToFile: async (accessToken, remoteId, localPath, onProgress) => {
-      await downloadService.downloadToFile(accessToken, remoteId, localPath, onProgress)
+    downloadToFile: async (accessToken, remoteId, localPath, onProgress, signal) => {
+      await downloadService.downloadToFile(accessToken, remoteId, localPath, onProgress, signal)
     },
   }
 }
@@ -351,12 +363,13 @@ function progressSenderFor(
   }
 }
 
-type DownloadOutcome = 'done' | 'cancelled' | 'timeout'
+type DownloadOutcome = 'done' | 'cancelled'
 
 /**
- * Runs a provider download and settles early on user cancel (`signal`) or when no bytes arrive
- * for the idle window. Provider SDK downloads cannot be aborted, so an abandoned one keeps running
- * in the background: `settled` resolves once it really finishes, so its temp dir can go then.
+ * Runs a provider download and settles early on user cancel (`signal`). Spec 021: the guarded fetch owns the time
+ * limits (no response / no data), so there is no idle timer here any more; the signal also aborts the request. A
+ * download that does not stop at once keeps running in the background: `settled` resolves once it really finishes, so
+ * its temp dir can go then.
  */
 function raceDownload(
   start: (onProgress: DownloadProgressListener) => Promise<unknown>,
@@ -364,7 +377,6 @@ function raceDownload(
   signal: AbortSignal,
 ): { outcome: Promise<DownloadOutcome>; settled: Promise<void> } {
   let decided = false
-  let timer: ReturnType<typeof setTimeout> | undefined
   let resolveOutcome!: (value: DownloadOutcome) => void
   let rejectOutcome!: (err: unknown) => void
   const outcome = new Promise<DownloadOutcome>((resolve, reject) => {
@@ -375,13 +387,8 @@ function raceDownload(
   const decide = (apply: () => void) => {
     if (decided) return
     decided = true
-    if (timer) clearTimeout(timer)
     signal.removeEventListener('abort', onAbort)
     apply()
-  }
-  const armIdleTimeout = () => {
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => decide(() => resolveOutcome('timeout')), DOWNLOAD_IDLE_TIMEOUT_MS)
   }
   const onAbort = () => decide(() => resolveOutcome('cancelled'))
 
@@ -390,13 +397,11 @@ function raceDownload(
     return { outcome, settled: Promise.resolve() }
   }
   signal.addEventListener('abort', onAbort, { once: true })
-  armIdleTimeout()
 
   let download: Promise<unknown>
   try {
     download = start((receivedBytes, totalBytes) => {
       if (decided) return
-      armIdleTimeout()
       try {
         onProgress(receivedBytes, totalBytes)
       } catch {
@@ -411,6 +416,30 @@ function raceDownload(
     (err: unknown) => decide(() => rejectOutcome(err)),
   )
   return { outcome, settled }
+}
+
+/**
+ * Spec 021 (FR-004, FR-005): the result of a download that threw. A dead connection is decided by the reachability
+ * check — nothing reachable → `offline` (the queue job waits, `downloadStarted` says whether an attempt counts); only
+ * this provider → `server_unreachable`. An expired session → `not_connected`. Anything else the provider refused →
+ * `http_status`. Never a raw error text.
+ */
+async function downloadFailure(err: unknown, title: string): Promise<CloudDownloadResult> {
+  const connection = isNetworkFailureError(err) ? err : connectionFailureOf(err)
+  if (connection) {
+    const verdict = await resolveFailure(connection.failure)
+    if (verdict.kind === 'cancelled') return cancelledResult()
+    if (verdict.kind === 'offline') {
+      return { ...importFailure('offline', tMain('main.messages.import.offline')), downloadStarted: verdict.started }
+    }
+    if (verdict.reason === 'server_unreachable') {
+      return importFailure('server_unreachable', tMain('main.messages.import.serverUnreachable'))
+    }
+    return importFailure('http_status', tMain('main.messages.cloud.downloadFailed', { title }))
+  }
+  const code = (err as { code?: unknown } | null)?.code
+  if (code === 'TOKEN_EXPIRED') return importFailure('not_connected', tMain('main.messages.cloud.notConnected'))
+  return importFailure('http_status', tMain('main.messages.cloud.downloadFailed', { title }))
 }
 
 function cloudCancelKey(externalId: string): string {
@@ -470,7 +499,7 @@ async function downloadAndImport(
   try {
     const { outcome, settled } = raceDownload(
       (onProgress) =>
-        kit.downloadToFile(token, remoteIdFor(provider, entry), tempPath, onProgress),
+        kit.downloadToFile(token, remoteIdFor(provider, entry), tempPath, onProgress, controller.signal),
       progressSenderFor(sender, provider, entry),
       controller.signal,
     )
@@ -480,22 +509,14 @@ async function downloadAndImport(
       result = await outcome
     } catch (err) {
       console.warn('[cloud] download failed', err)
-      return importFailure(
-        'network',
-        err instanceof Error && err.message ? err.message : `Could not download "${entry.title}".`,
-      )
+      return await downloadFailure(err, entry.title)
     }
 
     if (result !== 'done') {
-      // The provider call is still running: clean its temp dir up once it finishes.
+      // The provider call may still be finishing: clean its temp dir up once it does.
       abandoned = true
       void settled.finally(removeTempDir)
-      return result === 'cancelled'
-        ? cancelledResult()
-        : importFailure(
-            'timeout',
-            tMain('main.messages.import.stalled'),
-          )
+      return cancelledResult()
     }
 
     endCancellable(cancelKey, controller)
@@ -552,7 +573,7 @@ export function registerCloudIpc(): void {
       return downloadAndImport(provider, value as CloudCatalogEntryDto, event.sender).catch(
         (err: unknown): CloudDownloadResult => {
           console.warn('[cloud] download-and-import failed', err)
-          return importFailure('save_failed', `Could not import "${value.title}".`)
+          return importFailure('save_failed', tMain('main.messages.cloud.importFailed', { title: value.title ?? '' }))
         },
       )
     },

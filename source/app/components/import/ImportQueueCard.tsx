@@ -10,15 +10,20 @@
  *   is shown and focused, paused while the pill has focus or the pointer is over it; kept otherwise.
  * - Screen readers: one polite live region announces step changes and results as full sentences; the elapsed
  *   counter is outside it and never read out.
+ * - Spec 021 (FR-006, FR-011): offline, URL / cloud jobs show "Waiting for connection" (text + icon, no spinner, no
+ *   counter) and the card adds "It starts by itself when you're back online · Your books still open as usual". The
+ *   change is announced in the same polite region; focus never moves.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { activityOf, progressPercent, type ImportJob } from '@core'
+import { activityOf, jobView, progressPercent, type ImportJob } from '@core'
 import { useFormat, useT } from '../../i18n'
 import { useOpenReading } from '../../hooks/app/OpenReadingContext'
 import { useBackClose } from '../../hooks/app/useBackClose'
 import { useAutoHide } from '../../hooks/app/useAutoHide'
 import { useAdBlocker } from '../../hooks/app/useAdBlocker'
 import { useImportQueueStore } from '../../hooks/library/importQueueStore'
+import { useIsOnline } from '../../hooks/app/connectivityStore'
+import { NoConnectionMark } from './NoConnectionMark'
 import { useLibraryBooksStore } from '../../hooks/library/libraryBooksStore'
 import { libraryApi } from '../../bridge/library'
 import { ImportBatchSummary } from './ImportBatchSummary'
@@ -78,9 +83,13 @@ export function ImportQueueCard() {
   const store = useImportQueueStore.getState
   const books = useLibraryBooksStore((s) => s.books)
 
+  const online = useIsOnline()
   const activity = activityOf(queue)
   const live = activity.running + activity.waiting
   const runningJob = queue.jobs.find((j) => j.state === 'running') ?? null
+  // Spec 021: network jobs held back while offline.
+  const offlineWaiting = queue.jobs.filter((j) => jobView(j, { online }) === 'waiting-for-connection').length
+  const onlyOfflineWaiting = !runningJob && offlineWaiting > 0 && offlineWaiting === activity.waiting
   const percent = runningJob ? progressPercent(runningJob) : null
   const elapsed = useElapsed(runningJob?.stepStartedAt ?? null, Boolean(runningJob) && percent === null)
   const elapsedText = elapsed !== null ? format.duration(elapsed, 'clock') : null
@@ -119,6 +128,15 @@ export function ImportQueueCard() {
     lastStep.current = key
     setAnnouncement(t('import.queue.announce.step', { step: stepLabel(t, runningJob.step), name: runningJob.name }))
   }, [runningJob, t])
+  // Spec 021 (FR-011): "Waiting for connection" is announced once when imports start waiting for it.
+  const wasOfflineWaiting = useRef(false)
+  useEffect(() => {
+    const waitingNow = offlineWaiting > 0
+    if (waitingNow && !wasOfflineWaiting.current) {
+      setAnnouncement(`${t('network.queue.waitingLabel')} — ${t('network.queue.waitingDetail')}`)
+    }
+    wasOfflineWaiting.current = waitingNow
+  }, [offlineWaiting, t])
   const lastNotice = useRef<unknown>(null)
   useEffect(() => {
     if (!notice || notice === lastNotice.current) return
@@ -164,7 +182,9 @@ export function ImportQueueCard() {
   }
 
   let pillText = ''
-  if (live > 0) {
+  if (onlyOfflineWaiting) {
+    pillText = `${t('network.queue.waitingLabel')} · ${t('import.queue.waiting', { count: offlineWaiting })}`
+  } else if (live > 0) {
     pillText =
       percent !== null
         ? t('import.queue.pill', { current: position.current, total: position.total, percent })
@@ -225,6 +245,14 @@ export function ImportQueueCard() {
               </div>
             </div>
           ) : null}
+          {offlineWaiting > 0 ? (
+            <p className="m-0 flex items-start gap-1.5 text-xs text-lib-muted">
+              <NoConnectionMark className="mt-px size-3.5 shrink-0" />
+              <span>
+                {t('network.queue.waitingDetail')} · {t('network.queue.reassuranceShort')}
+              </span>
+            </p>
+          ) : null}
           {notice?.kind === 'batch' && live === 0 ? (
             <ImportBatchSummary queue={queue} batchId={notice.batchId} onOpen={open} onTryAgain={(id) => store().retry(id)} />
           ) : null}
@@ -247,7 +275,7 @@ export function ImportQueueCard() {
           aria-label={`${pillText} — ${expanded ? t('import.queue.collapse') : t('import.queue.expand')}`}
           onClick={() => store().setExpanded(!expanded)}
         >
-          {live > 0 ? <span className="import-queue-spinner" aria-hidden /> : null}
+          {onlyOfflineWaiting ? <NoConnectionMark /> : live > 0 ? <span className="import-queue-spinner" aria-hidden /> : null}
           <span className="import-queue-figure truncate" aria-hidden>
             {pillText}
           </span>

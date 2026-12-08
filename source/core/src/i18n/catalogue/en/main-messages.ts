@@ -47,6 +47,18 @@ export const en = {
     quitConfirm: {
       title: 'Imports are still running',
       message: { one: '{count} import is still running or waiting. Quit and cancel it?', other: '{count} imports are still running or waiting. Quit and cancel them?' },
+      /** Spec 021 (FR-013, FR-016): only URL / cloud imports pending — they are kept, not cancelled. Three parts. */
+      networkOnly: {
+        one: '{count} book is waiting for the connection — it needs an internet connection — it will continue the next time Readmate is opened',
+        other:
+          '{count} books are waiting for the connection — they need an internet connection — they will continue the next time Readmate is opened',
+      },
+      /** Spec 021: `count` = local imports (cancelled), `network` = URL / cloud imports (kept). Three parts. */
+      networkMixed: {
+        one: '{count} import will be cancelled and {network} waiting for the connection will be kept — those need an internet connection — they will continue the next time Readmate is opened',
+        other:
+          '{count} imports will be cancelled and {network} waiting for the connection will be kept — those need an internet connection — they will continue the next time Readmate is opened',
+      },
       quit: 'Quit',
       cancel: 'Cancel',
     },
@@ -104,6 +116,9 @@ export const en = {
     unknownFormat: 'Unknown file format.',
     prepareFailed: 'Could not prepare the download.',
     unknownProvider: 'Unknown cloud provider.',
+    /** Spec 021: a provider refused the download (HTTP error); the title is user data. */
+    downloadFailed: 'Could not download “{title}”.',
+    importFailed: 'Could not import “{title}”.',
   },
   search: {
     invalid: 'Invalid search request.',

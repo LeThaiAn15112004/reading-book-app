@@ -1,6 +1,8 @@
-import { isFinishedJob, progressPercent, type ImportJob } from '@core'
+import { isFinishedJob, jobView, type ImportJob } from '@core'
 import { useT } from '../../i18n'
-import { messageText, stepLabel } from './importQueueText'
+import { useIsOnline } from '../../hooks/app/connectivityStore'
+import { NoConnectionMark } from './NoConnectionMark'
+import { jobStatusLine, messageText } from './importQueueText'
 
 export type ImportQueueListProps = {
   jobs: readonly ImportJob[]
@@ -15,24 +17,26 @@ export type ImportQueueListProps = {
 /**
  * Spec 016 (contracts/import-ui.md): every job of the session — waiting (Cancel), running, done (Open), duplicate
  * (Open existing), failed (cause + Try again when it can help + Dismiss), cancelled, interrupted (Try again).
+ * Spec 021: a URL / cloud job waiting offline shows "Waiting for connection" (text + icon) with Cancel only; a
+ * `connection_dropped` failure has Try again + Dismiss, a `cloud_account_unlinked` one Dismiss only (not retryable).
  */
 export function ImportQueueList({ jobs, onCancel, onTryAgain, onDismiss, onOpen, onOpenExisting, onClearFinished }: ImportQueueListProps) {
   const t = useT()
+  const online = useIsOnline()
   if (jobs.length === 0) return null
   const anyFinished = jobs.some(isFinishedJob)
   return (
     <div className="flex flex-col gap-2">
       <ul className="m-0 flex max-h-[45vh] list-none flex-col gap-1.5 overflow-y-auto p-0">
         {jobs.map((job) => {
-          const percent = progressPercent(job)
+          const offlineWait = jobView(job, { online }) === 'waiting-for-connection'
           return (
             <li key={job.id} className="import-queue-row">
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate font-mono text-xs text-lib-text-strong">{job.name}</span>
-                <span className="text-xs text-lib-muted">
-                  {job.state === 'running'
-                    ? `${stepLabel(t, job.step)}${percent !== null ? ` · ${percent} %` : ''}`
-                    : t(`import.queue.state.${job.state}`)}
+                <span className="inline-flex items-center gap-1 text-xs text-lib-muted">
+                  {offlineWait ? <NoConnectionMark /> : null}
+                  {jobStatusLine(t, job, online)}
                   {job.state === 'failed' && job.error ? ` — ${messageText(t, job.error.message)}` : ''}
                 </span>
               </div>

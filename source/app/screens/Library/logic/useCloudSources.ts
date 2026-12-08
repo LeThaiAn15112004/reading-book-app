@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useLinkedLibraries } from '../../../hooks/app/index.js'
+import { useImportQueueStore } from '../../../hooks/library/importQueueStore'
 import {
   getProviderDisplayName,
   isNetworkFailureError,
@@ -9,9 +10,6 @@ import {
 import type { UiText } from '../../../i18n'
 import { cloudApi, connectivityApi } from '../../../bridge'
 import { getIsOnline } from '../../../hooks/app/connectivityStore'
-
-/** Byte progress for the entry currently being downloaded (keyed by externalId). */
-export type DownloadProgress = { receivedBytes: number; totalBytes: number | null }
 
 /**
  * Google Drive is scoped by folder ID, not a path — default to empty (whole
@@ -30,15 +28,13 @@ export type CloudToastAction = { label: UiText; run: () => void }
 
 export type UseCloudSourcesOptions = {
   showToast: (message: UiText, variant: CloudToastVariant, action?: CloudToastAction) => void
-  /** Called after a successful download so the Library grid refreshes. */
-  onDownloaded: () => void
-  /** The entry is already in the library (same provider file or same SHA-256): raise the conflict dialog. */
-  onDuplicate: (bookId: string, message?: string) => void
-  /** Open a book in the reader (success toast "Open" action). */
-  onOpenBook: (bookId: string) => void
 }
 
-/** Cloud Sources tab controller: connect/disconnect, folder-scoped sync, lazy download. */
+/**
+ * Cloud Sources tab controller: connect/disconnect, folder-scoped sync. Spec 021 (research R5): a file is downloaded
+ * through the import queue (`addCloud`) — it waits while offline, survives a relaunch, and the queue card shows its
+ * progress, Cancel and result (incl. "already in your library").
+ */
 export function useCloudSources(options: UseCloudSourcesOptions) {
   const { providers, isLoading, link, unlink, pullCatalog } = useLinkedLibraries()
   const [folderPaths, setFolderPaths] = useState<
@@ -51,24 +47,6 @@ export function useCloudSources(options: UseCloudSourcesOptions) {
     useState<ExternalLibraryProvider | null>(null)
   const [syncingProvider, setSyncingProvider] =
     useState<ExternalLibraryProvider | null>(null)
-  const [downloadingId, setDownloadingId] = useState<string | null>(null)
-  const [progressByExternalId, setProgressByExternalId] = useState<
-    Record<string, DownloadProgress>
-  >({})
-
-  useEffect(() => {
-    return cloudApi.onDownloadProgress((progress) => {
-      setProgressByExternalId((prev) => ({
-        ...prev,
-        [progress.externalId]: {
-          receivedBytes: progress.receivedBytes,
-          totalBytes: progress.totalBytes,
-        },
-      }))
-    })
-  }, [])
-
-  const downloadProgress = downloadingId ? (progressByExternalId[downloadingId] ?? null) : null
 
   function setFolderPath(provider: ExternalLibraryProvider, value: string) {
     setFolderPaths((prev) => ({ ...prev, [provider]: value }))
@@ -163,66 +141,20 @@ export function useCloudSources(options: UseCloudSourcesOptions) {
     [pullCatalog, folderPaths, options],
   )
 
+  /** Spec 021 (Story 2 sc. 1): online or offline, the file joins the import queue. */
   const download = useCallback(
-    async (provider: ExternalLibraryProvider, entry: ExternalCatalogEntry): Promise<void> => {
-      setDownloadingId(entry.externalId)
-      try {
-        const result = await cloudApi.downloadAndImport(provider, entry)
-        const message: UiText = result.errorMessage ?? {
-          key: 'library.toast.cloudDownloadFailed',
-          params: { title: entry.title },
-        }
-        const retry: CloudToastAction = {
-          label: { key: 'library.toast.retry' },
-          run: () => void download(provider, entry),
-        }
-        if (result.ok && result.bookId) {
-          const bookId = result.bookId
-          options.showToast({ key: 'library.toast.cloudDownloaded', params: { title: entry.title } }, 'success', {
-            label: { key: 'library.toast.open' },
-            run: () => options.onOpenBook(bookId),
-          })
-          options.onDownloaded()
-        } else if (result.errorCode === 'duplicate' && result.bookId) {
-          options.onDuplicate(result.bookId, result.errorMessage)
-        } else if (result.errorCode === 'cancelled') {
-          options.showToast({ key: 'library.toast.downloadCancelled' }, 'info')
-        } else if (result.errorCode === 'not_connected') {
-          options.showToast(message, 'error', {
-            label: { key: 'library.toast.connect' },
-            run: () => void connect(provider),
-          })
-        } else if (
-          result.errorCode === 'network' ||
-          result.errorCode === 'timeout' ||
-          result.errorCode === 'save_failed'
-        ) {
-          options.showToast(message, 'error', retry)
-        } else {
-          options.showToast(message, 'error')
-        }
-      } catch {
-        options.showToast({ key: 'library.toast.cloudDownloadFailed', params: { title: entry.title } }, 'error', {
-          label: { key: 'library.toast.retry' },
-          run: () => void download(provider, entry),
-        })
-      } finally {
-        setDownloadingId(null)
-        setProgressByExternalId((prev) => {
-          if (!(entry.externalId in prev)) return prev
-          const { [entry.externalId]: _removed, ...rest } = prev
-          return rest
-        })
-      }
+    (provider: ExternalLibraryProvider, entry: ExternalCatalogEntry): void => {
+      useImportQueueStore.getState().addCloud(provider, {
+        externalId: entry.externalId,
+        title: entry.title,
+        formatHint: entry.formatHint,
+        downloadUrl: entry.downloadUrl,
+        fileSizeBytes: entry.fileSizeBytes,
+      })
+      options.showToast({ key: 'network.cloud.queuedShort', params: { title: entry.title } }, 'info')
     },
-    [options, connect],
+    [options],
   )
-
-  const cancelDownload = useCallback((entry: ExternalCatalogEntry) => {
-    cloudApi.cancelDownload(entry.externalId).catch(() => {
-      // Already finished — the download result reports the outcome.
-    })
-  }, [])
 
   return {
     providers,
@@ -232,12 +164,9 @@ export function useCloudSources(options: UseCloudSourcesOptions) {
     catalogs,
     connectingProvider,
     syncingProvider,
-    downloadingId,
-    downloadProgress,
     connect,
     disconnect,
     sync,
     download,
-    cancelDownload,
   }
 }

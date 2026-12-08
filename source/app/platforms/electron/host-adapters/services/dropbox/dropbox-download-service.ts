@@ -5,14 +5,24 @@ import {
 } from './types.js';
 import { detectDropboxBookFormat } from './dropbox-file-service.js';
 import { readResponseBodyWithProgress, type DownloadProgressListener } from '../download-progress.js';
+import { defaultCloudDownloadFetch, type CloudDownloadFetch } from '../download-fetch.js';
 
 /** Download-progress options for {@link DropboxDownloadService.downloadFile}. */
 interface DropboxDownloadProgressOptions {
   /** Called with cumulative bytes received as the binary content streams in. */
   onProgress?: DownloadProgressListener;
+  /** Spec 021: the caller's cancel (aborts the request and the body read). */
+  signal?: AbortSignal;
 }
 
 export class DropboxDownloadService {
+  private readonly fetchImpl: CloudDownloadFetch;
+
+  /** Spec 021: `fetchImpl` defaults to the guarded fetch (FR-004 limits). */
+  constructor(options: { fetchImpl?: CloudDownloadFetch } = {}) {
+    this.fetchImpl = options.fetchImpl ?? defaultCloudDownloadFetch;
+  }
+
   /**
    * Downloads a file from Dropbox content API.
    *
@@ -33,12 +43,13 @@ export class DropboxDownloadService {
       throw new Error('Dropbox Download Error: File path or ID is required.');
     }
 
-    const response = await fetch(`${DROPBOX_CONTENT_BASE}/files/download`, {
+    const response = await this.fetchImpl(`${DROPBOX_CONTENT_BASE}/files/download`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken.trim()}`,
         'Dropbox-API-Arg': JSON.stringify({ path: pathOrId.trim() }),
       },
+      ...(options?.signal ? { signal: options.signal } : {}),
     });
 
     if (!response.ok) {
@@ -95,8 +106,9 @@ export class DropboxDownloadService {
     remotePathOrId: string,
     localDestinationPath: string,
     onProgress?: DownloadProgressListener,
+    signal?: AbortSignal,
   ): Promise<{ localPath: string; metadata: DropboxFileMetadata }> {
-    const downloaded = await this.downloadFile(accessToken, remotePathOrId, { onProgress });
+    const downloaded = await this.downloadFile(accessToken, remotePathOrId, { onProgress, signal });
 
     // If running in Node.js / Electron, use fs.promises
     if (typeof process !== 'undefined' && process.versions?.node) {

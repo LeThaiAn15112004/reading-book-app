@@ -5,6 +5,7 @@ import {
 } from './types.js';
 import { OneDriveFileService } from './onedrive-file-service.js';
 import { readResponseBodyWithProgress, type DownloadProgressListener } from '../download-progress.js';
+import { defaultCloudDownloadFetch, type CloudDownloadFetch } from '../download-fetch.js';
 
 export interface OneDriveDownloadOptions {
   /**
@@ -13,6 +14,8 @@ export interface OneDriveDownloadOptions {
   fetchMetadata?: boolean;
   /** Called with cumulative bytes received as the binary content streams in. */
   onProgress?: DownloadProgressListener;
+  /** Spec 021: the caller's cancel (aborts the request and the body read). */
+  signal?: AbortSignal;
 }
 
 export class OneDriveTokenExpiredError extends Error {
@@ -28,9 +31,12 @@ export class OneDriveTokenExpiredError extends Error {
  */
 export class OneDriveDownloadService {
   private readonly fileService: OneDriveFileService;
+  private readonly fetchImpl: CloudDownloadFetch;
 
-  constructor() {
+  /** Spec 021: `fetchImpl` (the file's bytes) defaults to the guarded fetch (FR-004 limits). */
+  constructor(options: { fetchImpl?: CloudDownloadFetch } = {}) {
     this.fileService = new OneDriveFileService();
+    this.fetchImpl = options.fetchImpl ?? defaultCloudDownloadFetch;
   }
 
   /**
@@ -88,9 +94,10 @@ export class OneDriveDownloadService {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
 
-    const response = await fetch(downloadEndpoint, {
+    const response = await this.fetchImpl(downloadEndpoint, {
       method: 'GET',
       headers,
+      ...(options?.signal ? { signal: options.signal } : {}),
     });
 
     if (!response.ok) {
@@ -124,12 +131,13 @@ export class OneDriveDownloadService {
     itemId: string,
     localPath: string,
     onProgress?: DownloadProgressListener,
+    signal?: AbortSignal,
   ): Promise<OneDriveFileMetadata> {
     if (!localPath?.trim()) {
       throw new Error('OneDriveDownloadService: localPath is required.');
     }
 
-    const result = await this.downloadFile(accessToken, itemId, { onProgress });
+    const result = await this.downloadFile(accessToken, itemId, { onProgress, signal });
     const buffer = Buffer.from(result.data);
 
     try {

@@ -61,19 +61,40 @@ try {
     const hourAgo = (Date.now() - 2 * 60 * 60 * 1000) / 1000
     fs.utimesSync(oldTemp, hourAgo, hourAgo)
     fs.utimesSync(otherTemp, hourAgo, hourAgo)
+    // Spec 021 (FR-007, SC-002): URL download temp files, speech-model partial folders, transformers.js writes in progress.
+    const oldUrlTemp = path.join(tempDir, 'rb-import-old-book.epub')
+    const newUrlTemp = path.join(tempDir, 'rb-import-new-book.epub')
+    for (const f of [oldUrlTemp, newUrlTemp]) fs.writeFileSync(f, 'x')
+    fs.utimesSync(oldUrlTemp, hourAgo, hourAgo)
+    const speechDir = path.join(work, 'transcription-models')
+    const speechPartial = path.join(speechDir, '.partial-base-1234')
+    const speechModel = path.join(speechDir, 'base')
+    for (const d of [speechPartial, speechModel]) fs.mkdirSync(d, { recursive: true })
+    const modelsDir = path.join(work, 'models')
+    const modelDir = path.join(modelsDir, 'Xenova', 'opus-mt-en-vi', 'onnx')
+    fs.mkdirSync(modelDir, { recursive: true })
+    const modelFile = path.join(modelDir, 'model_quantized.onnx')
+    const modelTemp = path.join(modelDir, 'model_quantized.onnx.tmp.4f2a')
+    const modelConfig = path.join(modelsDir, 'Xenova', 'opus-mt-en-vi', 'config.json')
+    for (const f of [modelFile, modelTemp, modelConfig]) fs.writeFileSync(f, 'x')
 
     const report = await sweepImportLeftovers({
       rows: () => [{ filePath: path.join(keptBook, 'file.epub'), coverPath: keptCover }],
       booksDir,
       coversDir,
       tempDir,
+      transcriptionModelsDir: speechDir,
+      translationModelsDir: modelsDir,
       now: Date.now(),
     })
-    assert.deepEqual(report, { bookDirs: 1, covers: 1, tempDirs: 1 })
+    assert.deepEqual(report, { bookDirs: 1, covers: 1, tempDirs: 1, tempFiles: 1, speechPartials: 1, modelTempFiles: 1 })
     assert.equal(fs.existsSync(orphanBook), false)
-    for (const kept of [keptBook, partialBook, notUuid, keptCover, newTemp, otherTemp]) assert.equal(fs.existsSync(kept), true, kept)
+    for (const kept of [keptBook, partialBook, notUuid, keptCover, newTemp, otherTemp, newUrlTemp, speechModel, modelFile, modelConfig]) {
+      assert.equal(fs.existsSync(kept), true, kept)
+    }
     assert.equal(fs.existsSync(orphanCover), false)
     assert.equal(fs.existsSync(oldTemp), false)
+    for (const gone of [oldUrlTemp, speechPartial, modelTemp]) assert.equal(fs.existsSync(gone), false, gone)
   })
 
   await check('20 cancelled / failed imports leave 0 rows, 0 copies, 0 covers; the sources are unchanged', async () => {

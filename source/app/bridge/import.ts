@@ -22,10 +22,10 @@ export const importApi = {
       // A pick left behind is only memory (Desktop) or one line in import-picks.json (phone).
     }
   },
-  /** Spec 016: queue size for the Desktop quit confirmation; never throws. */
-  reportActivity: async (running: number, waiting: number) => {
+  /** Spec 016: queue size for the Desktop quit confirmation; never throws. Spec 021: `network` = URL / cloud jobs. */
+  reportActivity: async (running: number, waiting: number, network = 0) => {
     try {
-      await api.import.reportActivity({ running, waiting })
+      await api.import.reportActivity({ running, waiting, network })
     } catch {
       // best effort
     }

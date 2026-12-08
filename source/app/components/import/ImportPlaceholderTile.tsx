@@ -1,5 +1,6 @@
 import type { ImportPlaceholder } from '@core'
 import { useT } from '../../i18n'
+import { useIsOnline } from '../../hooks/app/connectivityStore'
 import { placeholderStatus } from './importQueueText'
 
 /**
@@ -8,7 +9,8 @@ import { placeholderStatus } from './importQueueText'
  */
 export function ImportPlaceholderTile({ placeholder }: { placeholder: ImportPlaceholder }) {
   const t = useT()
-  const status = placeholderStatus(t, placeholder)
+  const online = useIsOnline()
+  const status = placeholderStatus(t, placeholder, online)
   return (
     <div className="import-placeholder-tile" role="listitem" aria-disabled="true" aria-label={t('import.queue.placeholder.label', { name: placeholder.name })}>
       <div className="import-placeholder-cover" aria-hidden>

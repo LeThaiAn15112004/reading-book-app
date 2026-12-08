@@ -11,6 +11,9 @@ import { startMediaSessionBridge } from './screens/AudioBook/logic/mediaSessionB
 import { miniPlayerReservedHeight, useMiniPlayerUiStore } from './screens/AudioBook/logic/miniPlayerUiStore'
 import { startImportQueue } from './hooks/library/importQueueStore'
 import { startConnectivity } from './hooks/app/connectivityStore'
+import { startConnectivityNotice } from './hooks/app/connectivityNoticeStore'
+import { registerCloudLinkCheck } from './hooks/app/useLinkedLibraries'
+import { ConnectivityNotice } from './components/chrome/ConnectivityNotice'
 import {
   AppAppearanceBridge,
   AppMenubar,
@@ -68,8 +71,12 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
   // Spec 021: mirror Main's connectivity state (the phone has none and stays online).
   useEffect(() => {
     void startConnectivity()
+    // Spec 021 (FR-015): one short notice when the connection changes while URL / cloud imports are affected.
+    return startConnectivityNotice()
   }, [])
   useEffect(() => {
+    // Spec 021 (research R5): a restored cloud job checks that its provider is still linked (Desktop only).
+    if (isFeatureAvailable('urlImport')) registerCloudLinkCheck()
     void startImportQueue()
   }, [])
   // Spec 020-7 FR-018i: translation model loads are followed for the whole session ("{model} is ready" on any screen).
@@ -117,6 +124,8 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
         <ImportQueueCard />
         {/* Spec 020-7 (R9): the app-wide message ("{model} is ready"), on every screen. */}
         <AppToast />
+        {/* Spec 021 (FR-015): the connection notice (polite live region, never takes focus). */}
+        <ConnectivityNotice />
       </div>
       {/* Phone tab bar: after the content, so it stays fixed at the bottom while the screen scrolls (FR-021). */}
       {isFeatureAvailable('desktopChrome') ? null : <PhoneNav />}
