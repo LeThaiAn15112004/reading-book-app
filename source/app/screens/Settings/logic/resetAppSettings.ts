@@ -10,6 +10,7 @@ import { usePdfTypewriterPrefsStore } from '../../Reader/logic/pdfTypewriter/pdf
 import { useBackgroundStore } from './backgroundStore'
 import { useNotificationsStore } from './notificationsStore'
 import { useListeningPrefsStore } from '../../AudioBook/logic/listeningPrefsStore'
+import { resetReadAloudPrefsGroup } from '../../Reader/logic/readAloud/readAloudPrefsReset'
 
 /**
  * One group of application-level preferences that Reset App Settings restores. Each group's store
@@ -61,6 +62,12 @@ export const APP_SETTINGS_RESETTERS: readonly AppSettingsResetter[] = [
     labelKey: 'settings.advanced.groups.audiobook',
     reset: () => useListeningPrefsStore.getState().reset(),
     feature: 'audiobooks',
+  },
+  {
+    // Spec 020-6: the phone's Read Aloud speed (the computer's speed / volume stay out of scope, as before).
+    id: 'read-aloud',
+    labelKey: 'settings.advanced.groups.readAloud',
+    reset: resetReadAloudPrefsGroup,
   },
   {
     id: 'keyboard-shortcuts',

@@ -11,6 +11,7 @@ import { readAloudEngine } from '../../../../platforms/readAloudEngine'
 import { getFormat, getT } from '../../../../i18n'
 import { useAudioPlayerStore } from '../../../AudioBook/logic/audioPlayerStore'
 import { createPhoneReadAloudStore } from './phoneReadAloudSession'
+import { onReadAloudPrefsReset, PHONE_READ_ALOUD_PREFS_KEY } from '../../logic/readAloud/readAloudPrefsReset'
 
 /**
  * Research R2 / FR-023 switch: `true` marks the spoken sentence while the page follows it. Set to `false` (the page
@@ -19,7 +20,7 @@ import { createPhoneReadAloudStore } from './phoneReadAloudSession'
 export const PHONE_READ_ALOUD_MARK_SENTENCE = true
 
 /** `{ rate }`, the only Read Aloud preference on the phone (data-model "Preference"); Desktop's key is separate. */
-export const PHONE_READ_ALOUD_PREFS_KEY = 'readmate.phoneReadAloudPrefs.v1'
+export { PHONE_READ_ALOUD_PREFS_KEY }
 const DEFAULT_RATE: ReadAloudRate = 1
 
 function loadRate(): number {
@@ -61,12 +62,5 @@ export const usePhoneReadAloudStore = createPhoneReadAloudStore({
   },
 })
 
-/** Settings → Reset App Settings: the speed back to 1×. */
-export function resetPhoneReadAloudPrefs(): void {
-  try {
-    localStorage.removeItem(PHONE_READ_ALOUD_PREFS_KEY)
-  } catch {
-    /* nothing stored */
-  }
-  usePhoneReadAloudStore.setState({ rate: snapReadAloudRate(DEFAULT_RATE) })
-}
+/** Settings → Reset App Settings (T036, `readAloudPrefsReset.ts` removes the key): the speed back to 1×. */
+onReadAloudPrefsReset(() => usePhoneReadAloudStore.setState({ rate: snapReadAloudRate(DEFAULT_RATE) }))

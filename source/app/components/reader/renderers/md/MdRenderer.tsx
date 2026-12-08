@@ -48,8 +48,7 @@ import {
   type MdSelectionInfo,
 } from './mdAnnotations'
 import { mdAssetUrl } from './mdSource'
-import { useMdReadAloud } from './mdReadAloud'
-import type { ReadAloudSurfaceApi } from '../readAloud'
+import { useMdReadAloud, type MdReadAloudApi } from './mdReadAloud'
 import { useT } from '../../../../i18n'
 import { markFirstPageDrawn } from '../../../../hooks/reader/firstPageSignal'
 import './md.css'
@@ -78,7 +77,7 @@ const DRAFT_CARET_ID = 'md-draft-caret'
 const EAGER_SEGMENTS = 2
 
 /** Spec 020-6: the Markdown surface reads aloud through the shared contract (`mdReadAloud.ts`). */
-export type MdRendererApi = TextSurfaceApi & ReadAloudSurfaceApi & {
+export type MdRendererApi = TextSurfaceApi & MdReadAloudApi & {
   /** Scroll to the N-th heading of the document (mounts the rest first when it is not there yet). */
   scrollToHeading: (index: number) => void
   /** Scroll to an annotation (mounts the rest of a long document first when it is not there yet). */

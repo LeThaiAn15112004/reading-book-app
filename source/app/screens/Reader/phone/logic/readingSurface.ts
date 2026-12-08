@@ -129,7 +129,7 @@ export interface SurfaceDrawing {
 }
 
 /**
- * Spec 020-6 (EPUB only): Read Aloud — an action of the Tools panel, never the active tool (FR-019e). State and actions
+ * Spec 020-6 (EPUB, PDF, TXT, Markdown): Read Aloud — an action of the Tools panel, never the active tool (FR-019e). State and actions
  * of `phoneReadAloudStore`.
  */
 export interface SurfaceReadAloud {
@@ -220,7 +220,7 @@ export interface ReadingSurface {
   drawing?: SurfaceDrawing
   /** Spec 020-4: PDF only. */
   typewriter?: SurfaceTypewriter
-  /** Spec 020-6: EPUB only. */
+  /** Spec 020-6: every text format. */
   readAloud?: SurfaceReadAloud
   /** Spec 020-5: every format. */
   search: SurfaceSearch

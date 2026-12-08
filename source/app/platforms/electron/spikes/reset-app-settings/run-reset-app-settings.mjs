@@ -189,7 +189,7 @@ await check('defaults: single source of truth holds the documented values', asyn
     themeMode: 'dark', accent: 'orange', customAccent: '#ec4899', density: 'balanced', language: 'system',
   })
   assert.deepEqual(DEFAULT_LIBRARY_BROWSE_PREFS, { sort: 'recently-added', layout: 'grid', collectionView: 'grid' })
-  assert.deepEqual(APP_SETTINGS_RESETTERS.map((r) => r.id), ['appearance', 'library', 'pdf-view', 'pdf-ink', 'pdf-shape', 'pdf-typewriter', 'notifications', 'background', 'audiobook-listening', 'keyboard-shortcuts'])
+  assert.deepEqual(APP_SETTINGS_RESETTERS.map((r) => r.id), ['appearance', 'library', 'pdf-view', 'pdf-ink', 'pdf-shape', 'pdf-typewriter', 'notifications', 'background', 'audiobook-listening', 'read-aloud', 'keyboard-shortcuts'])
 })
 
 await check('stores loaded the persisted non-default values', async () => {

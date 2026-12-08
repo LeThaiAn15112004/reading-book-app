@@ -385,6 +385,7 @@ export const vi = {
       background: 'Chạy nền và khay hệ thống',
       keyboard: 'Phím tắt',
       audiobook: 'Nghe sách nói (độ dài tua, tự lùi, tắt tiếng)',
+      readAloud: 'Tốc độ đọc to trên điện thoại',
     },
   },
   about: {

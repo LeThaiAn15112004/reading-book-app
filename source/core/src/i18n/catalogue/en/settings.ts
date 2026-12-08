@@ -385,6 +385,7 @@ export const en = {
       background: 'Background & System Tray',
       keyboard: 'Keyboard Shortcuts',
       audiobook: 'Audiobook listening (skip lengths, rewind, mute)',
+      readAloud: 'Read aloud speed on the phone',
     },
   },
   about: {

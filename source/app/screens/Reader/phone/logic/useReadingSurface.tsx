@@ -50,6 +50,7 @@ import type { PdfTypewriterMark } from '../../../../components/reader/renderers/
 import { fitTypewriterBox } from '../../../../components/reader/renderers/pdf/typewriterBox'
 import { areTypewriterFontsReady, loadTypewriterFonts } from '../../../../components/reader/renderers/pdf/typewriterFonts'
 import { TxtRenderer, type TxtRendererApi, type TxtSelectionInfo } from '../../../../components/reader/renderers/txt'
+import type { ReadAloudSurfaceApi } from '../../../../components/reader/renderers/readAloud'
 import { MdRenderer, type MdRendererApi } from '../../../../components/reader/renderers/md'
 import { leaveBookOpening } from '../../../../hooks/reader/readerOpeningStore'
 import { useT } from '../../../../i18n'
@@ -311,30 +312,62 @@ export function useReadingSurface({
   // New bookmarks: the book's own chapter name, else the place (FR-019).
   const chapterLabel = place.name ?? placeDetail
 
-  // ── Read Aloud (spec 020-6, EPUB only) ───────────────────────────────────────────────────────────────────────
+  // ── Read Aloud (spec 020-6: EPUB, PDF, TXT, Markdown) ───────────────────────────────────────────────────────────────────────
   // The session lives in `phoneReadAloudStore`; the surface hands it the open book and reports the Tools row.
   const readAloudStatus = usePhoneReadAloudStore((s) => s.status)
   const readAloudRate = usePhoneReadAloudStore((s) => s.rate)
   const readAloudEngineState = usePhoneReadAloudStore((s) => s.engineState)
-  /** The book's chapter name for a REAL spine index (`getSpineHrefs` puts a synthetic cover at 0). */
-  const chapterTitleForRef = useRef<(spineIndex: number) => string | null>(() => null)
-  chapterTitleForRef.current = (spineIndex) => {
+  /**
+   * The chapter line of a read-aloud section (research R16 – R19): EPUB the book's chapter name for a REAL spine index
+   * (`getSpineHrefs` puts a synthetic cover at 0); PDF the contents entry of the page, else "Page n"; Markdown the
+   * heading before the piece; TXT none.
+   */
+  const chapterTitleForRef = useRef<(section: number) => string | null>(() => null)
+  chapterTitleForRef.current = (section) => {
+    if (format === 'pdf') {
+      const name = currentChapterName({
+        format: 'pdf',
+        epubToc: [],
+        epubSpineHrefs: [],
+        epubSpineIndex: null,
+        pdfToc: nav.pdfToc,
+        pdfPage: section + 1,
+        mdHeadings: [],
+        mdActiveHeading: null,
+      })
+      return name ?? t('reader.logic.page', { page: section + 1 })
+    }
+    if (format === 'md') return mdApiRef.current?.readAloudSectionHeading(section) ?? null
+    if (format !== 'epub') return null
     const coverShift = epubSpineHrefs[0] === '' ? 1 : 0
     return currentChapterName({
       format: 'epub',
       epubToc: nav.epubToc,
       epubSpineHrefs,
-      epubSpineIndex: spineIndex + coverShift,
+      epubSpineIndex: section + coverShift,
       pdfToc: [],
       pdfPage: 0,
       mdHeadings: [],
       mdActiveHeading: null,
     })
   }
-  const isEpubReadAloud = format === 'epub' && Boolean(bookId)
+  /** The mounted renderer's read-aloud api (contract `renderers/readAloud.ts`). */
+  const readAloudApiRef = useRef<() => ReadAloudSurfaceApi | null>(() => null)
+  readAloudApiRef.current = () =>
+    format === 'epub'
+      ? epubApiRef.current
+      : format === 'pdf'
+        ? pdfApiRef.current
+        : format === 'txt'
+          ? txtApiRef.current
+          : format === 'md'
+            ? mdApiRef.current
+            : null
+  const isReadAloudFormat = format === 'epub' || format === 'pdf' || format === 'txt' || format === 'md'
+  const isReadAloud = isReadAloudFormat && Boolean(bookId)
   useEffect(() => {
     const readAloud = usePhoneReadAloudStore.getState()
-    if (!isEpubReadAloud || !bookId) {
+    if (!isReadAloud || !bookId) {
       readAloud.setContext(null)
       return
     }
@@ -343,18 +376,18 @@ export function useReadingSurface({
       title: book.bookTitle,
       author: book.author,
       hasCover: Boolean(book.coverUrl),
-      readAloudApi: () => epubApiRef.current,
+      readAloudApi: () => readAloudApiRef.current(),
       chapterTitleFor: (spineIndex) => chapterTitleForRef.current(spineIndex),
       toast: (text) => setToast(text),
     })
-  }, [isEpubReadAloud, bookId, book.bookTitle, book.author, book.coverUrl, setToast])
+  }, [isReadAloud, bookId, book.bookTitle, book.author, book.coverUrl, setToast])
   // Leaving the reader (or the screen unmounting) ends reading aloud.
   useEffect(() => () => usePhoneReadAloudStore.getState().setContext(null), [])
   // The Tools panel asks once per opening whether the phone can speak (it also warms the engine up, SC-008).
   const toolsPanelOpen = usePhoneReaderChromeStore((s) => s.layers.includes('tools'))
   useEffect(() => {
-    if (toolsPanelOpen && isEpubReadAloud) void usePhoneReadAloudStore.getState().checkEngine()
-  }, [toolsPanelOpen, isEpubReadAloud])
+    if (toolsPanelOpen && isReadAloud) void usePhoneReadAloudStore.getState().checkEngine()
+  }, [toolsPanelOpen, isReadAloud])
   const speechAvailability = useMemo<ToolAvailability | undefined>(() => {
     if (readAloudEngineState === 'missing') return { status: 'unavailable', reasonKey: 'reader.phone.readAloud.unavailable' }
     if (readAloudEngineState !== 'noEngine') return undefined
@@ -372,8 +405,8 @@ export function useReadingSurface({
     }
   }, [readAloudEngineState])
   const tools = useMemo<SurfaceTools>(
-    () => (format === 'epub' && speechAvailability ? { availability: { speech: speechAvailability } } : ALL_TOOLS_READY),
-    [format, speechAvailability],
+    () => (isReadAloudFormat && speechAvailability ? { availability: { speech: speechAvailability } } : ALL_TOOLS_READY),
+    [isReadAloudFormat, speechAvailability],
   )
   /**
    * The reader's own moves (spec 020-6 scenario 3, research R10): a turn (swipe, edge tap, Previous / Next), the slider,
@@ -384,10 +417,11 @@ export function useReadingSurface({
   const readAloudNavAtRef = useRef<number | null>(null)
   const readAloudScrollTimerRef = useRef<number | null>(null)
   const noteReaderMove = useCallback(() => {
-    if (format !== 'epub' || usePhoneReadAloudStore.getState().status === 'idle') return
+    if (usePhoneReadAloudStore.getState().status === 'idle') return
     readAloudNavAtRef.current = performance.now()
-  }, [format])
-  const onEpubLocationSettled = useCallback(() => {
+  }, [])
+  /** Every format: the place settled (EPUB location, PDF page, TXT / Markdown scroll). */
+  const onReadAloudLocationSettled = useCallback(() => {
     const movedAt = readAloudNavAtRef.current
     readAloudNavAtRef.current = null
     if (movedAt !== null && performance.now() - movedAt <= READ_ALOUD_NAV_SETTLE_MS) {
@@ -400,7 +434,7 @@ export function useReadingSurface({
     if (readAloudScrollTimerRef.current !== null) window.clearTimeout(readAloudScrollTimerRef.current)
     readAloudScrollTimerRef.current = window.setTimeout(() => {
       readAloudScrollTimerRef.current = null
-      if (epubApiRef.current?.isReadAloudCursorVisible?.() === false) usePhoneReadAloudStore.getState().userNavigated()
+      if (readAloudApiRef.current()?.isReadAloudCursorVisible() === false) usePhoneReadAloudStore.getState().userNavigated()
     }, READ_ALOUD_SCROLL_REST_MS)
   }, [view])
   useEffect(
@@ -480,7 +514,7 @@ export function useReadingSurface({
   )
 
   const readAloud = useMemo<SurfaceReadAloud | undefined>(() => {
-    if (!isEpubReadAloud) return undefined
+    if (!isReadAloud) return undefined
     const store = usePhoneReadAloudStore.getState
     return {
       status: readAloudStatus,
@@ -490,7 +524,7 @@ export function useReadingSurface({
       togglePlayPause: () => store().togglePlayPause(),
       cycleRate: () => store().cycleRate(),
     }
-  }, [isEpubReadAloud, readAloudStatus, readAloudRate])
+  }, [isReadAloud, readAloudStatus, readAloudRate])
 
   // ── Marks ────────────────────────────────────────────────────────────────────────────────────────────────────
   const { bookmarks, highlights, pdfHighlights, mdHighlights } = useReaderAnnotations({
@@ -1335,7 +1369,7 @@ export function useReadingSurface({
         onNavState={nav.setEpubNav}
         onLocationChange={(location) => {
           session.handleEpubLocationChange(location)
-          onEpubLocationSettled()
+          onReadAloudLocationSettled()
         }}
         onToc={nav.setEpubToc}
         onSections={nav.setEpubSections}
@@ -1449,6 +1483,7 @@ export function useReadingSurface({
         onNavState={(state) => {
           nav.setPdfNav(state)
           session.handlePdfNavState(state)
+          onReadAloudLocationSettled()
         }}
         onOutline={nav.setPdfOutline}
       />
@@ -1491,7 +1526,10 @@ export function useReadingSurface({
           mdHighlights.dismissAnnotationUi()
           blankTap()
         }}
-        onScrolled={scrolled}
+        onScrolled={() => {
+          scrolled()
+          onReadAloudLocationSettled()
+        }}
         apiRef={mdApiRef}
       />
     ) : format === 'txt' ? (
@@ -1515,7 +1553,10 @@ export function useReadingSurface({
           blankTap()
         }}
         onMarginClick={blankTap}
-        onScrolled={scrolled}
+        onScrolled={() => {
+          scrolled()
+          onReadAloudLocationSettled()
+        }}
         onLocation={(offset) => {
           const length = txt.getTextLength()
           if (length === 0) return

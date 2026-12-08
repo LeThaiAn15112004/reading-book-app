@@ -38,15 +38,21 @@ export interface MdReadAloudDeps {
   source: string
 }
 
+/** The Markdown surface's read-aloud api: the shared contract + the chapter line of a piece. */
+export type MdReadAloudApi = ReadAloudSurfaceApi & {
+  /** The text of the last heading at or before piece `index` (the phone's chapter line), null before the first one. */
+  readAloudSectionHeading: (index: number) => string | null
+}
+
 /** The Markdown renderer's `ReadAloudSurfaceApi` (contract read-aloud-surface.md). */
-export function useMdReadAloud(deps: MdReadAloudDeps): ReadAloudSurfaceApi {
+export function useMdReadAloud(deps: MdReadAloudDeps): MdReadAloudApi {
   const depsRef = useRef(deps)
   depsRef.current = deps
   const cacheRef = useRef(new Map<number, { element: Element; data: PieceText }>())
   const cursorRef = useRef<ReadAloudCursor | null>(null)
   const pinnedRef = useRef<number | null>(null)
 
-  const api = useMemo<ReadAloudSurfaceApi & { paint: () => void }>(() => {
+  const api = useMemo<MdReadAloudApi & { paint: () => void }>(() => {
     const pieceElement = (index: number): HTMLElement | null =>
       depsRef.current.articleRef.current?.querySelector<HTMLElement>(`[data-md-seg="${index}"]`) ?? null
 
@@ -107,6 +113,18 @@ export function useMdReadAloud(deps: MdReadAloudDeps): ReadAloudSurfaceApi {
 
     return {
       paint,
+      readAloudSectionHeading(index: number) {
+        const article = depsRef.current.articleRef.current
+        if (!article) return null
+        let found: string | null = null
+        for (const heading of Array.from(article.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'))) {
+          const piece = Number(heading.closest<HTMLElement>('[data-md-seg]')?.dataset.mdSeg ?? NaN)
+          if (!(piece <= index)) break
+          const text = (heading.textContent ?? '').trim()
+          if (text) found = text
+        }
+        return found
+      },
       getReadAloudSegments(mode: ReadAloudMode) {
         const pinned = pinnedRef.current
         pinnedRef.current = null

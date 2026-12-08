@@ -459,12 +459,14 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   (`nextSection` → `nextReadAloudSection`); `useReadAloud` / `ReaderScreen.tsx` pass the mounted renderer's api ref and
   stop with toast `stopped` on a TXT text revision change while not idle; `ReadAloudMenu` loses its "EPUB only"
   comment. Update `spike:reader:toolbar` (`run-toolbar.mjs`) expectations: Audio shows for `pdf` / `txt` / `md`.
-- [ ] T051 [US1] Phone surface (`useReadingSurface.tsx`, `readingSurface.ts`): `readAloud` for every text format — the
+- [X] T051 [US1] Phone surface (`useReadingSurface.tsx`, `readingSurface.ts`): `readAloud` for every text format — the
   session gets the mounted renderer's api; `chapterTitleFor` per format (EPUB chapter name, PDF "Page n" from the
   catalogue, Markdown the heading before the piece, TXT none); "the reader moved" per format (PDF page change and
   scroll rest, TXT / Markdown scroll rest 600 ms) calling `userNavigated()` / the visibility check as for EPUB.
-- [ ] T052 [US1] i18n: any new text (`reader.tools.readAloud.page` for the PDF chapter line) in `en` and `vi`
+- [X] T052 [US1] i18n: any new text (`reader.tools.readAloud.page` for the PDF chapter line) in `en` and `vi`
   catalogues, glossary wording; `readmate/no-ui-literals` passes.
+  Done: the PDF chapter line reuses `reader.logic.page` ("Page {page}"); new keys are `reader.tools.readAloud.unavailable` /
+  `textChanged`, `reader.chrome.readAloud.unavailable` (replacing `epubOnly`) and `settings.advanced.groups.readAloud`.
 - [ ] T053 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web`,
   `npm run lint`, `npm run spike:reader:toolbar`, `npm run build`. Then by hand on the computer: quickstart.md D1 – D6.
 - [ ] T054 [US1] Device: `npm run android`, quickstart.md device pass 10 and 10b, and T1 on a text PDF (Page and Scroll
@@ -476,7 +478,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 
 ## Phase 4: Polish & cross-cutting
 
-- [ ] T036 [P] Add a resetter for `readmate.phoneReadAloudPrefs.v1` to `APP_SETTINGS_RESETTERS` in `source/app/screens/Settings/logic/resetAppSettings.ts` (it removes the key and sets the store's rate to 1). Update `spike:settings:reset` expectations only if that spike lists the resetters.
+- [X] T036 [P] Add a resetter for `readmate.phoneReadAloudPrefs.v1` to `APP_SETTINGS_RESETTERS` in `source/app/screens/Settings/logic/resetAppSettings.ts` (it removes the key and sets the store's rate to 1). Update `spike:settings:reset` expectations only if that spike lists the resetters.
 - [ ] T037 [P] Write the Mobile-only store's reason (research R13) in `specs/008-shared-core-architecture/contracts/phone-ui.md`. Add a "Read Aloud (spec 020-6)" section to `docs/implementation_plan/phone_reader.md`: the files, the native queue, the host service, the strip, the voice dialog and the accepted limitation of research R9.
 - [ ] T038 [P] Add one short "Read Aloud (spec 020-6)" bullet to the Mobile app section of `CLAUDE.md`:
   - a native Android TTS queue in `modules/audio-player` (`ReadAloudController`), `readAloud.*` host service and event, adapter `@app/platforms/readAloudEngine`;
