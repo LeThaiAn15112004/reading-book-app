@@ -46,17 +46,46 @@ describe('splitSqlStatements', () => {
 describe('migrate', () => {
   it('is idempotent and records each migration once', async () => {
     const again = await migrateWithoutFts(driver)
-    expect(again).toEqual({ applied: [], alreadyApplied: ['001_baseline.sql', '002_book_index.sql'] })
-    expect(await driver.query('SELECT name FROM schema_migrations')).toEqual([{ name: '001_baseline.sql' }, { name: '002_book_index.sql' }])
+    const all = ['001_baseline.sql', '002_book_index.sql', '003_txt_documents.sql']
+    expect(again).toEqual({ applied: [], alreadyApplied: all })
+    expect(await driver.query('SELECT name FROM schema_migrations')).toEqual(all.map((name) => ({ name })))
   })
 
   it('leaves nothing behind when a migration fails, so it is retried', async () => {
     const fresh = createNodeSqliteDriver()
-    const bad = [...MOBILE_MIGRATIONS_WITHOUT_FTS, { name: '003_bad.sql', sql: 'CREATE TABLE ok_part (x TEXT); CREATE TABLE books (dup TEXT);' }]
+    const bad = [...MOBILE_MIGRATIONS_WITHOUT_FTS, { name: '999_bad.sql', sql: 'CREATE TABLE ok_part (x TEXT); CREATE TABLE books (dup TEXT);' }]
     await expect(migrate(fresh, bad)).rejects.toThrow()
     expect(await fresh.query("SELECT name FROM sqlite_master WHERE name = 'ok_part'")).toEqual([])
-    expect((await fresh.query<{ name: string }>('SELECT name FROM schema_migrations')).map((r) => r.name)).toEqual(['001_baseline.sql', '002_book_index.sql'])
+    expect((await fresh.query<{ name: string }>('SELECT name FROM schema_migrations')).map((r) => r.name)).toEqual([
+      '001_baseline.sql',
+      '002_book_index.sql',
+      '003_txt_documents.sql',
+    ])
     fresh.close()
+  })
+
+  it('003 (spec 020-9) adds an empty txt_documents to a populated 002 database and keeps its rows', async () => {
+    const old = createNodeSqliteDriver()
+    await migrateWithoutFts(old, MOBILE_MIGRATIONS_WITHOUT_FTS.slice(0, 2))
+    await new MobileLibraryStore(old).save(book({ format: DocumentFormat.Txt }))
+    await old.run(
+      "INSERT INTO book_index_state (book_id, rule_version, status, updated_at) VALUES (?, 1, 'ready', '2026-01-01T00:00:00.000Z')",
+      [ID],
+    )
+    expect(await migrateWithoutFts(old)).toEqual({ applied: ['003_txt_documents.sql'], alreadyApplied: ['001_baseline.sql', '002_book_index.sql'] })
+    expect(await old.query('SELECT id FROM books')).toEqual([{ id: ID }])
+    expect(await old.query('SELECT book_id FROM book_index_state')).toEqual([{ book_id: ID }])
+    expect(await old.query('SELECT * FROM txt_documents')).toEqual([])
+    const columns = (await old.query<{ name: string }>('PRAGMA table_info(txt_documents)')).map((c) => c.name)
+    expect(columns).toEqual(['book_id', 'revision', 'content_sha256', 'char_count', 'source_sha256', 'updated_at'])
+    // The computer's checks: revision ≥ 1, char_count ≥ 0.
+    await expect(
+      old.run("INSERT INTO txt_documents VALUES (?, 0, 'h', 0, NULL, 'x')", [ID]),
+    ).rejects.toThrow()
+    await expect(
+      old.run("INSERT INTO txt_documents VALUES (?, 1, 'h', -1, NULL, 'x')", [ID]),
+    ).rejects.toThrow()
+    old.close()
   })
 
   it('refuses a database written by a newer app', async () => {

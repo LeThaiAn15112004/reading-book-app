@@ -297,6 +297,7 @@ export {
   fixDialogStillNeeded,
   isDrawTool,
   isModeTool,
+  isEditTool,
   isMarkTool,
   longPressAction,
   rowTapAction,

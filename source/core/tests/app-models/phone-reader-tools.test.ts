@@ -3,6 +3,7 @@ import {
   autoMarkStep,
   fixDialogStillNeeded,
   isDrawTool,
+  isEditTool,
   longPressAction,
   rowTapAction,
   runToolFix,
@@ -35,8 +36,9 @@ describe('phone tool catalogue (spec 020-1)', () => {
     for (const tool of PHONE_TOOLS) expect(PHONE_TOOL_GROUPS).toContain(tool.group)
   })
 
-  it('ships Read Aloud (spec 020-6), the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
+  it('ships Edit (spec 020-9), Read Aloud (spec 020-6), the six Mark text tools (spec 020-2), Freehand, Shapes and the Eraser (spec 020-3)', () => {
     expect(PHONE_TOOLS.filter((t) => t.shippedOnPhone).map((t) => t.id)).toEqual([
+      'edit',
       'speech',
       'translate',
       'highlight',
@@ -66,21 +68,23 @@ describe('phone tool catalogue (spec 020-1)', () => {
 })
 
 describe('toolsForFormat', () => {
-  it('lists the Mark text group in every format, Read Aloud on EPUB (spec 020-6) and on PDF the shipped Draw tools (spec 020-3 / 020-4), with today’s flags', () => {
+  it('lists the Mark text group in every format, Read Aloud in every text format (spec 020-6) and on PDF the shipped Draw tools (spec 020-3 / 020-4), with today’s flags', () => {
     const mark = { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] }
     for (const format of FORMATS) {
-      const navigate = [{ group: 'navigate', tools: format === 'epub' ? ['speech', 'translate'] : ['translate'] }]
+      const navigateTools = format === 'txt' ? ['edit', 'speech', 'translate'] : ['speech', 'translate']
+      const navigate = [{ group: 'navigate', tools: navigateTools }]
       const draw = format === 'pdf' ? [{ group: 'draw', tools: ['pen', 'shape', 'eraser', 'typewriter'] }] : []
       expect(ids(toolsForFormat(format))).toEqual([...navigate, mark, ...draw])
       for (const group of toolsForFormat(format)) {
-        for (const tool of group.tools) expect(tool.def.hasOptions).toBe(tool.def.id !== 'speech' && tool.def.id !== 'translate')
+        for (const tool of group.tools) expect(tool.def.hasOptions).toBe(!['speech', 'translate', 'edit'].includes(tool.def.id))
       }
     }
   })
 
-  it('offers Read Aloud on EPUB only, as an action without options that never becomes the active tool (FR-019a, FR-019e)', () => {
-    for (const format of ['pdf', 'txt', 'md'] as const) {
-      expect(toolsForFormat(format).flatMap((g) => g.tools.map((t) => t.def.id))).not.toContain('speech')
+  it('offers Read Aloud in every text format, as an action without options that never becomes the active tool (FR-019a, FR-019e)', () => {
+    expect(phoneTool('speech').formats).toEqual(['epub', 'pdf', 'txt', 'md'])
+    for (const format of ['epub', 'pdf', 'txt', 'md'] as const) {
+      expect(toolsForFormat(format).flatMap((g) => g.tools.map((t) => t.def.id))).toContain('speech')
     }
     expect(phoneTool('speech').kind).toBe('action')
     expect(phoneTool('speech').hasOptions).toBe(false)
@@ -104,13 +108,13 @@ describe('toolsForFormat', () => {
 
   it('keeps catalogue order (the computer’s toolbar order) for groups and tools', () => {
     expect(ids(toolsForFormatIn(ALL_SHIPPED, 'pdf'))).toEqual([
-      { group: 'navigate', tools: ['search', 'translate'] },
+      { group: 'navigate', tools: ['search', 'speech', 'translate'] },
       { group: 'mark', tools: ['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'] },
       { group: 'draw', tools: ['pen', 'shape', 'eraser', 'typewriter'] },
       { group: 'tools', tools: ['wordCount'] },
     ])
     expect(ids(toolsForFormatIn(ALL_SHIPPED, 'epub'))[0]).toEqual({ group: 'navigate', tools: ['search', 'speech', 'translate'] })
-    expect(ids(toolsForFormatIn(ALL_SHIPPED, 'txt'))[0]).toEqual({ group: 'navigate', tools: ['edit', 'search', 'translate'] })
+    expect(ids(toolsForFormatIn(ALL_SHIPPED, 'txt'))[0]).toEqual({ group: 'navigate', tools: ['edit', 'search', 'speech', 'translate'] })
   })
 
   it('keeps an unavailable tool listed, with its availability; absent availability means ready (FR-002)', () => {
@@ -124,6 +128,32 @@ describe('toolsForFormat', () => {
     expect(tools.map((t) => t.def.id)).toEqual(['highlight', 'underline', 'squiggly', 'strikethrough', 'replace', 'insert'])
     expect(tools[0]!.availability).toEqual({ status: 'ready' })
     expect(tools[1]!.availability).toBe(unavailable)
+  })
+})
+
+describe('Edit as an active tool (spec 020-9 R6)', () => {
+  it('is kind edit, shipped, TXT only, in Navigate, without options', () => {
+    const edit = phoneTool('edit')
+    expect(edit).toEqual({ id: 'edit', group: 'navigate', formats: ['txt'], shippedOnPhone: true, kind: 'edit', hasOptions: false })
+    expect(isEditTool('edit')).toBe(true)
+    for (const id of ['translate', 'highlight', 'pen', 'speech', 'wordCount'] as const) expect(isEditTool(id)).toBe(false)
+    expect(isEditTool(null)).toBe(false)
+    expect(isMarkTool('edit')).toBe(false)
+    expect(isDrawTool('edit')).toBe(false)
+    expect(isModeTool('edit')).toBe(false)
+  })
+
+  it('is listed for a TXT book and never for EPUB, PDF or Markdown', () => {
+    expect(toolsForFormat('txt').flatMap((g) => g.tools.map((t) => t.def.id))).toContain('edit')
+    for (const format of ['epub', 'pdf', 'md'] as const) {
+      expect(toolsForFormat(format).flatMap((g) => g.tools.map((t) => t.def.id))).not.toContain('edit')
+    }
+  })
+
+  it('a tap on its row picks it (it becomes the active tool); a long-press anywhere opens no options', () => {
+    expect(rowTapAction({ status: 'ready' })).toBe('pick')
+    expect(longPressAction('row', 'edit')).toBe('pick')
+    expect(longPressAction('chip', 'edit')).toBe('none')
   })
 })
 

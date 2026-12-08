@@ -253,6 +253,87 @@ describe('readAloudVoice layer (spec 020-6)', () => {
   })
 })
 
+describe('Edit and its txtEdit layer (spec 020-9 FR-021f, R6)', () => {
+  const editing = () => run(shown(), { type: 'layer-open', layer: 'tools' }, { type: 'tool-pick', tool: 'edit' })
+
+  it('picking Edit makes it the active tool and opens the txtEdit layer (Tools panel closed)', () => {
+    const state = editing()
+    expect(state.activeTool).toBe('edit')
+    expect(state.layers).toEqual(['txtEdit'])
+    expect(topLayer(state)).toBe('txtEdit')
+    // The text box takes touches: no page turn of any kind while editing.
+    expect(swipesAllowed(state)).toBe(false)
+    expect(oneFingerTurnsAllowed(state)).toBe(false)
+    expect(twoFingerTurnsAllowed(state)).toBe(false)
+  })
+
+  it('Back (layer-close txtEdit) leaves Edit for normal reading; a second Back has nothing left to close', () => {
+    const left = run(editing(), { type: 'layer-close', layer: 'txtEdit' })
+    expect(left.activeTool).toBeNull()
+    expect(left.layers).toEqual([])
+    expect(oneFingerTurnsAllowed(left)).toBe(true)
+  })
+
+  it('a layer opened over Edit closes first; Edit stays', () => {
+    const covered = run(editing(), { type: 'layer-open', layer: 'tools' })
+    expect(topLayer(covered)).toBe('tools')
+    const back = run(covered, { type: 'layer-close', layer: 'tools' })
+    expect(back.activeTool).toBe('edit')
+    expect(back.layers).toEqual(['txtEdit'])
+  })
+
+  it('the chip’s ✕ (tool-clear) closes the layer too', () => {
+    const cleared = run(editing(), { type: 'tool-clear' })
+    expect(cleared.activeTool).toBeNull()
+    expect(cleared.layers).toEqual([])
+  })
+
+  it('picking another tool while editing leaves Edit and closes its layer', () => {
+    const other = run(editing(), { type: 'layer-open', layer: 'tools' }, { type: 'tool-pick', tool: 'translate' })
+    expect(other.activeTool).toBe('translate')
+    expect(other.layers).toEqual([])
+  })
+
+  it('picking Edit again keeps one txtEdit layer', () => {
+    const again = run(editing(), { type: 'layer-open', layer: 'tools' }, { type: 'tool-pick', tool: 'edit' })
+    expect(again.activeTool).toBe('edit')
+    expect(again.layers).toEqual(['txtEdit'])
+  })
+
+  it('a tap on the page while editing places the caret only: it neither toggles the bars nor leaves Edit', () => {
+    const hidden = run(initialChromeState('b1'), { type: 'tool-pick', tool: 'edit' })
+    const tapped = run(hidden, { type: 'tap-middle', at: 1000 })
+    expect(tapped.barsVisible).toBe(false)
+    expect(tapped.activeTool).toBe('edit')
+    expect(tapped.layers).toEqual(['txtEdit'])
+    const shownEditing = editing()
+    expect(run(shownEditing, { type: 'tap-middle', at: 1000 }).barsVisible).toBe(true)
+  })
+
+  it('a tap still closes a layer opened over Edit', () => {
+    const covered = run(editing(), { type: 'layer-open', layer: 'toolFix' })
+    expect(run(covered, { type: 'tap-middle' }).layers).toEqual(['txtEdit'])
+  })
+
+  it('closing a layer below txtEdit leaves Edit too (the tool and its layer never part)', () => {
+    const state = run(shown(), { type: 'layer-open', layer: 'marks' }, { type: 'tool-pick', tool: 'edit' })
+    expect(state.layers).toEqual(['marks', 'txtEdit'])
+    const closed = run(state, { type: 'layer-close', layer: 'marks' })
+    expect(closed.layers).toEqual([])
+    expect(closed.activeTool).toBeNull()
+  })
+
+  it('a txtEdit layer without the Edit tool is never opened', () => {
+    expect(run(shown(), { type: 'layer-open', layer: 'txtEdit' }).layers).toEqual([])
+  })
+
+  it('open-book resets the tool and the layer', () => {
+    const reopened = run(editing(), { type: 'open-book', bookId: 'b2' })
+    expect(reopened.activeTool).toBeNull()
+    expect(reopened.layers).toEqual([])
+  })
+})
+
 describe('Translate mode and its sheet (spec 020-7)', () => {
   it('picking Translate makes it the active tool; open-book resets it; another tool replaces it', () => {
     const picked = run(shown(), { type: 'layer-open', layer: 'tools' }, { type: 'tool-pick', tool: 'translate' })

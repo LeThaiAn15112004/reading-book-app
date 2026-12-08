@@ -31,6 +31,7 @@ describe('library statements', () => {
       q.deleteBook('b'),
       q.deleteNotesOfBook('b'),
       q.deleteCollectionLinksOfBook('b'),
+      q.deleteTxtDocumentOfBook('b'),
       q.updateReadingStatus('b', 'reading', now),
       q.updateFavorite('b', true, now),
       q.updateCoverPath('b', 'c', now),

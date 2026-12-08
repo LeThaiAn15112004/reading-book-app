@@ -21,6 +21,14 @@ export const TXT_MAX_FILE_BYTES = 16 * 1024 * 1024
  * txt_reader.md §7) — fine at a few hundred thousand, not beyond.
  */
 export const TXT_EDIT_MAX_CHARS = 400_000
+/**
+ * The phone's edit limit (spec 020-9 FR-021b): the longest text (UTF-16 code units) the phone lets the user edit — the
+ * largest length at which each keystroke shows within 100 ms on the trial phone (SC-010a). Set by device trial T1
+ * (`specs/020-phone-reader-tools/020-9-txt-edit/quickstart.md` § Results); 100 000 until T1 is recorded. Never above
+ * `TXT_EDIT_MAX_CHARS`, which stays the largest text either host commits. Gate:
+ * `tests/config/phone-txt-edit-limit-gate.test.ts`.
+ */
+export const PHONE_TXT_EDIT_MAX_CHARS = 100_000
 /** Longest quote (`selectionText.highlight`) stored with an annotation, in UTF-16 code units. */
 export const TXT_QUOTE_MAX_CHARS = 5000
 /** Context kept before/after an annotation's quote, in UTF-16 code units. */

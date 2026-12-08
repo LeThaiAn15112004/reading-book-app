@@ -1,6 +1,6 @@
 /**
- * SQL of the TXT edited-copy table (`txt_documents`, migration 025) as `Statement` builders (spec 009 T034). Desktop
- * only: Mobile opens TXT read-only and has no revisions. No driver, no I/O.
+ * SQL of the TXT edited-copy table (`txt_documents`: Desktop migration 025, Mobile migration 003) as `Statement`
+ * builders (spec 009 T034). Shared by both hosts: the phone edits TXT with revisions since spec 020-9. No driver, no I/O.
  */
 import type { SqlValue, Statement } from '../driver.js'
 import type { TxtDocumentValues } from './codec.js'

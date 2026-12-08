@@ -7,7 +7,7 @@
  * Spec 020-1 adds the ACTIVE TOOL (one at a time, session-only): it is not a layer — it stays with every layer closed and
  * with the bars hidden — and it changes what a touch on the page does (`oneFingerTurnsAllowed`, `twoFingerTurnsAllowed`).
  */
-import { isDrawTool, type PhoneToolId } from './phone-reader-tools.js'
+import { isDrawTool, isEditTool, type PhoneToolId } from './phone-reader-tools.js'
 
 /** Layers over the page, listed bottom to top in the order they were opened (top = last). */
 export type ChromeLayer =
@@ -31,6 +31,11 @@ export type ChromeLayer =
   | 'readAloudVoice'
   /** Spec 020-7: the translation sheet; Back / closing it stops the running translation (FR-018h). */
   | 'translate'
+  /**
+   * Spec 020-9: open exactly while Edit is the active tool. Back (keyboard closed) closes it = leaves Edit for normal
+   * reading (FR-021f); a tap on the page never closes it (it places the caret).
+   */
+  | 'txtEdit'
 
 export interface ChromeToast {
   id: number
@@ -106,7 +111,24 @@ export function initialChromeState(bookId: string | null = null): ChromeState {
   }
 }
 
+/**
+ * Spec 020-9: the Edit tool and its `txtEdit` layer never part. The layer is what Back closes; closing it (or any layer
+ * below it) leaves Edit, and leaving Edit any other way (✕, another tool) closes the layer.
+ */
+function keepEditAndLayerTogether(state: ChromeState): ChromeState {
+  const at = state.layers.indexOf('txtEdit')
+  const editing = isEditTool(state.activeTool)
+  if (editing && at < 0) return { ...state, activeTool: null }
+  if (!editing && at >= 0) return { ...state, layers: state.layers.slice(0, at) }
+  return state
+}
+
 export function reduceChrome(state: ChromeState, event: ChromeEvent): ChromeState {
+  const next = reduceChromeEvent(state, event)
+  return next === state ? state : keepEditAndLayerTogether(next)
+}
+
+function reduceChromeEvent(state: ChromeState, event: ChromeEvent): ChromeState {
   switch (event.type) {
     case 'open-book':
       // Keeps the measured inset: it belongs to the screen, not the book.
@@ -117,6 +139,8 @@ export function reduceChrome(state: ChromeState, event: ChromeEvent): ChromeStat
         return state
       }
       const lastTapAt = at ?? state.lastTapAt
+      // Spec 020-9: while editing, a tap on the text places the caret — it neither toggles the bars nor leaves Edit.
+      if (topLayer(state) === 'txtEdit') return { ...state, lastTapAt }
       if (state.layers.length > 0) return { ...state, layers: state.layers.slice(0, -1), lastTapAt }
       return { ...state, barsVisible: !state.barsVisible, lastTapAt }
     }
@@ -151,7 +175,9 @@ export function reduceChrome(state: ChromeState, event: ChromeEvent): ChromeStat
       return state.topInsetPx === event.px ? state : { ...state, topInsetPx: event.px }
     case 'tool-pick': {
       const at = state.layers.indexOf('tools')
-      const layers = at < 0 ? state.layers : state.layers.slice(0, at)
+      const below = (at < 0 ? state.layers : state.layers.slice(0, at)).filter((l) => l !== 'txtEdit')
+      // Spec 020-9: Edit opens its layer (what Back closes); any other tool leaves Edit, so its layer goes.
+      const layers = isEditTool(event.tool) ? [...below, 'txtEdit' as const] : below
       return {
         ...state,
         activeTool: event.tool,

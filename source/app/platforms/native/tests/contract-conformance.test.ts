@@ -17,6 +17,8 @@ import { createNodeSqliteDriver } from './node-sqlite-driver'
 const FIRST_RELEASE_TABLES = ['books', 'authors', 'book_authors', 'collections', 'collection_books', 'notes']
 /** Spec 020-5: the book text index (Mobile 002 = Desktop 021 + 031; their FTS5 objects are left out on node:sqlite). */
 const BOOK_INDEX_TABLES = ['book_chunks', 'book_index_state', 'app_meta']
+/** Spec 020-9: the TXT revision row (Mobile 003 = Desktop 025). */
+const TXT_EDIT_TABLES = ['txt_documents']
 
 describe('Mobile stores pass the Desktop data contract', async () => {
   const driver = createNodeSqliteDriver()
@@ -71,14 +73,14 @@ describe('Mobile baseline schema matches Desktop', () => {
 
   it('has the same columns, types, defaults and keys for every first-release table', async () => {
     await migrateWithoutFts(mobile)
-    for (const table of [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES]) expect(columnsOf(mobile.raw, table), table).toEqual(columnsOf(desktop, table))
+    for (const table of [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES]) expect(columnsOf(mobile.raw, table), table).toEqual(columnsOf(desktop, table))
   })
 
   it('has the same indexes, and no table outside the first release', () => {
     const indexes = (db: Parameters<typeof schemaOf>[0]) =>
-      schemaOf(db, [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES]).filter((r) => r.type === 'index').map((r) => r.sql.replace(/\s+/g, ' '))
+      schemaOf(db, [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES]).filter((r) => r.type === 'index').map((r) => r.sql.replace(/\s+/g, ' '))
     expect(indexes(mobile.raw)).toEqual(indexes(desktop))
     const tables = schemaOf(mobile.raw).filter((r) => r.type === 'table').map((r) => r.name).sort()
-    expect(tables).toEqual([...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, 'schema_migrations'].sort())
+    expect(tables).toEqual([...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES, 'schema_migrations'].sort())
   })
 })

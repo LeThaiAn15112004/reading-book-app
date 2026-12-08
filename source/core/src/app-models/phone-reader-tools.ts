@@ -39,9 +39,11 @@ export type PhoneToolGroup = 'navigate' | 'mark' | 'draw' | 'tools'
  * - `mark`: a finished text selection is marked at once in the tool's style (FR-003a);
  * - `draw`: one finger draws, a two-finger swipe turns the page (FR-003b);
  * - `action`: the tool's own panel decides;
- * - `mode`: a finished text selection runs the tool at once, with no selection bar (spec 020-7: Translate).
+ * - `mode`: a finished text selection runs the tool at once, with no selection bar (spec 020-7: Translate);
+ * - `edit`: the text box takes touches and the keyboard — a tap places the caret, a selection shows only the system's
+ *   editing menu (no selection bar, no Mark text tool) and the page never turns or toggles the bars (spec 020-9: Edit).
  */
-export type PhoneToolKind = 'mark' | 'draw' | 'action' | 'mode'
+export type PhoneToolKind = 'mark' | 'draw' | 'action' | 'mode' | 'edit'
 
 export interface PhoneToolDef {
   id: PhoneToolId
@@ -97,14 +99,16 @@ function tool(
 
 /**
  * The parent spec's tool inventory, rows with a ✓ in its "020" column; order inside a group = the computer's toolbar
- * order. Shipped today: Read Aloud (020-6, EPUB), Translate (020-7), the six Mark text tools (spec 019 + 020-2), Freehand, Shapes and the
- * Eraser (020-3) and the Typewriter (020-4).
+ * order. Shipped today: Edit (020-9, TXT), Read Aloud (020-6, every text format), Translate (020-7), the six Mark text tools (spec 019 + 020-2),
+ * Freehand, Shapes and the Eraser (020-3) and the Typewriter (020-4).
  */
 export const PHONE_TOOLS: readonly PhoneToolDef[] = [
-  tool('edit', 'navigate', ['txt'], 'action'),
+  // Spec 020-9 R6: Edit is an active tool — while it is on, the text box takes touches and the keyboard.
+  tool('edit', 'navigate', ['txt'], 'edit', true),
   tool('search', 'navigate', ALL, 'action'),
   // Spec 020-6: Read Aloud is an action — a tap starts / stops reading; it never becomes the active tool (FR-019e).
-  tool('speech', 'navigate', ['epub'], 'action', true),
+  // Every text format (clarification 2026-12-06), through the renderer contract `renderers/readAloud.ts`.
+  tool('speech', 'navigate', ['epub', 'pdf', 'txt', 'md'], 'action', true),
   // Spec 020-7 FR-018d: Translate is an active tool — each finished selection is translated at once.
   tool('translate', 'navigate', ALL, 'mode', true),
   tool('highlight', 'mark', ALL, 'mark', true),
@@ -163,6 +167,11 @@ export function isDrawTool(id: PhoneToolId | null): boolean {
 /** Spec 020-7: a tool that acts on each finished selection itself (Translate) — no selection bar while it is active. */
 export function isModeTool(id: PhoneToolId | null): boolean {
   return id !== null && phoneTool(id).kind === 'mode'
+}
+
+/** Spec 020-9: the tool that makes the TXT text box editable (Edit) — no selection bar, no page turn while it is active. */
+export function isEditTool(id: PhoneToolId | null): boolean {
+  return id !== null && phoneTool(id).kind === 'edit'
 }
 
 // ── What a touch on the Tools UI does (spec 020-1 FR-002 / FR-003c) ───────────────────────────────────────────────

@@ -118,6 +118,14 @@ export const vi = {
     fixFailed: 'Chưa khắc phục được. Hãy thử lại.',
     cancel: 'Hủy',
   },
+  edit: {
+    modeOn: 'Đang sửa. Thay đổi được lưu trong lúc gõ.',
+    modeOff: 'Đang đọc.',
+    tooLong: 'Sách này quá dài để sửa trên điện thoại (hơn {limit} ký tự). Vẫn đọc và đánh dấu được.',
+    notReady: 'Văn bản đang tải.',
+    close: 'Thoát chế độ sửa',
+    noSpace: 'Không đủ dung lượng để lưu thay đổi.',
+  },
   typewriter: {
     more: 'Định dạng khác',
     alignNext: 'Căn lề: {align}',

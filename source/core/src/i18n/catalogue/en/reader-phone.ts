@@ -115,6 +115,18 @@ export const en = {
     fixFailed: 'Could not fix it. Try again.',
     cancel: 'Cancel',
   },
+  /**
+   * Spec 020-9: Edit on a TXT book (`contracts/phone-txt-edit-ui.md` §4). Commit errors other than `noSpace` reuse the
+   * computer's `main.txt.*` messages.
+   */
+  edit: {
+    modeOn: 'Editing. Changes are saved as you type.',
+    modeOff: 'Reading.',
+    tooLong: 'This book is too long to edit on a phone (over {limit} characters). It can still be read and marked.',
+    notReady: 'The text is still loading.',
+    close: 'Leave Edit',
+    noSpace: 'Not enough storage to save the changes.',
+  },
   typewriter: {
     more: 'More formatting',
     alignNext: 'Alignment: {align}',

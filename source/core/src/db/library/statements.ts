@@ -48,6 +48,8 @@ export const insertBook = (values: SqlValue[]) =>
 export const deleteBook = (id: string) => s('DELETE FROM books WHERE id = ?', id)
 export const deleteNotesOfBook = (bookId: string) => s('DELETE FROM notes WHERE book_id = ?', bookId)
 export const deleteCollectionLinksOfBook = (bookId: string) => s('DELETE FROM collection_books WHERE book_id = ?', bookId)
+/** Spec 020-9: the phone removes a book's TXT revision row explicitly (its `sql.transaction` runs without `foreign_keys`). */
+export const deleteTxtDocumentOfBook = (bookId: string) => s('DELETE FROM txt_documents WHERE book_id = ?', bookId)
 
 export const updateReadingStatus = (bookId: string, status: ReadingStatus, now: string) =>
   s('UPDATE books SET reading_status = ?, updated_at = ? WHERE id = ?', status, now, bookId)
