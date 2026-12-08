@@ -642,9 +642,13 @@ breakdown for books in several languages. The computer's Word count shows the sa
   - the migrations range "001–031";
   - the Mobile bridge groups now including `bookIndex` / `search` / `wordCount`;
   - the two new spikes.
-- [ ] T054 Run `npm run check` and `npm run check:desktop-baseline`. Confirm `git diff --stat` shows no change to the
+- [X] T054 Run `npm run check` and `npm run check:desktop-baseline`. Confirm `git diff --stat` shows no change to the
   annotation sync, import or TXT edit paths beyond the planned files.
-- [ ] T055 Set **Status** in `specs/020-phone-reader-tools/020-5-search-word-count/spec.md` to "Implemented" (with the
+  Result (2026-12-08): typecheck, lint, sdk:test (1753), boundaries, sqlite-fts, store checks, build, build:web,
+  build-split pass. Not green for reasons outside 020-5: check:single-install (another agent's worktree under
+  `.claude/worktrees/`), mobile:test (ads.config.json local edit; 020-6 read-aloud-surface-pure), and
+  check:desktop-baseline flags the planned migration 031 only (every Main file change approved).
+- [X] T055 Set **Status** in `specs/020-phone-reader-tools/020-5-search-word-count/spec.md` to "Implemented" (with the
   trial result and the device rows still open), then commit and push to the working branch.
 
 ---

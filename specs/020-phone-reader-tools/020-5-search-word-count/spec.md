@@ -6,7 +6,11 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Implemented (2026-12-08) — code, tests and spikes done; device rows still open.
+
+**Trial result**: not run yet (T022). Memory at rest and the PSS peak while indexing, and the quickstart's device rows
+(SC-003, "Search while building", SC-503, SC-506, "Word count UI", "Nav / title page", "TXT edited (computer)",
+"Part timing") are still to be run on a real phone.
 
 **Depends on**: 020-1 (Tools panel).
 
