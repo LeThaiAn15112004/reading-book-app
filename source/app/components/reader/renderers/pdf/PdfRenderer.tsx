@@ -87,6 +87,8 @@ import { PdfPageTypewriters, type PdfTypewriterFlash, type PdfTypewriterMark } f
 import { PdfPageShapes, type PdfShapeDraft, type PdfShapeFlash, type PdfShapeMark } from './PdfShapeLayer'
 import { readPdfInsertionPoint, type PdfInsertionPoint } from './pdfInsertionPoint'
 import { readPdfSelection, readPdfSelectionAt, type PdfSelectionInfo } from './pdfSelection'
+import { createPdfReadAloud, type PdfReadAloudContext } from './pdfReadAloud'
+import type { ReadAloudSurfaceApi } from '../readAloud'
 import { attachTextLayerSelection, detachTextLayerSelection } from './pdfTextLayerSelection'
 import {
   PdfPageAnnotations,
@@ -172,7 +174,8 @@ export type PdfOutlineItem = {
   children: PdfOutlineItem[]
 }
 
-export interface PdfRendererApi {
+/** Spec 020-6: the PDF surface reads aloud through the shared contract (`pdfReadAloud.ts`). */
+export interface PdfRendererApi extends ReadAloudSurfaceApi {
   goToPage: (page: number) => void
   /**
    * Scroll 1-based `page` into view with the normalized `y` (0–1 of the page height) near the top
@@ -799,6 +802,9 @@ export function PdfRenderer({
   const searchFrameRef = useRef<number | null>(null)
   /** Jumps waiting for a page's text layer, by page index. */
   const textWaitersRef = useRef(new Map<number, Array<() => void>>())
+  /** Spec 020-6 (research R17): Read Aloud on the pages; its context is read live (set on every render below). */
+  const readAloudContextRef = useRef<(() => PdfReadAloudContext) | null>(null)
+  const readAloud = useMemo(() => createPdfReadAloud(() => readAloudContextRef.current?.() ?? null), [])
 
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
@@ -923,8 +929,9 @@ export function PdfRenderer({
         for (const resolve of waiters) resolve()
       }
       scheduleSearchRepaint()
+      readAloud.repaint()
     },
-    [scheduleSearchRepaint],
+    [scheduleSearchRepaint, readAloud],
   )
 
   /** Resolves once page `index` has an up-to-date text layer (or after a timeout). */
@@ -1192,6 +1199,20 @@ export function PdfRenderer({
     [scrollToIndex],
   )
 
+  readAloudContextRef.current = () => ({
+    doc: docRef.current,
+    docLang: docLangRef.current,
+    pageCount: pageCountRef.current,
+    current: currentRef.current,
+    paged: pagedRef.current,
+    textLayer: (index) => renderedRef.current.get(index)?.text ?? null,
+    scrollRoot: getScrollRootRef.current(),
+    scrollToIndex,
+    waitForTextLayer,
+  })
+  // Another document (or leaving the reader): the mark and the page texts read off-screen go.
+  useEffect(() => () => readAloud.reset(), [doc, readAloud])
+
   /** Serialises thumbnail renders so a scrolled Page layout grid never floods PDF.js. */
   const thumbQueueRef = useRef<Promise<unknown>>(Promise.resolve())
 
@@ -1242,6 +1263,12 @@ export function PdfRenderer({
       isTargetAt: (x, y) => hitTestRef.current(x, y),
       cancelGesture: () => cancelGestureRef.current(),
       isSelectionAt: (x, y) => selectionAtRef.current(x, y),
+      getReadAloudSegments: readAloud.getReadAloudSegments,
+      getReadAloudSectionAt: readAloud.getReadAloudSectionAt,
+      getReadAloudSectionCount: readAloud.getReadAloudSectionCount,
+      nextReadAloudSection: readAloud.nextReadAloudSection,
+      setReadAloudCursor: readAloud.setReadAloudCursor,
+      isReadAloudCursorVisible: readAloud.isReadAloudCursorVisible,
       renderThumbnail,
       measurePage: async (pageNumber) => {
         const pdf = docRef.current
@@ -1305,7 +1332,7 @@ export function PdfRenderer({
     return () => {
       apiRef.current = null
     }
-  }, [apiRef, scrollToIndex, stepSpread, repaintSearch, waitForTextLayer, renderThumbnail])
+  }, [apiRef, readAloud, scrollToIndex, stepSpread, repaintSearch, waitForTextLayer, renderThumbnail])
 
   // Open the document. PDF.js transfers the buffer to its worker, so hand it a copy and keep the
   // caller's ArrayBuffer intact.

@@ -10,7 +10,7 @@ type ReadAloudMenuProps = {
   status: ReadAloudStatus
   rate: number
   volume: number
-  /** False for non-EPUB books or when the system has no speech synthesis. */
+  /** False when the book's surface cannot read aloud or the system has no speech synthesis. */
   available: boolean
   onClose: () => void
   onReadViewport: () => void
@@ -127,7 +127,7 @@ function ReadAloudMenuPanel({
         {t('reader.chrome.readAloud.readFromPosition')}
       </button>
       {!available && (
-        <p className="px-3 pb-1 text-xs text-lib-faint">{t('reader.chrome.readAloud.epubOnly')}</p>
+        <p className="px-3 pb-1 text-xs text-lib-faint">{t('reader.chrome.readAloud.unavailable')}</p>
       )}
 
       <div className="mx-1.5 my-1 h-px bg-lib-border-soft" />

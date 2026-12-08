@@ -424,7 +424,7 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   - a PDF-like book with empty pages: empty sections are skipped on start and by the look-ahead;
   - more than `READ_ALOUD_MAX_EMPTY_SECTIONS` empty sections from the start → "Nothing to read here", nothing queued;
   - a TXT-like book of many small sections: keys `"<block>:<sentence>"` in order across blocks, end of book after the last.
-- [ ] T043 [P] [US1] Pure renderer-side tests in `source/app/platforms/native/tests/read-aloud-surface-pure.test.ts`
+- [X] T043 [P] [US1] Pure renderer-side tests in `source/app/platforms/native/tests/read-aloud-surface-pure.test.ts`
   (vitest, jsdom-free helpers only):
   - PDF: the page-text join of `pdfReadAloud.ts` gives the same string as `buildPdfTextLayerIndex` gives for the same
     text items (fixture items with `hasEOL`, empty strings);
@@ -441,20 +441,20 @@ increments, and each one ends at a checkpoint that can be tested on its own:
 - [X] T046 [US1] Phone session (`phoneReadAloudSession.ts`): `ReadAloudEpubApi` → `ReadAloudSurfaceApi`,
   `epubApi` → `readAloudApi` in `PhoneReadAloudContext`, `realSpineLength` → `getReadAloudSectionCount()`. Keep every
   rule. Makes T042 pass; the existing 49 store tests still pass.
-- [ ] T047 [P] [US1] PDF (research R17): `renderers/pdf/pdfReadAloud.ts` (page text join, sentence → Range on a text
+- [X] T047 [P] [US1] PDF (research R17): `renderers/pdf/pdfReadAloud.ts` (page text join, sentence → Range on a text
   layer, Custom Highlight paint / clear, language from `/Lang` else `recogniseRunLanguage`) and the contract on
   `PdfRendererApi` in `PdfRenderer.tsx`:
   - off-screen pages read with `page.getTextContent()`;
   - `setReadAloudCursor` goes to the page (Page view) or scrolls the sentence box into view (Scroll view, zoomed);
   - a page with no text = `segments: []`.
-- [ ] T048 [P] [US1] TXT (research R18): `renderers/txt/txtReadAloud.ts` (blocks from `readAloudBlocks`, sentences
+- [X] T048 [P] [US1] TXT (research R18): `renderers/txt/txtReadAloud.ts` (blocks from `readAloudBlocks`, sentences
   with absolute offsets, language per block) and the contract on `TxtRendererApi`: the backdrop paints one transient
   "read aloud" range (not a mark, never stored); follow through `boxForOffsets` / `scrollToOffset`.
-- [ ] T049 [P] [US1] Markdown (research R19): `renderers/md/mdReadAloud.ts` (text walk of a `data-md-seg` piece with
+- [X] T049 [P] [US1] Markdown (research R19): `renderers/md/mdReadAloud.ts` (text walk of a `data-md-seg` piece with
   the EPUB walk, sentence → Range, Custom Highlight paint / clear) and the contract on `MdRendererApi`:
   `getReadAloudSectionAt(i)` mounts the pieces up to `i` first (as `scrollToHeading` does); follow = scroll the range's
   box into view.
-- [ ] T050 [US1] Computer (research R20): capability `readAloud` on `pdf` / `txt` / `md` in `capabilities.ts`;
+- [X] T050 [US1] Computer (research R20): capability `readAloud` on `pdf` / `txt` / `md` in `capabilities.ts`;
   `readAloudStore` takes `readAloudApiRef: MutableRefObject<ReadAloudSurfaceApi | null>` and `readAloudAvailable`
   (`nextSection` → `nextReadAloudSection`); `useReadAloud` / `ReaderScreen.tsx` pass the mounted renderer's api ref and
   stop with toast `stopped` on a TXT text revision change while not idle; `ReadAloudMenu` loses its "EPUB only"

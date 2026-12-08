@@ -84,19 +84,19 @@ check('epub, pdf, txt and md map to their own surfaces, everything else to the p
     assert.equal(caps.readerSurfaceForFormat(f), 'placeholder', String(f))
   }
 })
-check('TXT = EPUB toolbar UI (no audio) + Edit; no pages', () => {
-  assert.deepEqual([...txt].sort(), ['markupAnnotations', 'readingSettings', 'search', 'snapshot', 'textEdit', 'translate', 'wordCount'])
-  assert.ok(!txt.has('readAloud') && !txt.has('pageLayout'))
+check('TXT = EPUB toolbar UI (with audio, spec 020-6) + Edit; no pages', () => {
+  assert.deepEqual([...txt].sort(), ['markupAnnotations', 'readAloud', 'readingSettings', 'search', 'snapshot', 'textEdit', 'translate', 'wordCount'])
+  assert.ok(!txt.has('pageLayout'))
 })
-check('MD = EPUB toolbar UI (no audio); no pages', () => {
-  assert.deepEqual([...md].sort(), ['interaction', 'markupAnnotations', 'readingSettings', 'search', 'snapshot', 'translate', 'wordCount'])
+check('MD = EPUB toolbar UI (with audio, spec 020-6); no pages', () => {
+  assert.deepEqual([...md].sort(), ['interaction', 'markupAnnotations', 'readAloud', 'readingSettings', 'search', 'snapshot', 'translate', 'wordCount'])
 })
 check('placeholder is a strict subset of EPUB, apart from Page layout', () => {
   for (const c of placeholder) if (c !== 'pageLayout') assert.ok(epub.has(c), c)
   assert.ok(placeholder.size - 1 < epub.size)
 })
-check('PDF = placeholder + search + translate + text markup + freehand ink + shapes + file attachments + attachments − Aa (no audio)', () => {
-  const expected = [...placeholder, 'search', 'translate', 'markupAnnotations', 'inkAnnotations', 'shapeAnnotations', 'typewriterAnnotations', 'fileAttachments', 'attachments'].filter((c) => c !== 'readingSettings')
+check('PDF = placeholder + search + read aloud + translate + text markup + freehand ink + shapes + file attachments + attachments − Aa', () => {
+  const expected = [...placeholder, 'search', 'readAloud', 'translate', 'markupAnnotations', 'inkAnnotations', 'shapeAnnotations', 'typewriterAnnotations', 'fileAttachments', 'attachments'].filter((c) => c !== 'readingSettings')
   assert.deepEqual([...pdf].sort(), expected.sort())
 })
 check('File Attachment tool (specs/007 SC-007): PDF only — never EPUB, TXT, Markdown, MP3 or another audio format', () => {
@@ -131,7 +131,7 @@ check('no empty View group for EPUB', () => {
 console.log('3b. TXT layout')
 check('TXT toolbar: Edit + Search/Translate (no Hand/Select), the inline Annotation icons, Tools, Settings', () => {
   assert.deepEqual(shape(resolveToolbarLayout(txt, 0)), [
-    'navigate:inline[edit,search,translate]',
+    'navigate:inline[edit,search,speech,translate]',
     'annotation:inline[highlight,underline,squiggly,strikethrough,replace,insert]',
     'tools:inline[snapshot,wordCount]',
     'settings:inline[settings]',
@@ -149,7 +149,7 @@ check('only renderer-independent tools', () => {
 
 check('PDF layout: Search + Translate in the navigate group, the inline Annotation icons, the Freehand group (Freehand + Shapes + Eraser), no Settings group', () => {
   assert.deepEqual(shape(resolveToolbarLayout(pdf, 0)), [
-    'navigate:inline[hand,select,search,translate]',
+    'navigate:inline[hand,select,search,speech,translate]',
     'annotation:inline[highlight,underline,squiggly,strikethrough,replace,insert]',
     'freehand:inline[pen,shape,eraser,typewriter,fileAttachment]',
     'tools:inline[snapshot,wordCount]',

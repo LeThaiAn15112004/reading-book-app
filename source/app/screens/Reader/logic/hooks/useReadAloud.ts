@@ -1,11 +1,16 @@
-import { useEffect, type MutableRefObject } from 'react'
-import type { EpubRendererApi } from '../../../../components/reader/renderers/epub'
+import { useEffect, useRef, type MutableRefObject } from 'react'
+import type { ReadAloudSurfaceApi } from '../../../../components/reader/renderers/readAloud'
+import { getT } from '../../../../i18n'
 import { readAloudSupported, useReadAloudStore } from '../readAloud/readAloudStore'
 
 type UseReadAloudOptions = {
   bookId: string | undefined
-  isEpubSurface: boolean
-  epubApiRef: MutableRefObject<EpubRendererApi | null>
+  /** The mounted renderer reads aloud (EPUB, PDF, TXT, Markdown). */
+  readAloudAvailable: boolean
+  /** The mounted renderer's api. */
+  readAloudApiRef: MutableRefObject<ReadAloudSurfaceApi | null>
+  /** TXT: the text being read; an edit while reading stops it (the queued sentences no longer match the text). */
+  text?: string
   setToast: (message: string | null) => void
 }
 
@@ -13,7 +18,7 @@ type UseReadAloudOptions = {
  * React-lifecycle adapter over `useReadAloudStore` (all state + logic live there): syncs the
  * screen's context in, and stops reading when the book changes or the Reader unmounts.
  */
-export function useReadAloud({ bookId, isEpubSurface, epubApiRef, setToast }: UseReadAloudOptions) {
+export function useReadAloud({ bookId, readAloudAvailable, readAloudApiRef, text, setToast }: UseReadAloudOptions) {
   const menuOpen = useReadAloudStore((s) => s.menuOpen)
   const status = useReadAloudStore((s) => s.status)
   const rate = useReadAloudStore((s) => s.rate)
@@ -29,8 +34,8 @@ export function useReadAloud({ bookId, isEpubSurface, epubApiRef, setToast }: Us
   const setVolume = useReadAloudStore((s) => s.setVolume)
 
   useEffect(() => {
-    setContext({ isEpubSurface, epubApiRef, setToast })
-  }, [setContext, isEpubSurface, epubApiRef, setToast])
+    setContext({ readAloudAvailable, readAloudApiRef, setToast })
+  }, [setContext, readAloudAvailable, readAloudApiRef, setToast])
 
   useEffect(() => {
     return () => {
@@ -40,8 +45,18 @@ export function useReadAloud({ bookId, isEpubSurface, epubApiRef, setToast }: Us
   }, [bookId, stop, closeMenu])
 
   useEffect(() => {
-    if (!isEpubSurface) stop()
-  }, [isEpubSurface, stop])
+    if (!readAloudAvailable) stop()
+  }, [readAloudAvailable, stop])
+
+  // Research R20: an edit of the TXT text while reading stops it, with a note.
+  const textRef = useRef(text)
+  useEffect(() => {
+    if (textRef.current === text) return
+    textRef.current = text
+    if (useReadAloudStore.getState().status === 'idle') return
+    stop()
+    setToast(getT()('reader.tools.readAloud.textChanged'))
+  }, [text, stop, setToast])
 
   return {
     menuOpen,
@@ -49,7 +64,7 @@ export function useReadAloud({ bookId, isEpubSurface, epubApiRef, setToast }: Us
     rate,
     volume,
     active: menuOpen || status !== 'idle',
-    available: isEpubSurface && readAloudSupported,
+    available: readAloudAvailable && readAloudSupported,
     openMenu,
     closeMenu,
     readViewport,

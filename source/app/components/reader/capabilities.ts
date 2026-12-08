@@ -69,16 +69,18 @@ const SURFACE_CAPABILITIES: Record<ReaderSurface, readonly ReaderCapability[]> =
   // Aa option is EPUB reflow (font, size, margins…) and does nothing to a fixed-layout page; zoom
   // lives in the footer.
   // Translate (spec 011): selection menu + Translate mode on the text layer.
-  pdf: ['interaction', 'pan', 'search', 'translate', 'markupAnnotations', 'snapshot', 'wordCount', 'pageLayout', 'inkAnnotations', 'shapeAnnotations', 'typewriterAnnotations', 'fileAttachments', 'attachments'],
+  // Read aloud (spec 020-6): a page is a section; the sentence is marked on the text layer.
+  pdf: ['interaction', 'pan', 'search', 'readAloud', 'translate', 'markupAnnotations', 'snapshot', 'wordCount', 'pageLayout', 'inkAnnotations', 'shapeAnnotations', 'typewriterAnnotations', 'fileAttachments', 'attachments'],
   // TXT: one continuous, editable text. No Hand / Select tools (the text box is live: click = caret,
-  // drag = selection); the Edit tool is the way back from a markup tool, no page layout (there are no pages), no search painting / read aloud.
+  // drag = selection); the Edit tool is the way back from a markup tool, no page layout (there are no pages).
+  // Read aloud (spec 020-6): blocks of paragraphs, the sentence marked on the backdrop; an edit while reading stops it.
   // Translate (spec 011): selection menu + Translate mode; the text is read-only while the mode is on. Markup is stored as
   // offsets into the text (docs/implementation_plan/txt_reader.md).
-  txt: ['textEdit', 'search', 'translate', 'markupAnnotations', 'snapshot', 'wordCount', 'readingSettings'],
+  txt: ['textEdit', 'search', 'readAloud', 'translate', 'markupAnnotations', 'snapshot', 'wordCount', 'readingSettings'],
   // Markdown: read-only, one continuous scroll — no Hand (nothing to drag-pan; it scrolls natively), so it
-  // opens on Select. No search painting or read aloud (docs/implementation_plan/markdown_reader.md); Translate works from the
+  // opens on Select (docs/implementation_plan/markdown_reader.md). Read aloud (spec 020-6) reads the rendered pieces; Translate works from the
   // selection menu and Translate mode (spec 011); Aa applies font / size / spacing.
-  md: ['interaction', 'search', 'translate', 'markupAnnotations', 'snapshot', 'wordCount', 'readingSettings'],
+  md: ['interaction', 'search', 'readAloud', 'translate', 'markupAnnotations', 'snapshot', 'wordCount', 'readingSettings'],
   placeholder: ['interaction', 'pan', 'snapshot', 'wordCount', 'readingSettings', 'pageLayout'],
 }
 

@@ -1,6 +1,6 @@
 import type { MutableRefObject } from 'react'
 import { create } from 'zustand'
-import type { EpubRendererApi, ReadAloudSection } from '../../../../components/reader/renderers/epub'
+import type { ReadAloudSection, ReadAloudSurfaceApi } from '../../../../components/reader/renderers/readAloud'
 import { createWebSpeechEngine } from '../../../../components/reader/tts/webSpeechEngine'
 import { getT } from '../../../../i18n'
 import { useAudioPlayerStore } from '../../../AudioBook/logic/audioPlayerStore'
@@ -75,8 +75,10 @@ type Queue = {
 
 /** Values `useReadAloud` syncs in from ReaderScreen — read via `get()`, never rendered. */
 type ReadAloudContext = {
-  isEpubSurface: boolean
-  epubApiRef: MutableRefObject<EpubRendererApi | null> | null
+  /** The mounted renderer reads aloud (spec 020-6: EPUB, PDF, TXT and Markdown). */
+  readAloudAvailable: boolean
+  /** That renderer's api (contract `renderers/readAloud.ts`). */
+  readAloudApiRef: MutableRefObject<ReadAloudSurfaceApi | null> | null
   setToast: (message: string | null) => void
 }
 
@@ -109,13 +111,14 @@ let respeakTimer: number | undefined
 const warnedLangs = new Set<string>()
 
 /**
- * Read aloud (toolbar "Audio"): one utterance per sentence-sized segment of the displayed EPUB
- * section, highlighted and followed through the `EpubRendererApi`. One Reader route is mounted at
+ * Read aloud (toolbar "Audio"): one utterance per sentence-sized segment of the displayed section (an EPUB spine
+ * item, a PDF page, a TXT block, a Markdown piece — spec 020-6 research R20), highlighted and followed through the
+ * mounted renderer's `ReadAloudSurfaceApi`. One Reader route is mounted at
  * a time, so one shared store is safe, same as `useBookSearchStore`.
  */
 export const useReadAloudStore = create<ReadAloudState>()((set, get) => {
   const toast = (message: string) => get().setToast(message)
-  const api = () => get().epubApiRef?.current ?? null
+  const api = () => get().readAloudApiRef?.current ?? null
 
   const finish = () => {
     session++
@@ -155,7 +158,7 @@ export const useReadAloudStore = create<ReadAloudState>()((set, get) => {
     if (!renderer) return finish()
     let spine = fromSpine
     for (let attempt = 0; attempt < MAX_EMPTY_SECTIONS; attempt++) {
-      await renderer.nextSection()
+      await renderer.nextReadAloudSection()
       await waitForFrames(2)
       if (token !== session) return
       const section = renderer.getReadAloudSegments('section')
@@ -211,8 +214,8 @@ export const useReadAloudStore = create<ReadAloudState>()((set, get) => {
     pausePlayingAudiobook()
     const renderer = api()
     set({ menuOpen: false })
-    if (!renderer || !get().isEpubSurface) {
-      toast(getT()('reader.tools.readAloud.epubOnly'))
+    if (!renderer || !get().readAloudAvailable) {
+      toast(getT()('reader.tools.readAloud.unavailable'))
       return
     }
     if (!readAloudSupported) {
@@ -262,8 +265,8 @@ export const useReadAloudStore = create<ReadAloudState>()((set, get) => {
   const prefs = readStoredPrefs()
 
   return {
-    isEpubSurface: false,
-    epubApiRef: null,
+    readAloudAvailable: false,
+    readAloudApiRef: null,
     setToast: () => {},
     menuOpen: false,
     status: 'idle',

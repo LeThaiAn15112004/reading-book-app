@@ -46,6 +46,14 @@ export type SectionTextIndex = {
 }
 
 export function buildSectionTextIndex(doc: Document): SectionTextIndex {
+  return buildNodeTextIndex(doc.documentElement)
+}
+
+/**
+ * The same walk over the children of any node (spec 020-6: a Markdown piece element, research R19), so text read aloud
+ * from it is built exactly like an EPUB section's.
+ */
+export function buildNodeTextIndex(root: Node): SectionTextIndex {
   const parts: string[] = []
   const nodes: Text[] = []
   const starts: number[] = []
@@ -78,7 +86,7 @@ export function buildSectionTextIndex(doc: Document): SectionTextIndex {
     }
   }
 
-  walk(doc.documentElement)
+  walk(root)
   return { text: parts.join(''), nodes, starts }
 }
 
