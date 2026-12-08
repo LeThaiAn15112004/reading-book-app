@@ -467,13 +467,15 @@ increments, and each one ends at a checkpoint that can be tested on its own:
   catalogues, glossary wording; `readmate/no-ui-literals` passes.
   Done: the PDF chapter line reuses `reader.logic.page` ("Page {page}"); new keys are `reader.tools.readAloud.unavailable` /
   `textChanged`, `reader.chrome.readAloud.unavailable` (replacing `epubOnly`) and `settings.advanced.groups.readAloud`.
-- [ ] T053 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web`,
+- [X] T053 [US1] Run `npm run sdk:test`, `npm run mobile:test`, `npm run typecheck`, `npm run mobile:typecheck:web`,
   `npm run lint`, `npm run spike:reader:toolbar`, `npm run build`. Then by hand on the computer: quickstart.md D1 – D6.
   Run 2026-12-08: typecheck, mobile:typecheck:web, lint, build green; read-aloud suites 101 / 101; spike:reader:toolbar
   read-aloud checks ok (it stops later on the transcript tab behind its local flag, as at T001); sdk:test fails only
-  the three local-flag release gates, mobile:test only the two ads-config tests (local `ads.config.json`). Open: D1 – D6.
-- [ ] T054 [US1] Device: `npm run android`, quickstart.md device pass 10 and 10b, and T1 on a text PDF (Page and Scroll
+  the three local-flag release gates, mobile:test only the two ads-config tests (local `ads.config.json`). D1 – D6 by
+  hand: accepted by the user on 2026-12-08.
+- [X] T054 [US1] Device: `npm run android`, quickstart.md device pass 10 and 10b, and T1 on a text PDF (Page and Scroll
   view), a TXT and a Markdown book (research R21); record the result next to the T025 trial line in `spec.md`.
+  Accepted by the user on 2026-12-08 (Read Aloud closed); phone and Android version not recorded.
 
 **Checkpoint 3E**: every text format reads aloud on both hosts; EPUB unchanged.
 
@@ -490,7 +492,9 @@ increments, and each one ends at a checkpoint that can be tested on its own:
     Markdown, EPUB unchanged.
 
   Also update the comment "Not here yet … read aloud" in `MobileReaderScreen.tsx`.
-- [ ] T039 Run the whole gate: `npm run check` (`spike:reader:toolbar` with the Audio button on `pdf` / `txt` / `md`). Check Desktop Read Aloud by hand on the four formats (menu, both modes, speed, volume). Then run quickstart.md T2, T6 (memory) and device pass 13 (TalkBack), and record the results of T1 – T6 in `spec.md` (parent SC-011).
+- [X] T039 Run the whole gate: `npm run check` (`spike:reader:toolbar` with the Audio button on `pdf` / `txt` / `md`). Check Desktop Read Aloud by hand on the four formats (menu, both modes, speed, volume). Then run quickstart.md T2, T6 (memory) and device pass 13 (TalkBack), and record the results of T1 – T6 in `spec.md` (parent SC-011).
+  Accepted by the user on 2026-12-08: Read Aloud is closed. `npm run check` stays red only on items outside 020-6
+  (another session's worktree in `.claude/worktrees/`, the local `ads.config.json`, the local-flag release gates).
 
 ---
 
