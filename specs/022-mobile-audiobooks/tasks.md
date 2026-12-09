@@ -532,6 +532,13 @@ playing book (stops, controls gone, copy / cover / progress / Notes removed).
   boundaries, platform-adapters, builds, build-split), `npm run check:desktop-baseline`, `npm run spike:audio:store`,
   `npm run spike:audio:main`, and `cd android && ./gradlew :audio-player:testDebugUnitTest`; all green, Desktop spikes'
   output unchanged (SC-007).
+  _Run 2026-12-09, NOT all green (left open): green — `typecheck` (incl. Mobile host + WebView), `lint`, `sdk:test`
+  1775/1775, `check:boundaries`, `spike:audio:store` 73/73, `spike:audio:main` 60/60, `:audio-player:testDebugUnitTest`.
+  Not green, none from 022: `check:single-install` (a leftover worktree `.claude/worktrees/022-mobile-audiobooks` with its
+  own `node_modules`), `mobile:test` 2 failures in `ads-config` / `app-config` (commit `1fc38c4` set
+  `ads.config.json` `enabled: true`), `check:desktop-baseline` 2/25 (the i18n release gate timed out under load — passes
+  alone; migration 031 of spec 020-5). The steps after `check:boundaries` (store / secrets / paths / adapters, builds,
+  `check:build-split`) were stopped by the system for low memory and must be run again._
 - [ ] T078 Device verification per format (quickstart D2, FR-003, SC-006), on BOTH reference phones with a development
   build: for each of MP3, M4A, M4B, AAC, WAV, FLAC, OGG, Opus, an encoder-made file imports, plays, pauses, resumes and
   seeks through the native player; flip ONLY the passing formats to `verified` in `PHONE_AUDIO_PLAYBACK_STATUS`
