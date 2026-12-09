@@ -398,7 +398,14 @@ export const useImportQueueStore = create<ImportQueueState>((set, get) => ({
             },
       )
     if (jobs.length === 0) return
-    enqueue(jobs, jobs.length > 1 || notAdded > 0 ? { batchId: newId(), notAdded } : undefined)
+    const batch = jobs.length > 1 || notAdded > 0 ? { batchId: newId(), notAdded } : undefined
+    enqueue(jobs, batch)
+    // Every file of this pick was refused when picked (e.g. a lone ZIP while the audiobook ZIP import is off): no job
+    // will run, so no finish sets the result. Show it now, or the card stays empty and the pick looks ignored.
+    if (jobs.every((job) => job.failed)) {
+      const at = Date.now()
+      set({ notice: batch ? { kind: 'batch', batchId: batch.batchId, at } : { kind: 'single', jobId: jobs[0]!.id, at } })
+    }
   },
 
   addUrl: (url, name) => enqueue([{ id: newId(), name, sizeBytes: null, source: { kind: 'url', url } }]),

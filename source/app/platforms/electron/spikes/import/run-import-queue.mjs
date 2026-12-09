@@ -194,6 +194,21 @@ await check('batch summary: five groups add up to the files queued; unsupported 
   assert.equal(state().notice?.kind, 'batch')
 })
 
+await check('a pick refused whole (one unsupported file, or several) shows its result at once', async () => {
+  const unsupported = (name) => ({ pickId: '', name, sizeBytes: 1, kind: 'unsupported' })
+  state().addPicked([unsupported('audio.zip')], 0, 'Not a book format')
+  await tick()
+  assert.equal(byName('audio.zip').state, 'failed')
+  assert.deepEqual(state().notice, { kind: 'single', jobId: byName('audio.zip').id, at: state().notice.at })
+  assert.equal(calls.filter(([name]) => name === 'runJob').length, 0)
+
+  resetImportQueueForTests()
+  state().addPicked([unsupported('a.zip'), unsupported('b.docx')], 0, 'Not a book format')
+  await tick()
+  assert.equal(state().notice?.kind, 'batch')
+  assert.equal(summarizeBatch(state().queue, state().notice.batchId).failed.length, 2)
+})
+
 await check('a ZIP job runs in the same queue, after the book before it', async () => {
   const zipCalls = []
   registerZipJobRunner(async (selection, onProgress) => {
