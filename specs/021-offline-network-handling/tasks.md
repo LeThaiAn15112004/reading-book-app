@@ -377,7 +377,7 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
 
 ### Tests for User Story 2 ⚠️ (write first, they must fail)
 
-- [ ] T032 [P] [US2] Write `CORE_TESTS/app-models/import-queue-offline.test.ts` (contracts/import-queue-offline.md):
+- [X] T032 [P] [US2] Write `CORE_TESTS/app-models/import-queue-offline.test.ts` (contracts/import-queue-offline.md):
   - `nextToRun(queue, { online: false })` skips `url` / `cloud` waiting jobs and returns the first `pick` / `zip` behind
     them; `{ online: true }` returns the oldest waiting job;
   - `jobView` → `'waiting-for-connection'` for a waiting network job offline only;
@@ -390,10 +390,10 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
     `running` pick → `interrupted` (unchanged);
   - `isRetryableImportError('connection_dropped') === true`, `('cloud_account_unlinked') === false`,
     `('server_unreachable') === false`.
-- [ ] T033 [P] [US2] Write `CORE_TESTS/app-models/connectivity-notice.test.ts`: `noticeFor('lost', { books: 0 })` →
+- [X] T033 [P] [US2] Write `CORE_TESTS/app-models/connectivity-notice.test.ts`: `noticeFor('lost', { books: 0 })` →
   `null`; `('lost', { books: 2 })` → `{ key: 'network.notice.lost', params: { count: 2 } }`; `('back', { books: 1 })` →
   `network.notice.back` with `count: 1`.
-- [ ] T034 [P] [US2] Fill `MAIN/spikes/network/run-network-queue.mjs` with the real `APP/hooks/library/importQueueStore.ts`,
+- [X] T034 [P] [US2] Fill `MAIN/spikes/network/run-network-queue.mjs` with the real `APP/hooks/library/importQueueStore.ts`,
   a fake host (`importApi` / `cloudApi` / `api.importQueue` scripted per call) and a fake connectivity source driving
   `connectivityStore`. Scenarios:
   - (a) offline: add URL then a pick → the pick runs first, the URL job stays waiting;
@@ -412,7 +412,7 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
 
 ### Implementation for User Story 2
 
-- [ ] T035 [US2] Implement the queue changes in `CORE/app-models/import-queue.ts`, exactly as data-model "Import job":
+- [X] T035 [US2] Implement the queue changes in `CORE/app-models/import-queue.ts`, exactly as data-model "Import job":
   - `ImportJob.attempts: number` (new jobs 0);
   - the `cloud` source becomes `{ kind: 'cloud'; provider: 'google_drive' | 'dropbox' | 'onedrive'; externalId: string;
     title: string; formatHint: string; remoteRef?: string; sizeBytes?: number | null }`;
@@ -423,8 +423,8 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - add `connection_dropped` to `RETRYABLE`.
 
   Make T032 pass.
-- [ ] T036 [P] [US2] Implement `CORE/app-models/connectivity-notice.ts` (`noticeFor`), export it, and make T033 pass.
-- [ ] T037 [US2] Guard the cloud downloads (research R3, R5):
+- [X] T036 [P] [US2] Implement `CORE/app-models/connectivity-notice.ts` (`noticeFor`), export it, and make T033 pass.
+- [X] T037 [US2] Guard the cloud downloads (research R3, R5):
   - add an optional `fetchImpl` (default `guardedFetch`) to the three download services
     `MAIN/host-adapters/services/{dropbox,google-drive,onedrive}/*-download-service.ts` and use it instead of the
     global `fetch`.
@@ -436,14 +436,14 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - The temp dir is removed on every path, as today.
 
   Record the files.
-- [ ] T038 [US2] Add the cloud job runner to `APP/hooks/library/importQueueStore.ts`:
+- [X] T038 [US2] Add the cloud job runner to `APP/hooks/library/importQueueStore.ts`:
   - `addCloud(entry)` builds the `cloud` source from a catalog entry: `remoteRef` = Dropbox `downloadUrl` only, and
     never an access token.
   - `runOne` for `cloud` calls `cloudApi.downloadAndImport(provider, entryFromSource(source))`. Cancel of a running
     cloud job calls `cloudApi.cancelDownload(externalId)`.
   - A `cloudApi.onDownloadProgress` subscription in `startImportQueue()` maps progress onto the running cloud job by
     `externalId` (step `downloading`).
-- [ ] T039 [US2] Make the queue connection-aware in `APP/hooks/library/importQueueStore.ts`:
+- [X] T039 [US2] Make the queue connection-aware in `APP/hooks/library/importQueueStore.ts`:
   - `pump()` uses `nextToRun(queue, { online: getIsOnline() })` and runs again on every `connectivityStore` change
     (subscribe in `startImportQueue()`);
   - `outcomeOf` maps `errorCode 'offline'` → `{ kind: 'connection-lost', started: result.downloadStarted === true }`;
@@ -456,7 +456,7 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
     finish it `failed` `{ code: 'cloud_account_unlinked', message: { key: 'network.queue.relinkProvider', params: {
     provider } } }`. No check registered yet → leave the job waiting and pump again when one is registered;
   - `afterChange` reports `network` in `importApi.reportActivity(running, waiting, network)`.
-- [ ] T040 [US2] Add the Desktop queue persistence (research R6):
+- [X] T040 [US2] Add the Desktop queue persistence (research R6):
   - add `ImportQueueChannels` (`load: 'importQueue:load'`, `save: 'importQueue:save'`) to `MAIN/ipc/channels.ts`;
   - create `MAIN/ipc/import-queue.ipc.ts`. `load` reads `import-queue.json` through `readJsonPrefsFile` and returns
     `QueueSnapshot | null` (invalid → null). `save` validates each job exactly as data-model "Validation on save":
@@ -471,7 +471,7 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - make sure `APP/platforms/api.electron.ts` passes it through.
 
   Record the Main files.
-- [ ] T041 [US2] Update the quit guard (FR-013, contract "Quit"):
+- [X] T041 [US2] Update the quit guard (FR-013, contract "Quit"):
   - in `MAIN/background/quit-guard.ts`, `setImportActivity` accepts an optional `network` integer (missing → 0, same
     validation);
   - the confirmation message names local and network jobs separately with new `tMain` keys
@@ -481,14 +481,14 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - `MAIN/ipc/import.ipc.ts` `reportActivity` passes `network` through.
 
   Record the files.
-- [ ] T042 [US2] Extend the startup sweep in `MAIN/files/import-sweep.ts` (FR-007, SC-002, research R8). Add to
+- [X] T042 [US2] Extend the startup sweep in `MAIN/files/import-sweep.ts` (FR-007, SC-002, research R8). Add to
   `SweepSources` and `SweepReport`:
   - `{temp}/rb-import-*` FILES older than `TEMP_MAX_AGE_MS` (1 h);
   - `{userData}/transcription-models/.partial-*` folders, removed at once;
   - `{userData}/models/**/*.tmp.*` files (transformers.js writes in progress), removed at once.
 
   Nothing else under `models/` is touched. Keep it running before the IPC handlers. Record the file.
-- [ ] T043 [P] [US2] Add the queue texts to `I18N/network.ts`:
+- [X] T043 [P] [US2] Add the queue texts to `I18N/network.ts`:
   - `queue.waitingForConnection` (label);
   - `queue.waitingDetail`;
   - `queue.connectionDropped` ("<name> couldn't be added — the connection kept dropping — Try again or remove it");
@@ -498,7 +498,7 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - `notice.lost` / `notice.back` (plural `{ one, other }` with `count`).
 
   vi per glossary; T019 passes.
-- [ ] T044 [US2] Show the waiting state in the queue UI:
+- [X] T044 [US2] Show the waiting state in the queue UI:
   - `APP/components/import/importQueueText.ts`, `ImportQueueList.tsx`, `ImportQueueCard.tsx`,
     `ImportPlaceholderRow.tsx` and `ImportPlaceholderTile.tsx` use `jobView(job, { online })`;
   - "Waiting for connection" (text + icon) with Cancel and no Try again;
@@ -506,7 +506,7 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - the card shows `queue.reassurance` while any network job waits offline;
   - the elapsed-seconds counter of spec 016 does not run for a waiting job;
   - status changes are announced by the card's existing polite live region, with no focus move (FR-011).
-- [ ] T045 [US2] Move cloud downloads into the queue:
+- [X] T045 [US2] Move cloud downloads into the queue:
   - in `APP/hooks/app/useLinkedLibraries.ts` (already the R11 exception that reads the cloud connector), export
     `registerCloudLinkCheck()`, which calls `registerLinkedProviderCheck(async (p) =>
     (await getSharedConnector().getProviderInfo(p)).status === 'linked')`. Call it once from `APP/App.tsx` before
@@ -519,7 +519,7 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - In `APP/screens/Library/components/cloud/CloudSourcesHub.tsx`, the row action queues the file online and offline
     (Story 2 sc. 1) and shows "Added to the import queue" (existing `import` area key if one exists, else a new
     `network.cloud.queued`).
-- [ ] T046 [US2] Create `APP/hooks/app/connectivityNoticeStore.ts`:
+- [X] T046 [US2] Create `APP/hooks/app/connectivityNoticeStore.ts`:
   - it subscribes to `connectivityStore`; on each shown change it reads `activityOf(queue).network` from
     `useImportQueueStore` and sets `current` to `noticeFor(change, { books })` (or nothing when null);
   - one notice per change, replaced by the next one, cleared after `NOTICE_DISMISS_MS`;
@@ -531,8 +531,14 @@ from 0; quit with waiting jobs, relaunch → they are back in order and run once
   - it uses `focus-ring`.
 
   Mount it once in `APP/App.tsx`.
-- [ ] T047 [US2] Run `npm run sdk:test`, `npm run typecheck`, `npm run lint`, `npm run spike:network:queue`, `npm run
+- [X] T047 [US2] Run `npm run sdk:test`, `npm run typecheck`, `npm run lint`, `npm run spike:network:queue`, `npm run
   spike:network:main`, `npm run spike:import:queue`, `npm run spike:import:cleanup`. Fix until green.
+
+  Result (2026-12-09): the code of T032 – T046 landed in commit 1fc38c4. Verified against the tasks; one fix —
+  `importQueue:save` refused a cloud job without a format hint (the queue keeps `''`), now any string ≤ 1 024 chars.
+  `spike:network:queue` 9/9, `spike:network:main` 30/30, `spike:import:queue` 11/11, `spike:import:cleanup` 3/3 (the
+  spikes' SQLite stub now applies 021 / 031 with their FTS5 tables as plain tables — it stopped at `no such module:
+  fts5` since migration 031), `sdk:test` 1772/1772, `typecheck` and `lint` clean.
 
 **Checkpoint**: US1 + US2 together are the first release candidate (both P1).
 

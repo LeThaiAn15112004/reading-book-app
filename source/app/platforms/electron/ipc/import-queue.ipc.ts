@@ -44,7 +44,9 @@ function sourceOf(raw: unknown): QueueSnapshotJob['source'] | null {
   }
   if (s.kind === 'cloud') {
     if (typeof s.provider !== 'string' || !PROVIDERS.has(s.provider)) return null
-    if (!isText(s.externalId) || !isText(s.title) || !isText(s.formatHint)) return null
+    if (!isText(s.externalId) || !isText(s.title)) return null
+    // A catalogue entry may have no format hint: the job keeps '' (the importer detects the format).
+    if (typeof s.formatHint !== 'string' || s.formatHint.length > MAX_TEXT_CHARS) return null
     if (!isOptionalText(s.remoteRef)) return null
     if (s.sizeBytes !== undefined && !isSize(s.sizeBytes)) return null
     return {
