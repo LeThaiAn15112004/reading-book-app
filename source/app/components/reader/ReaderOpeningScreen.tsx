@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { bookOpening, type Opening, type OpeningAction, type OpeningCause, type OpeningStep } from '@core'
 import { useT } from '../../i18n'
 import { isMobileHost } from '../../platforms/host'
 import { useReaderOpeningStore } from '../../hooks/reader/readerOpeningStore'
+import { useIsOnline } from '../../hooks/app/connectivityStore'
 import { BookCover } from '../../screens/Library/components/book/BookCover'
 
 type T = ReturnType<typeof useT>
@@ -120,6 +121,9 @@ export function ReaderOpeningScreen({
   const t = useT()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const firstActionRef = useRef<HTMLButtonElement | null>(null)
+  // Spec 021 (US4): Try again of a file that is only online waits for the connection (the phone is always online).
+  const online = useIsOnline()
+  const offlineNoteId = useId()
   const onBackRef = useRef(onBack)
   onBackRef.current = onBack
 
@@ -184,9 +188,13 @@ export function ReaderOpeningScreen({
   const shownTitle = opening?.title?.trim() || title?.trim() || t('common.untitled')
   const shownCover = opening?.coverUrl ?? coverUrl ?? undefined
 
+  /** Spec 021 (US4, FR-010): an action that cannot be used now stays in place (and in the tab order), disabled. */
+  const blocked = (action: OpeningAction): boolean => !!error && !bookOpening.isActionEnabled(action, error.cause, { online })
+  const offlineNote = actions.some(blocked)
+
   const button = (action: OpeningAction, index: number) => {
     const ref = index === 0 ? firstActionRef : undefined
-    const cls = index === 0 ? PRIMARY : SECONDARY
+    const cls = `${index === 0 ? PRIMARY : SECONDARY} aria-disabled:cursor-default aria-disabled:opacity-50`
     switch (action) {
       case 'locateFile':
         return onLocate ? (
@@ -198,7 +206,18 @@ export function ReaderOpeningScreen({
         return null
       case 'tryAgain':
         return (
-          <button key={action} ref={ref} className={cls} type="button" onClick={onRetry}>
+          <button
+            key={action}
+            ref={ref}
+            className={cls}
+            type="button"
+            aria-disabled={blocked(action) || undefined}
+            aria-describedby={blocked(action) ? offlineNoteId : undefined}
+            onClick={() => {
+              // Enabled by itself once online again; the book opens only on this tap (FR-010).
+              if (!blocked(action)) onRetry()
+            }}
+          >
             {t('reader.chrome.opening.action.tryAgain')}
           </button>
         )
@@ -307,6 +326,11 @@ export function ReaderOpeningScreen({
                 </p>
                 {error?.cause === 'missing_file' && actions.includes('importAgain') ? (
                   <p className="mt-2 mb-0 text-sm leading-relaxed text-lib-muted">{t('reader.chrome.opening.importAgain')}</p>
+                ) : null}
+                {offlineNote ? (
+                  <p id={offlineNoteId} className="mt-2 mb-0 text-sm leading-relaxed text-lib-muted" role="status">
+                    {t('network.opening.backOnlineNoteShort')}
+                  </p>
                 ) : null}
                 {locateMessage ? (
                   <p className="mt-2 mb-0 text-sm leading-relaxed text-[var(--lib-danger)]" role="alert">

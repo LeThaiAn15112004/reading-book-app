@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  OPENING_CAUSES,
   actionsFor,
   causeFromOpenErrorCode,
   contentFailed,
   contentReady,
   firstPageDrawn,
+  isActionEnabled,
   isProtectedEpubEncryption,
   leave,
   outcomeTimingStep,
@@ -190,6 +192,39 @@ describe('book opening — causes and actions (FR-006)', () => {
       expect(actionsFor(err(cause), { host: 'desktop', usesSavedPosition: true })).toEqual(['tryAgain', 'fromBeginning', 'back'])
     },
   )
+})
+
+describe('book opening — online-only Try again (spec 021 US4)', () => {
+  const ACTIONS = ['tryAgain', 'fromBeginning', 'locateFile', 'importAgain', 'back'] as const
+  const err = (cause: (typeof OPENING_CAUSES)[number]) => ({ cause, step: 'content' as const })
+
+  it('Try again of an online-only file is enabled only online', () => {
+    expect(isActionEnabled('tryAgain', 'not_available_offline', { online: false })).toBe(false)
+    expect(isActionEnabled('tryAgain', 'not_available_offline', { online: true })).toBe(true)
+  })
+
+  it('every other action / cause pair is enabled online and offline', () => {
+    for (const cause of OPENING_CAUSES) {
+      for (const action of ACTIONS) {
+        if (action === 'tryAgain' && cause === 'not_available_offline') continue
+        expect(isActionEnabled(action, cause, { online: true }), `${action} / ${cause} online`).toBe(true)
+        expect(isActionEnabled(action, cause, { online: false }), `${action} / ${cause} offline`).toBe(true)
+      }
+    }
+  })
+
+  it('actionsFor is unchanged for every cause (the rule only enables / disables)', () => {
+    expect(actionsFor(err('not_available_offline'), { host: 'desktop', usesSavedPosition: true })).toEqual([
+      'tryAgain',
+      'fromBeginning',
+      'back',
+    ])
+    expect(actionsFor(err('not_available_offline'), { host: 'phone', usesSavedPosition: false })).toEqual(['tryAgain', 'back'])
+    for (const cause of OPENING_CAUSES) {
+      const actions = actionsFor(err(cause), { host: 'desktop', usesSavedPosition: true })
+      expect(actions.at(-1)).toBe('back')
+    }
+  })
 })
 
 describe('book opening — protected EPUB detection', () => {

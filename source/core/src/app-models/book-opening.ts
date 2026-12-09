@@ -244,6 +244,16 @@ export function actionsFor(
   return actions
 }
 
+/**
+ * Spec 021 (US4, FR-010): whether an offered action can be used now. Try again on a file that is only online (a cloud
+ * placeholder) is enabled only while the app is online — and it enables by itself when the connection returns, but the
+ * book opens only on the tap. Every other action is enabled as before (`actionsFor` decides which are offered).
+ */
+export function isActionEnabled(action: OpeningAction, cause: OpeningCause, options: { online: boolean }): boolean {
+  if (action === 'tryAgain' && cause === 'not_available_offline') return options.online
+  return true
+}
+
 /** Timing step name of an opening's end (FR-019), `null` while pending. `opened` is `open-first-page`. */
 export function outcomeTimingStep(o: Opening): `open-failed-${OpeningCause}` | 'open-left' | 'open-first-page' | null {
   if (o.outcome === 'opened') return 'open-first-page'
