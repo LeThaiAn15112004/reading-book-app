@@ -1,10 +1,10 @@
 {
   "CC-004": {
-    "occurrences": 19,
+    "occurrences": 25,
     "confidence": 1,
     "mastered_explicitly": false,
     "first_seen": "2026-11-26T05:43:38.168Z",
-    "last_seen": "2026-12-01T16:55:48.842Z"
+    "last_seen": "2026-12-09T06:59:18.330Z"
   },
   "CC-001": {
     "occurrences": 4,
@@ -14,11 +14,11 @@
     "last_seen": "2026-12-01T16:55:48.849Z"
   },
   "REACT-003": {
-    "occurrences": 8,
+    "occurrences": 9,
     "confidence": 1,
     "mastered_explicitly": false,
     "first_seen": "2026-12-06T15:04:39.520Z",
-    "last_seen": "2026-12-06T15:09:45.471Z"
+    "last_seen": "2026-12-09T06:59:17.914Z"
   },
   "PERF-003": {
     "occurrences": 1,
@@ -28,10 +28,38 @@
     "last_seen": "2026-12-06T15:04:39.554Z"
   },
   "PERF-001": {
-    "occurrences": 3,
+    "occurrences": 4,
     "confidence": 1,
     "mastered_explicitly": false,
     "first_seen": "2026-12-06T15:04:39.584Z",
-    "last_seen": "2026-12-06T15:04:39.587Z"
+    "last_seen": "2026-12-09T06:59:17.972Z"
+  },
+  "PERF-002": {
+    "occurrences": 2,
+    "confidence": 1,
+    "mastered_explicitly": false,
+    "first_seen": "2026-12-09T06:59:17.822Z",
+    "last_seen": "2026-12-09T06:59:17.845Z"
+  },
+  "CC-003": {
+    "occurrences": 3,
+    "confidence": 1,
+    "mastered_explicitly": false,
+    "first_seen": "2026-12-09T06:59:17.877Z",
+    "last_seen": "2026-12-09T06:59:17.910Z"
+  },
+  "ASYNC-001": {
+    "occurrences": 5,
+    "confidence": 1,
+    "mastered_explicitly": false,
+    "first_seen": "2026-12-09T06:59:17.951Z",
+    "last_seen": "2026-12-09T06:59:18.025Z"
+  },
+  "JS-001": {
+    "occurrences": 8,
+    "confidence": 1,
+    "mastered_explicitly": false,
+    "first_seen": "2026-12-09T06:59:18.054Z",
+    "last_seen": "2026-12-09T06:59:18.313Z"
   }
 }
