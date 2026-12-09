@@ -13,6 +13,8 @@ Method lists come from `src/bridge/*` and `electron/preload.ts`, and are checked
 | `overlay` | `getSessionState`, `saveSessionState`, `listBookmarks`, `saveBookmark`, `deleteBookmark`, `listHighlights`, `saveHighlight`, `deleteHighlight` | Same DTOs and JSON |
 | `import` | `fromFile`, `cancel`, `onProgress` | Copy-based (FR-017g); same `ImportResult` |
 | `txt` | `open` | Always returns read-only |
+| `audio` (spec 022) | `getChapters`, `getTracks`, `getBookmarks`, `saveBookmarks` | Single-file audiobooks only. `getChapters` reads the file's own chapters through the ranged details reader (never the whole file); `getTracks` is always `[]`; Notes are Desktop's single-file Notes (`reading_state_json.audioBookmarks`, core `audioCodec` / `planAudioBookmarksSave`, owned tracks = none): an invalid id reads `[]`, a failed read rejects, a save runs in the write queue and answers `{ ok }`. Playback itself is not a bridge group: the shared player store drives the native player through the `audioElement` platform adapter (`NativeAudioElement` over host `audio.*`) |
+| `overlay` (spec 022) | `getAudioProgress`, `saveAudioProgress` | As Desktop (`audioProgressPatch`); `getAudioProgress` reconciles the native checkpoint first |
 
 ## Safe empty results
 
@@ -35,7 +37,7 @@ Every other method resolves with the method's existing failure shape where it ha
 class NotAvailableOnPlatformError extends Error { code = 'NOT_AVAILABLE_ON_PLATFORM'; method: string }
 ```
 
-Includes: `cloud`, `translation`, `transcription`, `zipImport`, `audio`, `attachments`, `graphics`, `annotationTransfer`, `notifications`, `background`, `updates`, `storage`, `bookIndex`, `search`, `wordCount`, `import.fromUrl`, `library.showInFolder`, `copyFilePath`, `relinkBook`, `checkSignature`, `removeAudiobook`, `deleteBookFile`, `overlay.saveInk`, `exportAnnotatedPdf`.
+Includes: `cloud`, `translation`, `transcription`, `zipImport`, `attachments`, `graphics`, `annotationTransfer`, `notifications`, `background`, `updates`, `storage`, `bookIndex`, `search`, `wordCount`, `import.fromUrl`, `library.showInFolder`, `copyFilePath`, `relinkBook`, `checkSignature`, `removeAudiobook`, `deleteBookFile`, `overlay.saveInk`, `exportAnnotatedPdf`.
 
 The UI must not reach these in normal use ([phone-ui.md](./phone-ui.md)). Reaching one in the journey is a bug.
 
@@ -50,13 +52,14 @@ The UI must not reach these in normal use ([phone-ui.md](./phone-ui.md)). Reachi
 | `openExternalLink` | `https` links to a public host only (Desktop also allows `mailto` and `http`) |
 | `library.listBooks`, `getBook` | `fileStorage` is `referenced`, so Desktop's "Delete file" is not offered: Remove already deletes the app copy. `fileName` is `{title}.{format}`, since the stored path is `books/{id}/file` |
 | `library.openBookContent` | Too large in Expo Go (above 20 MB) answers `too_large` with a message that names Expo Go |
-| `library.removeBook` | Removes the rows, then the app copy and cover (FR-017h); a file that cannot be removed is left for the startup sweep |
+| `library.removeBook` | Removes the rows, then the app copy and cover (FR-017h); a file that cannot be removed is left for the startup sweep. An audiobook being played: the host ends its native session before removing the files (spec 022) |
+| `library.removeAudiobook` | Still unavailable: no multi-track (ZIP) audiobooks on the phone |
 | `overlay.saveHighlight` | Creates `highlight`, `underline`, `strikethrough`, `squiggly` only; TXT rows refused (`null`), as on Desktop |
 | `import.fromFile` | No space answers `save_failed` with "There is not enough free space on this device for this book. Nothing was added." (Desktop has no no-space code) |
 | `txt.open` | `revision` 0, `editable` false, `edited` false |
 | `txt.commit` | marks only (spec 019 FR-015a, `specs/019-mobile-reader-redesign/contracts/mobile-txt-commit.md`): `text` → `invalid`, `baseRevision` ≠ 0 → `conflict`, rows checked against the decoded text, one host transaction; `{ ok: true, revision: 0 }` |
 
-At start-up the bridge migrates the database, then calls `files.sweep` with the ids of every book, before `window.api` exists.
+At start-up the bridge migrates the database, then calls `files.sweep` with the ids of every book, then reconciles the native audio checkpoint (spec 022), before `window.api` exists.
 
 ## Call log (T064)
 

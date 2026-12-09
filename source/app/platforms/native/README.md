@@ -17,6 +17,7 @@ React Native host (this folder)                  WebView (this folder + source/a
                                                        phone branches behind isMobileHost())
 modules/local-server/  Kotlin + Swift loopback
                        HTTP server (UI + book bytes)
+modules/audio-player/  Kotlin: Media3 audiobook player (MediaSessionService) + Android TTS queue (Read Aloud)
 plugins/with-loopback-cleartext.js   release builds allow cleartext to 127.0.0.1 only
 ```
 
@@ -26,8 +27,17 @@ plugins/with-loopback-cleartext.js   release builds allow cleartext to 127.0.0.1
 - **Copy-based library.** An imported book is copied into app storage (`books/{uuid}/file`); the user's file is never
   referenced or written.
 - **First release**: EPUB, PDF, TXT (read-only), Markdown; bookmarks, highlights and notes; reading position and
-  appearance. Cloud, URL import, audiobooks, annotation transfer, search, translation, read aloud and PDF tools are
-  hidden on the phone and answer `NOT_AVAILABLE_ON_PLATFORM` in the bridge (`contracts/mobile-bridge.md`).
+  appearance. Cloud, URL import, annotation transfer and audiobook ZIP / transcription are hidden on the phone and
+  answer `NOT_AVAILABLE_ON_PLATFORM` in the bridge (`contracts/mobile-bridge.md`); later specs added the phone reader
+  tools (020-*) and single-file audiobooks (022).
+- **Audiobooks (spec 022)**: an audio book is imported like any book (copied, digested natively, probed by the native
+  player, tags / chapters / cover read from ranges of the copy) and played by `modules/audio-player`: one Media3
+  `ExoPlayer` in a `MediaSessionService`, reading `books/{uuid}/file` directly — no audio byte and no path crosses the
+  WebView. The shared player store drives it through the `@app/platforms/audioElement` adapter (`NativeAudioElement`,
+  host service `audio.*`, event `audio`); it keeps playing in the background, on the lock screen and in the
+  notification, has its own sleep timer, and writes a position checkpoint (`audio-checkpoint.json`) that the WebView
+  reconciles into SQLite. After a WebView reload the UI re-attaches to the running session. Map:
+  `docs/implementation_plan/mobile_audiobooks.md`; contracts: `specs/022-mobile-audiobooks/contracts/`.
 - **Phone UI**: Library and Settings are Desktop's screens with phone CSS (`source/app/styles/phone.css`) and small branches;
   the Reader is a separate Mobile Reader (`source/app/screens/Reader/phone/`) on the same core hooks
   (`contracts/phone-ui.md`).
@@ -51,7 +61,11 @@ Also: `npm run check:boundaries` (dependency rules R1–R3, R5–R9, R11, R12), 
 - Build one or two ABIs while developing: `cd android && ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64`.
   With all four ABIs and parallel Gradle, CMake/ninja on Windows can fail with `manifest 'build.ninja' still dirty after
   100 tries` or a locked `*_timing.txt`; `--no-parallel` avoids both (see `specs/008-shared-core-architecture/m5-results.md`).
-- Kotlin unit tests of the local server: `./gradlew :local-server:testDebugUnitTest`.
+- Kotlin unit tests of the local server: `./gradlew :local-server:testDebugUnitTest`; of the audiobook player
+  (checkpoint file, sleep timer, headset skip mapping): `./gradlew :audio-player:testDebugUnitTest`.
+- `modules/audio-player` declares `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and `WAKE_LOCK` for
+  background playback. `POST_NOTIFICATIONS` is deliberately not requested: a media-session notification is exempt on
+  Android 13+, and with notifications turned off the player shows a hint instead (research R7).
 - Kotlin sources must not contain a lone carriage return inside a string literal (Windows editors can insert one before
   an escaped `\r\n`); the compiler then reports `Expecting '"'`.
 

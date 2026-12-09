@@ -173,6 +173,26 @@ is not enough.
   while no reader component runs. Its logic is `phoneReadAloudSession.ts` on core `app-models/phone-read-aloud.ts`;
   the renderers are reached only through the shared contract `components/reader/renderers/readAloud.ts`. The chrome
   reducer gains the layer `readAloudVoice` (the "no voice" dialog) — Read Aloud is never the active tool.
+- **`screens/AudioBook/phone/logic/phoneAudioSheetStore.ts`** (spec 022). Which sheet of the phone audiobook player is
+  open (`null` or one of `chapters` / `speed` / `sleep` / `notes` / `options`). The shared `audioPlayerStore` IS the
+  listening session (spec 018) and must not know phone sheets; component state would be lost when the lazy player
+  route re-renders, and the Note menu (the shared `audioNoteMenuStore`, drawn on the phone as `PhoneNoteMenuSheet`) sits
+  above the Notes sheet as its own Back layer. No other Mobile-only store: the phone player, the "Now playing" bar
+  (`components/audio/PhoneNowPlayingBar.tsx`) and the lock-screen info push (`phoneMediaSession.ts`) all read
+  `audioPlayerStore`; Notes search / chapter filter reuse `audioNoteFilterStore`.
+
+### Phone audiobooks (spec 022, `specs/022-mobile-audiobooks/contracts/phone-audiobook-ui.md`)
+
+- `ReaderRoute` lazy-loads `screens/AudioBook/phone/MobileAudioBookScreen.tsx` for an audio book on the Mobile host:
+  cover, title, Book / Chapter timeline (the shared `AudioTimeline`), transport, and a 3 × 2 row (Speed, Sleep,
+  Chapters, Notes, Add Note, Options) opening bottom sheets; the player store plays through the native player
+  (`@app/platforms/audioElement` → `NativeAudioElement`), so playback continues in the background, on the lock screen
+  and in the notification.
+- "Now playing" bar: Mobile host only, lazy in `App.tsx`, in the layout flow between the content and `PhoneNav` (the
+  content area shrinks — nothing is covered, no CSS variable needed); shown on `/library*` and `/settings*` while the
+  player store holds a session; never an ad in it.
+- Feature gates: `audiobooks` available on the phone; `audiobookZipImport`, `audiobookTranscription`, `miniPlayer`
+  unavailable.
 
 ### Risks to verify before building the Mobile Reader
 

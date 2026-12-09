@@ -46,7 +46,9 @@ Only one sheet is open at a time; Back closes the Note menu first, then the shee
 - Content: cover, title (one line), play / pause (≥ 48 dp, accessible name with the title as a param). Tapping outside
   the button opens `/reader/{bookId}` at the current position.
 - Height reserved: the bar sets `--phone-now-playing-h` on the document root (0 when hidden); the phone screens add it to
-  their bottom padding so no content is covered.
+  their bottom padding so no content is covered. **As built (T069)**: the bar is rendered in the layout flow between the
+  content area and `PhoneNav`, so the content area itself shrinks by the bar's height — no variable and no per-screen
+  padding are needed.
 - `AdSlot` (dev-only) stays above the bar with its own spacing and a border between them; there is never an ad in the bar.
 
 ## Feature gates (`platforms/host.*`)

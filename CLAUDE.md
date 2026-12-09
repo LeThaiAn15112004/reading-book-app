@@ -535,6 +535,25 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   on `ON DELETE CASCADE` (`sql.transaction` runs without `foreign_keys`) — `removeBook` deletes the `txt_documents` row
   explicitly. After a text commit older copies are pruned and the book's index is reset; the indexer reads the edited
   copy when intact (`readTxtEditedCopy`).
+- **Phone audiobooks (spec 022, `specs/022-mobile-audiobooks/`, map in `docs/implementation_plan/mobile_audiobooks.md`)**:
+  single-file audiobooks only (no ZIP / multi-track, no transcription, no mini player: feature gates
+  `audiobookZipImport` / `audiobookTranscription` / `miniPlayer` unavailable on the phone, `audiobooks` available).
+  Playback is NATIVE — a Media3 `ExoPlayer` in a `MediaSessionService` (`modules/audio-player`, Kotlin; tests
+  `cd android && ./gradlew :audio-player:testDebugUnitTest`) reading `books/{uuid}/file` itself: no audio byte and no
+  path crosses `postMessage`. The shared `audioPlayerStore` is unchanged in behaviour and drives it through the platform
+  adapter `@app/platforms/audioElement` (`createAudioElement` = `new Audio()` on Desktop, `NativeAudioElement` over the
+  host service `audio.*` + event `audio` on the phone; optional hooks `setSleep` / `onSleepFired` / `onSessionEnded`
+  exist only on the native element). Rules not to "simplify": the native player writes a position checkpoint
+  (`{documents}/audio-checkpoint.json`) because the WebView may be suspended for hours — the bridge reconciles it into
+  SQLite at start-up, on foreground and before `getAudioProgress` (newer only, ack by `updatedAt`, single-flight); the
+  sleep timer runs natively; `audio.open` of the running book ATTACHES (no restart) and `attachNativeSession` re-adopts a
+  session after a WebView reload; `files.removeBook` ends the native session of that book first (`closeIfBook`).
+  Formats: core `PHONE_AUDIO_PLAYBACK_STATUS` — a format is offered in a release build only once `verified` on the
+  reference phones (development builds also offer `pending` ones). UI: `screens/AudioBook/phone/MobileAudioBookScreen.tsx`
+  (lazy in `ReaderRoute`) + sheets (`phoneAudioSheetStore`, reason in `contracts/phone-ui.md`), Notes via the shared
+  `NoteCard` / `audioNoteMenuStore` (`PhoneNoteMenuSheet`; the 501st Note refused by the phone screen),
+  `components/audio/PhoneNowPlayingBar.tsx` in the layout flow above `PhoneNav` (Library / More only). Checks:
+  `mobile:test` (`audio-*.test.ts`), `spike:audio:store` (Desktop unchanged).
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core

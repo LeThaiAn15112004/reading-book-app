@@ -518,14 +518,16 @@ playing book (stops, controls gone, copy / cover / progress / Notes removed).
   _Done (T072): `i18n:inventory` 0 literals, `tests/i18n` 76/76, no `i18n-pending`. (T073): Book / Chapter radios and
   the timeline Note markers raised to 48 dp on the phone (the marker's dot unchanged); every other control was already
   ≥ 48 dp except the shared `MobileSheet` Close (44 px, spec 019's, unchanged here)._
-- [ ] T074 [P] Update contracts: `specs/008-shared-core-architecture/contracts/host-services.md` (the `audio` service +
+- [X] T074 [P] Update contracts: `specs/008-shared-core-architecture/contracts/host-services.md` (the `audio` service +
   event, the checkpoint file), `contracts/mobile-bridge.md` (`audio` group on the phone, what stays unavailable),
   `contracts/phone-ui.md` (phone audiobook player, Now playing bar, `phoneAudioSheetStore` reason).
-- [ ] T075 [P] Update `NATIVE/README.md` (the `audio-player` module, its Kotlin tests command, permissions) and the
+- [X] T075 [P] Update `NATIVE/README.md` (the `audio-player` module, its Kotlin tests command, permissions) and the
   "Mobile app" section of `CLAUDE.md` (audiobooks on the phone: native Media3 player, `audioElement` adapter, checkpoint,
   phone status table, the two new feature gates).
-- [ ] T076 Complete `docs/implementation_plan/mobile_audiobooks.md`: file map of this feature, decisions R1–R14 in short,
+- [X] T076 Complete `docs/implementation_plan/mobile_audiobooks.md`: file map of this feature, decisions R1–R14 in short,
   device results of T045 / T059 / T065 / T071 / T078.
+  _Done (T076): the map, decisions and rules are written; its "Device results" table is left for T006 / T045 / T059 /
+  T065 / T071 / T078 / T079 to fill._
 - [ ] T077 Run the gates: `npm run check` (typecheck incl. Mobile host + WebView, lint, `sdk:test`, `mobile:test`,
   boundaries, platform-adapters, builds, build-split), `npm run check:desktop-baseline`, `npm run spike:audio:store`,
   `npm run spike:audio:main`, and `cd android && ./gradlew :audio-player:testDebugUnitTest`; all green, Desktop spikes'
