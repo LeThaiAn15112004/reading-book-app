@@ -47,6 +47,20 @@ export function setNativeSessionInfo(info: NativeSessionInfo): void {
   for (const el of live) el.pushSessionInfo(info)
 }
 
+/**
+ * The native player's state without an element (phone boot, the notification-permission hint): the book of the running
+ * session (or `null`) and whether the app may show notifications. `null` when there is no host.
+ */
+export async function readNativeAudioState(): Promise<{ bookId: string | null; notificationsEnabled: boolean } | null> {
+  if (!host) return null
+  try {
+    const result = await host.call<AudioStateResult>('audio', 'state', {})
+    return { bookId: result.session?.bookId ?? null, notificationsEnabled: result.notificationsEnabled !== false }
+  } catch {
+    return null
+  }
+}
+
 /** Test helper: forget the shared info (a new page load). */
 export function resetNativeAudioForTests(): void {
   sharedInfo = {}

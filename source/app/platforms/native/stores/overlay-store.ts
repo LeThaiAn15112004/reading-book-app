@@ -26,7 +26,10 @@
 import {
   Location,
   ReadingSessionState,
+  audioCodec,
   audioProgressPatch,
+  audioStatements,
+  type AudioBookmark,
   findTranslationLanguage,
   isAudioFormat,
   parseAudioProgress,
@@ -242,11 +245,42 @@ export class MobileOverlayStore implements OverlayStore {
    * restricted to audio books in SQL itself. The phone has no multi-track books, so a `trackId` is always refused (Desktop
    * refuses one for a single-file book too).
    */
-  async saveAudioProgress(bookId: string, input: AudioProgressInput): Promise<boolean> {
+  async saveAudioProgress(bookId: string, input: AudioProgressInput, stampedAt?: string): Promise<boolean> {
     const id = bookId.trim()
     if (!id || input.trackId !== undefined) return false
     const now = nowIso()
-    const result = await runOne(this.db, q.updateAudioProgress(id, JSON.stringify(audioProgressPatch(input, now)), now))
+    // `stampedAt`: the native checkpoint's own time (T057), so the stored `audioProgress.updatedAt` says when it was heard.
+    const result = await runOne(this.db, q.updateAudioProgress(id, JSON.stringify(audioProgressPatch(input, stampedAt ?? now)), now))
+    return result.changes > 0
+  }
+
+  /**
+   * Spec 022 (US3): Desktop's `SqliteAudioStore.getBookmarks` — the audiobook Notes in `reading_state_json.audioBookmarks`
+   * through core `readAudioBookmarks`. The phone has no multi-track books (no `book_audio_chapters` table), so the list is
+   * always the single-file one (`owned = null`). A non-audio or missing book reads as `[]`; a failed read THROWS (it is
+   * never an empty list that a later save could write back).
+   */
+  async getAudioBookmarks(bookId: string): Promise<AudioBookmark[]> {
+    const id = bookId.trim()
+    if (!id) return []
+    const row = await queryOne<{ file_format: string; reading_state_json: string }>(this.db, audioStatements.selectFormatAndReadingState(id))
+    if (!row || !isAudioFormat(row.file_format)) return []
+    return audioCodec.readAudioBookmarks(row.reading_state_json, null)
+  }
+
+  /**
+   * Spec 022 (US3): Desktop's `SqliteAudioStore.saveBookmarks` for a single-file book — core `planAudioBookmarksSave`
+   * (`owned = null`: a Note with a `trackId` refuses the whole save; at most `MAX_AUDIO_BOOKMARKS`, Desktop's rule) and
+   * one `json_patch` restricted to audio books in SQL. False when refused or not an audiobook (nothing written).
+   */
+  async saveAudioBookmarks(bookId: string, bookmarks: unknown): Promise<boolean> {
+    const id = bookId.trim()
+    if (!id) return false
+    const row = await queryOne<{ file_format: string; reading_state_json: string }>(this.db, audioStatements.selectFormatAndReadingState(id))
+    if (!row || !isAudioFormat(row.file_format)) return false
+    const list = audioCodec.planAudioBookmarksSave(row.reading_state_json, bookmarks, null)
+    if (!list) return false
+    const result = await runOne(this.db, audioStatements.patchAudioBookmarks(id, JSON.stringify({ audioBookmarks: list }), nowIso()))
     return result.changes > 0
   }
 

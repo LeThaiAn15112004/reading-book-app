@@ -10,7 +10,7 @@
  * `platforms/audioElement.native.ts` — and NEVER disposes the session on unmount (research R10): leaving the screen keeps
  * the book playing; `endAudioSession()` ends it. Waiting and errors use the one opening screen (spec 017).
  */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { chapterIndexAt, type ProgressScope } from '@core'
 import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from '../../../components/audio/AudioIcons'
@@ -21,14 +21,23 @@ import { MobileReaderIcon } from '../../Reader/phone/components/MobileReaderIcon
 import { AudioTimeline } from '../components/AudioTimeline'
 import { useAudioPlayerStore } from '../logic/audioPlayerStore'
 import { useListeningPrefsStore } from '../logic/listeningPrefsStore'
+import { startPhoneMediaSession } from '../logic/phoneMediaSession'
+import { readAudioHostState } from '../../../platforms/audioElement'
+import { PhoneSleepSheet } from './components/PhoneSleepSheet'
+import { useSleepButtonValue } from './logic/sleepCountdown'
 import { PhoneChaptersSheet, PhoneListeningOptionsSheet, PhoneSpeedSheet } from './components/PhoneAudioSheets'
 import { usePhoneAudioSheetStore, type PhoneAudioSheet } from './logic/phoneAudioSheetStore'
 
-const ROW_ICON: Record<'speed' | 'chapters' | 'options', ReactNode> = {
+const ROW_ICON: Record<'speed' | 'sleep' | 'chapters' | 'options', ReactNode> = {
   speed: (
     <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M4.5 17a8.5 8.5 0 1 1 15 0" />
       <path d="m12 13 4-5" />
+    </svg>
+  ),
+  sleep: (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
     </svg>
   ),
   chapters: (
@@ -125,7 +134,33 @@ function OpenSheet({ sheet }: { sheet: PhoneAudioSheet | null }) {
   if (sheet === 'chapters') return <PhoneChaptersSheet />
   if (sheet === 'speed') return <PhoneSpeedSheet />
   if (sheet === 'options') return <PhoneListeningOptionsSheet />
+  if (sheet === 'sleep') return <PhoneSleepSheet />
   return null
+}
+
+/**
+ * Spec 022 (T058, research R7): media-session notifications are exempt from the Android 13 permission, but if the app's
+ * notifications are off a phone may still hide the lock-screen controls. Then — and only while a session exists — one
+ * line says where to turn them on. Playback never waits for it; the app never asks for the permission.
+ */
+function useNotificationsOff(): boolean {
+  const [off, setOff] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const check = () => {
+      void readAudioHostState().then((state) => {
+        if (alive) setOff(state !== null && state.bookId !== null && !state.notificationsEnabled)
+      })
+    }
+    check()
+    // The permission may be changed in Android Settings while the app is in the background.
+    window.addEventListener('readmate:foreground', check)
+    return () => {
+      alive = false
+      window.removeEventListener('readmate:foreground', check)
+    }
+  }, [])
+  return off
 }
 
 function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => void }) {
@@ -142,6 +177,8 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
   })
   const sheet = usePhoneAudioSheetStore((s) => s.open)
   const show = usePhoneAudioSheetStore((s) => s.show)
+  const sleepValue = useSleepButtonValue()
+  const notificationsOff = useNotificationsOff()
 
   return (
     <div className="phone-audio-player flex h-full min-h-0 flex-1 flex-col bg-lib-bg text-lib-text" data-phone-audio-player>
@@ -190,9 +227,16 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
             value={t('audiobook.player.phone.rate', { rate: String(rate) })}
             onClick={() => show('speed')}
           />
+          <RowButton icon={ROW_ICON.sleep} label={t('audiobook.player.phone.sleep')} value={sleepValue} onClick={() => show('sleep')} />
           <RowButton icon={ROW_ICON.chapters} label={t('audiobook.player.phone.chapters')} onClick={() => show('chapters')} />
           <RowButton icon={ROW_ICON.options} label={t('audiobook.player.phone.options')} onClick={() => show('options')} />
         </nav>
+
+        {notificationsOff ? (
+          <p className="m-0 w-full rounded-xl border border-lib-border bg-lib-surface px-3 py-2 text-[13px] leading-snug text-lib-muted" role="note" data-phone-audio-notifications-hint>
+            {t('audiobook.player.phone.notificationsOff')}
+          </p>
+        ) : null}
       </main>
 
       <OpenSheet sheet={sheet} />
@@ -218,6 +262,12 @@ export default function MobileAudioBookScreen() {
     const current = useAudioPlayerStore.getState()
     if (current.bookId !== bookId || current.status === 'idle' || current.status === 'error') void load(bookId)
   }, [bookId, load])
+
+  // Spec 022 (T056): the lock screen / notification follow the book, its chapters, the skip lengths and the app language.
+  // Not stopped on unmount: the session (and so its notification) outlives the screen; `start` is idempotent.
+  useEffect(() => {
+    startPhoneMediaSession()
+  }, [])
 
   // A sheet never outlives the screen (the next player opens with none).
   useEffect(() => () => closeSheet(), [closeSheet])

@@ -157,6 +157,36 @@ export const en = {
     bookScope: 'Book',
     chapterScope: 'Chapter',
     remaining: '{time} left',
+    // ---- US2: sleep timer, notification hint, lock-screen labels ----
+    sleep: 'Sleep',
+    sleepSheet: 'Sleep timer',
+    sleepOff: 'Off',
+    sleepMinutes: '{minutes} min',
+    sleepEndOfChapter: 'End of chapter',
+    sleepNeedsChapters: 'Needs chapter information',
+    /** The countdown on the Sleep button and in the sheet; `time` = m:ss or h:mm:ss. */
+    sleepLeft: '{time} left',
+    sleepAtChapterEnd: 'End of chapter',
+    sleepHint: 'Playback pauses by itself, also with the screen off.',
+    notificationsOff:
+      'Notifications are off for this app, so the lock screen may show no player controls. Playback is not affected. To show them, turn on notifications for this app in Android Settings.',
+    // ---- US3: Notes ----
+    notes: 'Notes',
+    notesSheet: 'Notes',
+    addNote: 'Add Note',
+    noteAdded: 'Note added at {time}',
+    addText: 'Add text',
+    noteText: 'Note text',
+    saveNote: 'Save',
+    later: 'Later',
+    noteLimit: '500 Notes is the limit for one book. Delete one to add another.',
+    notesEmpty: 'No Notes yet. Add one to mark this exact spot, with or without text.',
+    noteActions: 'Note at {time}',
+    // ---- US4: Now playing bar ----
+    nowPlaying: 'Now playing',
+    nowPlayingOpen: 'Open the player: {title}',
+    nowPlayingPlay: 'Play {title}',
+    nowPlayingPause: 'Pause {title}',
   },
   store: {
     mediaError: 'This audio file could not be played. It may be damaged or use an encoding this app cannot decode.',

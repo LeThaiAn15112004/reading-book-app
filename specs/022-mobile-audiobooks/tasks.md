@@ -74,11 +74,13 @@ sleep sheet, media-session push and permission hint plug into it), so the first 
   `androidx.media3.session.MediaSessionService` intent filter. Do NOT request `POST_NOTIFICATIONS` (research R7). Verify
   the merged manifest of `npm run android` contains them; only if manifest merging cannot express it, add a config plugin
   `NATIVE/plugins/with-audio-player-service.js` and list it in `app.json` `plugins`.
-- [ ] T005 [P] Make `music-metadata` (already a root dependency) bundle for the WebView: add the random-access ranged
+- [X] T005 [P] Make `music-metadata` (already a root dependency) bundle for the WebView: add the random-access ranged
   tokenizer (`@tokenizer/range`, MIT) to `package.json` if it bundles under `vite.native.config.ts`; build with
   `npm run build:web` and check the bundle contains no Node built-in (`fs`, `stream`) — if it does not bundle cleanly, note
   in research R2 that T028 writes its own tokenizer instead and drop the dependency. Run
   `node source/scripts/desktop-package-deps.mjs --write` only if Main's externals changed (they should not).
+  _Done (outcome in research R2): `@tokenizer/range` not added; `bridge/audio-details.ts` subclasses `strtok3`'s
+  `AbstractTokenizer`; the WebView bundle has no Node built-in; Main's externals unchanged._
 - [ ] T006 [P] Choose the two reference phones (spec Assumptions: one recent mid-range, one older lower-end Android
   phone the app supports) and fill the "Reference phones" table of `specs/022-mobile-audiobooks/quickstart.md` (model,
   Android version, date). Every device task below measures on these two phones and names them in its results.
@@ -332,19 +334,19 @@ reopen resumes within 5 s.
 
 ### Tests for User Story 2 ⚠️ (write first, they must fail)
 
-- [ ] T046 [P] [US2] Kotlin JVM tests in `KT_TEST/SleepTimerTest.kt`: `at(epochMs)` fires once at its time on an injected
+- [X] T046 [P] [US2] Kotlin JVM tests in `KT_TEST/SleepTimerTest.kt`: `at(epochMs)` fires once at its time on an injected
   clock, `position(seconds)` fires when the position reaches it (also after a seek past it → fires at once, before it →
   rescheduled), `off` cancels, a new `open` cancels the old timer.
-- [ ] T047 [P] [US2] Kotlin JVM tests in `KT_TEST/CheckpointWriterTest.kt`: file shape `{ "v": 1, "entries": [ { bookId,
+- [X] T047 [P] [US2] Kotlin JVM tests in `KT_TEST/CheckpointWriterTest.kt`: file shape `{ "v": 1, "entries": [ { bookId,
   positionSeconds, durationSeconds, playbackRate, updatedAt } ] }` (data-model), one entry per book (latest wins), written
   every 5 s while playing ONLY if moved ≥ 1 s, at once on pause / seek / rate / end / sleep / close, atomic (temp +
   rename; a crash between leaves the previous file valid), `ack(bookId, updatedAt)` removes only a matching entry,
   unreadable file → treated as empty and rewritten.
-- [ ] T048 [P] [US2] Kotlin JVM tests in `KT_TEST/SkipMappingTest.kt`: next / previous (`seekToNext*`,
+- [X] T048 [P] [US2] Kotlin JVM tests in `KT_TEST/SkipMappingTest.kt`: next / previous (`seekToNext*`,
   `seekToPrevious*`, headset `KEYCODE_MEDIA_NEXT` / `PREVIOUS`) → seek forward / back by the session's lengths, clamped
   to `0 … duration`; play / pause toggles; the current chapter title for a position from the chapter list sent by the
   WebView.
-- [ ] T049 [P] [US2] Write `NATIVE/tests/audio-checkpoint.test.ts`: reconciliation saves an entry only if its `updatedAt`
+- [X] T049 [P] [US2] Write `NATIVE/tests/audio-checkpoint.test.ts`: reconciliation saves an entry only if its `updatedAt`
   is newer than the stored `audioProgress.updatedAt` (through the overlay store of T033, core rules), acknowledges every
   entry it handled with the same `updatedAt`, acknowledges and drops entries of books that no longer exist, runs at
   boot before the Library's first list, on each `lifecycle` foreground event and before the player loads a book, and
@@ -352,14 +354,14 @@ reopen resumes within 5 s.
 
 ### Implementation for User Story 2
 
-- [ ] T050 [US2] Media session behaviour in `KT/AudioPlayerService.kt`: `setAudioAttributes(AudioAttributes(USAGE_MEDIA,
+- [X] T050 [US2] Media session behaviour in `KT/AudioPlayerService.kt`: `setAudioAttributes(AudioAttributes(USAGE_MEDIA,
   AUDIO_CONTENT_TYPE_SPEECH), handleAudioFocus = true)` and `setHandleAudioBecomingNoisy(true)` (research R6: pause on
   permanent loss, resume after transient loss only if it was playing, pause on unplug / Bluetooth disconnect, never
   continue on the loudspeaker); foreground service of type `mediaPlayback` while a session exists; swiping the PAUSED
   notification away ends the session (`sessionEnded { reason: 'dismissed' }`, checkpoint first); `time` events only
   while the app is in the foreground, known through `ProcessLifecycleOwner` (no work while paused in the background).
   (depends on T020)
-- [ ] T051 [US2] Notification and lock screen in `KT/AudioPlayerService.kt` + `KT/SkipForwardingPlayer.kt`: metadata
+- [X] T051 [US2] Notification and lock screen in `KT/AudioPlayerService.kt` + `KT/SkipForwardingPlayer.kt`: metadata
   title = book title, artist = author, subtitle = current chapter title (computed natively from the chapter list),
   artwork = `{documents}/covers/{bookId}.png` when `hasCover`; custom buttons skip back / play-pause / skip forward via
   `setMediaButtonPreferences` with icons showing the seconds and labels from `setSessionInfo` (`labels { skipBack,
@@ -367,35 +369,42 @@ reopen resumes within 5 s.
   forward / back. Add `setSessionInfo` (`skipBackSeconds`, `skipForwardSeconds`, `metadata`, `chapters`, `labels`; each
   label a non-empty string ≤ 80 chars, as `contracts/host-audio-service.md` says) to the module and the host service.
   Makes T048 pass. (depends on T050)
-- [ ] T052 [US2] Native sleep timer in `KT/SleepTimer.kt` + `setSleep` in the module and the host service (`{ kind:
+- [X] T052 [US2] Native sleep timer in `KT/SleepTimer.kt` + `setSleep` in the module and the host service (`{ kind:
   'off' } | { kind: 'at', atEpochMs } | { kind: 'position', seconds }`): when it fires — pause, write the checkpoint,
   emit `sleepFired { positionSeconds }`. Makes T046 pass. (depends on T020)
-- [ ] T053 [US2] Checkpoint in `KT/CheckpointWriter.kt` writing `{documents}/audio-checkpoint.json` on the rules of
+- [X] T053 [US2] Checkpoint in `KT/CheckpointWriter.kt` writing `{documents}/audio-checkpoint.json` on the rules of
   T047, also from `onTaskRemoved` and `onDestroy`; module + host service methods `takeCheckpoints` (read only) and
   `ackCheckpoint { bookId, updatedAt }`. Makes T047 pass. (depends on T020)
-- [ ] T054 [US2] Phone extensions of the element and the store: `NativeAudioElement.setSleep` / `setSessionInfo`
+- [X] T054 [US2] Phone extensions of the element and the store: `NativeAudioElement.setSleep` / `setSessionInfo`
   (forwarded) and `sleepFired` / `sessionEnded` hooks (`NATIVE/bridge/native-audio-element.ts`); in
   `audioPlayerStore.ts`, when the element has `setSleep`, the sleep option is sent to it (minutes → `at`, end of chapter →
   `position` = the chapter's end) instead of the `setTimeout` / `sleepChapterEnd` path, `sleepEndsAt` still drives the
   countdown, and `sleepFired` clears the sleep state and saves the position. Desktop's element has no `setSleep` → its
   path is untouched (run `npm run spike:audio:store`). Extend T022 / T024 tests for both. (depends on T052, T023)
-- [ ] T055 [P] [US2] Phone sleep sheet `source/app/screens/AudioBook/phone/components/PhoneSleepSheet.tsx` (minutes
+- [X] T055 [P] [US2] Phone sleep sheet `source/app/screens/AudioBook/phone/components/PhoneSleepSheet.tsx` (minutes
   choices of Desktop's ListeningMenu + "End of chapter" + off, countdown) and its button in `MobileAudioBookScreen.tsx`;
   texts in `I18N/audiobook-player.ts`. (depends on T040, T054)
-- [ ] T056 [US2] Create `source/app/screens/AudioBook/logic/phoneMediaSession.ts`: while the store holds a book and the
+- [X] T056 [US2] Create `source/app/screens/AudioBook/logic/phoneMediaSession.ts`: while the store holds a book and the
   element has `setSessionInfo`, push title / author / `hasCover` / chapters (`[ { startSeconds, title } ]`) / skip
   lengths / translated button labels on load, on chapter-list change, on skip-length change and on app-language change
   (labels follow the language; titles and chapter names are never translated). Started by `MobileAudioBookScreen` and
   by the session attach of T070; never imported on Desktop (feature-detected; check `npm run check:build-split`).
   (depends on T051, T054)
-- [ ] T057 [US2] Create `NATIVE/bridge/audio-checkpoint.ts` (`reconcileAudioCheckpoints()`) and call it at boot before
+- [X] T057 [US2] Create `NATIVE/bridge/audio-checkpoint.ts` (`reconcileAudioCheckpoints()`) and call it at boot before
   the Library's first list (`NATIVE/main.ts` / bridge boot), on every `lifecycle` foreground event, and from the audio
   bridge before the player loads a book. Makes T049 pass. (depends on T033, T053)
-- [ ] T058 [US2] Notification-permission hint (research R7): `audio.state` also reports `notificationsEnabled`
+- [X] T058 [US2] Notification-permission hint (research R7): `audio.state` also reports `notificationsEnabled`
   (`NotificationManagerCompat.areNotificationsEnabled()`); the player shows a one-line hint with where to turn the
   controls on ONLY when it is false and a session exists; playback never waits for it and the app never asks for
   `POST_NOTIFICATIONS`. Text in `I18N/audiobook-player.ts` (the field is already in the contract). (depends on T050,
   T040)
+  _Done (T046–T053): the Kotlin pieces (`SleepTimer`, `CheckpointWriter`, `SkipMapping`, `SkipForwardingPlayer`, the
+  controller's media session / focus / noisy / foreground rules) landed with the foundations and are shared with Read
+  Aloud (020-6); `:audio-player:testDebugUnitTest` 31 / 31 on 2026-12-09. T054: native hooks + sleep in
+  `audioPlayerStore.ts` (Desktop `spike:audio:store` 73 / 73 unchanged). T055: `PhoneSleepSheet.tsx` +
+  `phone/logic/sleepCountdown.ts`. T056: `logic/phoneMediaSession.ts`. T057: `bridge/audio-checkpoint.ts` (boot in
+  `startMobileBridge`, lifecycle `active`, `overlay.getAudioProgress`). T058: `readAudioHostState()` in the
+  `audioElement` adapter + the hint line._
 - [ ] T059 [US2] Device checks on BOTH reference phones (quickstart D3–D7, D10): 60 min screen off without a gap 10 / 10
   (SC-002); lock-screen / notification / Bluetooth buttons ≤ 1 s, next / previous = skip (SC-004); call → pause ≤ 1 s,
   resume ≤ 2 s; another app → stays paused; unplug → pause, never loudspeaker (SC-005); 15-min sleep timer screen off
@@ -417,14 +426,14 @@ delete, jump; close and reopen: still there; the 501st is refused with a message
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T060 [P] [US3] Write `NATIVE/tests/audio-notes.test.ts`: `audio.getBookmarks` / `saveBookmarks` on the phone store
+- [X] T060 [P] [US3] Write `NATIVE/tests/audio-notes.test.ts`: `audio.getBookmarks` / `saveBookmarks` on the phone store
   with core `readAudioBookmarks` / `planAudioBookmarksSave` (`owned = null`) / `patchAudioBookmarks`; a `trackId`
   refused; at most 500 (`MAX_AUDIO_BOOKMARKS`, Desktop's single-file rule); a failed read is reported as an error, never
   as an empty list; the phone store passes the single-file Notes fixtures of T014 through the contract runner.
 
 ### Implementation for User Story 3
 
-- [ ] T061 [US3] Implement Notes in `NATIVE/stores/overlay-store.ts` and the phone `audio` bridge group
+- [X] T061 [US3] Implement Notes in `NATIVE/stores/overlay-store.ts` and the phone `audio` bridge group
   (`NATIVE/bridge/audio.ts`: `getBookmarks`, `saveBookmarks`) on core `CORE/db/audio` statements + the core rules above.
   Makes T060 pass. (depends on T029, T033)
 - [ ] T062 [P] [US3] Phone Notes texts in `I18N/audiobook-player.ts` (Add Note, search placeholder, chapter filter "All

@@ -19,6 +19,7 @@ import { createHostSqlDriver } from './host-sql-driver'
 import { createImportGroup } from './import'
 import { createImportQueueGroup } from './import-queue'
 import { createAudioGroup } from './audio'
+import { createAudioCheckpointReconciler } from './audio-checkpoint'
 import { createLibraryGroup } from './library'
 import { setNativeAudioHost } from './native-audio-element'
 import { setReadAloudHost } from './read-aloud-engine'
@@ -63,6 +64,13 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
     bookIndexer: createMobileBookIndexer({ client, db, library, overlay, content, writes }, { autoRun: options.autoIndex ?? true }),
     txtSessions: new Map(),
   }
+  // Spec 022 (T057): the native player's progress checkpoint — at boot (`startMobileBridge`), on every foreground and
+  // before the player reads a book's progress (`overlay.getAudioProgress`).
+  const audioCheckpoints = createAudioCheckpointReconciler(ctx)
+  ctx.audioCheckpoints = audioCheckpoints
+  client.onEvent('lifecycle', (payload) => {
+    if ((payload as { state?: string } | null)?.state === 'active') void audioCheckpoints.reconcile()
+  })
   // Spec 022: the audiobook player's element talks to the native player through this page load's host client.
   setNativeAudioHost(client)
   // Spec 020-6: the phone's native read-aloud queue, on the same client.
@@ -150,6 +158,8 @@ export async function startMobileBridge(transport: HostTransport): Promise<{ api
   const boot = await readBootValues(client)
   const { api, ctx } = createMobileApi({ client, boot })
   await prepareMobileStorage(ctx)
+  // Spec 022 (T057): positions heard while the WebView did not run are saved before the Library's first list.
+  await ctx.audioCheckpoints?.reconcile()
   // Spec 020-5 (contract §4): only books still `building` or built under an old rule are picked up at start-up; a
   // book never indexed waits until it is first opened (`bookIndex.ensure`).
   void ctx.bookIndexer.resumeAtStartup().catch((error: unknown) => console.warn('[bridge] book index resume failed', error))

@@ -366,6 +366,26 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
     bookmarkChain = bookmarkChain.then(() => audioApi.saveBookmarks({ bookId, bookmarks })).catch(() => undefined)
   }
 
+  /**
+   * Spec 022 (phone): the optional hooks of a native element. The native sleep timer paused playback (its `pause` event has
+   * already been dispatched) → clear the sleep state and save; the native session ended by itself (notification swiped
+   * away, book removed, another book took over) → end the store's session WITHOUT closing natively again (the element has
+   * already released itself, so the release in `teardown` sends nothing). Desktop's `<audio>` has neither hook.
+   */
+  const attachNativeHooks = (el: AudioElementLike) => {
+    if (!('onSleepFired' in el) && !('onSessionEnded' in el)) return
+    el.onSleepFired = (positionSeconds) => {
+      if (el !== audio) return
+      clearSleep()
+      set({ positionSeconds, playing: false })
+      void persist(true)
+    }
+    el.onSessionEnded = () => {
+      if (el !== audio) return
+      void get().dispose()
+    }
+  }
+
   const revalidateChapters = () => {
     const el = audio
     if (!el) return
@@ -478,6 +498,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
     el.playbackRate = rate
     el.volume = get().volume
     el.muted = get().muted
+    attachNativeHooks(el)
     const retry = new Set(trackErrors)
     retry.delete(track.id)
     // `trackIndex`, `switching` and the new element are replaced in ONE synchronous step; `status` is not touched.
@@ -690,6 +711,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
         el.playbackRate = rate
         el.volume = get().volume
         el.muted = get().muted
+        attachNativeHooks(el)
         set({ playbackRate: rate })
 
         let restored = false
@@ -737,6 +759,9 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
           on('pause', () => {
             if (!el.ended) pausedAt = Date.now()
             set({ playing: false })
+            // Phone: a native minutes timer that fired while the WebView was suspended (its `sleepFired` lost) is over.
+            const endsAt = get().sleepEndsAt
+            if (el.setSleep && endsAt !== null && Date.now() >= endsAt - 1000) clearSleep()
             stopSaveTimer()
             void persist(true)
           }),
@@ -1010,6 +1035,31 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
 
     setSleep: (option) => {
       clearSleep()
+      const native = audio?.setSleep ? audio : null
+      // Spec 022 R4: on the phone the timer runs in the native player (a hidden WebView's timers are throttled or frozen):
+      // minutes → `at`, end of chapter → `position` = the chapter's end. `sleepEndsAt` still drives the countdown shown.
+      if (native) {
+        if (option.kind === 'off') {
+          native.setSleep?.({ kind: 'off' })
+          return
+        }
+        if (option.kind === 'minutes') {
+          const minutes = Math.min(600, Math.max(1, Math.round(option.minutes)))
+          const endsAt = Date.now() + minutes * 60_000
+          native.setSleep?.({ kind: 'at', atEpochMs: endsAt })
+          set({ sleep: { kind: 'minutes', minutes }, sleepEndsAt: endsAt })
+          return
+        }
+        const { chapters, chapterStatus } = get()
+        const i = chapterStatus === 'ok' && get().tracks.length === 0 ? chapterIndexAt(chapters, native.currentTime) : -1
+        if (i < 0) {
+          native.setSleep?.({ kind: 'off' })
+          return
+        }
+        native.setSleep?.({ kind: 'position', seconds: (chapters[i] as AudioChapter).endSeconds })
+        set({ sleep: { kind: 'chapter' }, sleepEndsAt: null })
+        return
+      }
       if (option.kind === 'minutes') {
         const minutes = Math.min(600, Math.max(1, Math.round(option.minutes)))
         const endsAt = Date.now() + minutes * 60_000

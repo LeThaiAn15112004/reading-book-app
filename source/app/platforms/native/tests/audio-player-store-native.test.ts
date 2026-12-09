@@ -15,6 +15,7 @@ const stub = vi.hoisted(() => ({
   progress: null as Record<string, unknown> | null,
   saves: [] as Record<string, unknown>[],
   markAsReading: [] as string[],
+  chapters: [] as Record<string, unknown>[],
 }))
 
 vi.mock('../../api', () => ({
@@ -36,7 +37,7 @@ vi.mock('../../api', () => ({
     },
     audio: {
       getTracks: async () => ({ ok: true, tracks: [] }),
-      getChapters: async () => ({ ok: true, chapters: [] }),
+      getChapters: async () => ({ ok: true, chapters: stub.chapters }),
       getBookmarks: async () => [],
       saveBookmarks: async () => ({ ok: true }),
     },
@@ -62,6 +63,7 @@ describe('audioPlayerStore on the native element (spec 022 T024)', () => {
     stub.progress = null
     stub.saves.length = 0
     stub.markAsReading.length = 0
+    stub.chapters = []
     host = await createFakeHost()
     host.audio.addBook(BOOK, LONG)
   })
@@ -130,5 +132,54 @@ describe('audioPlayerStore on the native element (spec 022 T024)', () => {
     await store().load(BOOK)
     await until(() => store().status === 'error', host)
     expect(store().errorCode).toBe('media_error')
+  })
+  it('T054: the sleep timer runs natively — minutes → at, end of chapter → position, off; sleepFired clears it and saves', async () => {
+    stub.chapters = [
+      { id: 'c1', title: 'One', startSeconds: 0, endSeconds: 600 },
+      { id: 'c2', title: 'Two', startSeconds: 600, endSeconds: LONG },
+    ]
+    await store().load(BOOK)
+    await until(() => store().status === 'ready', host)
+    expect(store().chapterStatus).toBe('ok')
+
+    const before = Date.now()
+    store().setSleep({ kind: 'minutes', minutes: 15 })
+    await host.settle()
+    const at = host.audio.session?.sleep
+    expect(at?.kind).toBe('at')
+    expect((at as { atEpochMs: number }).atEpochMs).toBeGreaterThanOrEqual(before + 15 * 60_000)
+    expect(store().sleep).toEqual({ kind: 'minutes', minutes: 15 })
+    expect(store().sleepEndsAt).toBe((at as { atEpochMs: number }).atEpochMs)
+
+    store().setSleep({ kind: 'chapter' })
+    await host.settle()
+    expect(host.audio.session?.sleep).toEqual({ kind: 'position', seconds: 600 })
+    expect(store().sleep).toEqual({ kind: 'chapter' })
+
+    store().setSleep({ kind: 'off' })
+    await host.settle()
+    expect(host.audio.session?.sleep).toEqual({ kind: 'off' })
+    expect(store().sleep).toEqual({ kind: 'off' })
+
+    store().setSleep({ kind: 'minutes', minutes: 30 })
+    store().play()
+    await until(() => store().playing, host)
+    host.audio.advance(42)
+    await host.settle()
+    stub.saves.length = 0
+    host.audio.fireSleep()
+    await until(() => !store().playing, host)
+    expect(store().sleep).toEqual({ kind: 'off' })
+    expect(store().sleepEndsAt).toBeNull()
+    await until(() => stub.saves.some((s) => Math.abs((s.positionSeconds as number) - 42) < 0.5), host)
+  })
+
+  it('T067: a native sessionEnded (notification swiped away) ends the store session without closing natively again', async () => {
+    await store().load(BOOK)
+    await until(() => store().status === 'ready', host)
+    host.audio.dismiss()
+    await until(() => store().status === 'idle', host)
+    expect(store().bookId).toBeNull()
+    expect(host.audio.calls.filter((c) => c === 'close')).toHaveLength(0)
   })
 })

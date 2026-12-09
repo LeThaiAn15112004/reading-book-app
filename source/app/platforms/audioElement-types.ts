@@ -59,3 +59,11 @@ export interface AudioElementLike {
   /** The native session ended by itself (notification swiped away, book removed, another book took over). */
   onSessionEnded?: ((reason: NativeSessionEndReason) => void) | null
 }
+
+/** The phone's native player seen from outside the store (`audio.state`): the running session's book and the R7 hint. */
+export interface AudioHostState {
+  /** The book of the native session that is running, or `null`. */
+  bookId: string | null
+  /** False when the app may not post notifications (the lock-screen controls may then be hidden, research R7). */
+  notificationsEnabled: boolean
+}

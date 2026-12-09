@@ -220,6 +220,8 @@ export function createOverlayGroup(ctx: BridgeContext): Overlay {
     // Spec 022: Desktop's `overlay:getAudioProgress` / `saveAudioProgress` handlers, on the phone store.
     async getAudioProgress(bookId) {
       const id = idOf(bookId)
+      // Spec 022 (T057): a position the native player heard while the WebView slept is brought in first.
+      if (id) await ctx.audioCheckpoints?.reconcile()
       return (id ? await overlay.getAudioProgress(id) : undefined) ?? null
     },
 
