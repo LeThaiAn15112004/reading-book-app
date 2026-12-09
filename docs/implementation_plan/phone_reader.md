@@ -169,10 +169,40 @@ FR-019f): the notification can be swiped away only while paused — Android keep
 Tools → Search / Word count are actions (layers `search`, `wordCount`): `MobileSearchSheet`, `MobileSearchMatchBar`,
 `MobileWordCountSheet` over the computer's `bookSearchStore` / `wordCountStore`. Map: `book_index.md`.
 
+## TXT editing (spec 020-9)
+
+Spec `specs/020-phone-reader-tools/020-9-txt-edit/`; contracts `mobile-txt-edit.md` (storage + bridge) and
+`phone-txt-edit-ui.md` (UI).
+
+| Part | Where |
+|---|---|
+| Storage | the edited text is a file per revision `{documents}/books/{bookId}/edits/r{n}.txt` (UTF-8, `\n`, no BOM), written only by the host service `txtCopies.*` (`host/txt-copies-service.ts`: `write` → `{ sha256, bytes }` via `r{n}.txt.tmp` + move, `read` → `{ text, sha256 } \| null`, `prune(keep)`; paths built by the host from a UUID + a revision, no argument is a path, 4 MiB cap). The original `books/{bookId}/file` is never written. One row per book in `txt_documents` (mobile migration `core/src/db/mobile/migrations/003_txt_documents.sql`, the computer's columns and checks) |
+| Open | `bridge/txt.ts` `txt.open`: row + copy whose SHA-256 = `content_sha256` → the copy (`edited: true`); row but copy missing / different → the original + notice `working_copy_lost`; no row → the original, revision 0. Never `source_changed` (the phone's file never changes). `readTxtEditedCopy` is the one "copy when intact" rule, also used by the indexer (`bridge/book-index.ts`) so Search / Word count read the text the reader shows. Sessions `{ revision, text, sourceSha256 }` live in `BridgeContext.txtSessions` |
+| Commit order | inside `ctx.writes.run`: shape check → TXT book → CAS `session.revision === baseRevision` (else `conflict`) → every upsert validated against the NEW text → text changed: `txtCopies.write(rev + 1)` FIRST (`write_failed`) → ONE `sql.transaction` (`MobileOverlayStore.commitTxtRevision`: `upsertTxtDocument` + mark upserts + deletes; on failure `db_failed` and the new copy is pruned) → `prune(keep = rev + 1)` → `resetBookIndex` (`remove` + `enqueue`). Prune / index failures are logged, never fail the commit. Marks-only commits keep the revision |
+| Removal | `library.removeBook` deletes the row explicitly (`deleteTxtDocumentOfBook`, next to `deleteNotesOfBook`): `sql.transaction` runs without `foreign_keys`, so the phone never relies on `ON DELETE CASCADE`. `files.removeBook` removes `edits/` with the book's folder; the bridge drops the session |
+| Limit | core `PHONE_TXT_EDIT_MAX_CHARS` (`txt/txt-text.ts`, 100 000 until trial T1), never above `TXT_EDIT_MAX_CHARS`; gate `source/core/tests/config/phone-txt-edit-limit-gate.test.ts`. Trial page `/spike/txt-edit` (`screens/Reader/phone/debug/TxtEditTrialPage.tsx`, `npm run android:trial` only) measures input → second frame, median / p95. `TxtRenderer` gained `backdropDeferMinChars` (default 100 000 = the computer); the phone passes nothing until T1 gives a number |
+| Entry | Tools → Navigate → Edit (`PHONE_TOOLS` `edit`, kind `edit`, TXT only); `availability.edit` = `notReady` / `tooLong` ({limit}) → `MobileToolFixDialog`. Picking it opens the chrome layer `txtEdit`; `MobileReaderScreen` calls `surface.txtEdit.begin()` (`TxtRendererApi.focusAtTop()`: caret at the first visible line, `preventScroll`) |
+| While editing | `TxtRenderer` with `editable`, `caretRequest`, `onEdit` / `onUndo` / `onRedo` from `useReaderTxt` and `nativeEditMenu` (the `contextmenu` event is not cancelled, so Android's own Cut / Copy / Paste toolbar shows; no selection bar, no mark sheet, no `onSaveShortcut`). `MobileActiveToolChip`: "Edit" + ✕, Undo / Redo (`UndoRedoButtons`, never take focus), then `MobileTxtSaveLine` (the computer's "Saved" rule, Retry). Announced `reader.phone.edit.modeOn` / `modeOff` |
+| Leaving | ✕ or Back with the keyboard closed (FR-021f; `useBackClose` closes `txtEdit`, the reducer drops the tool) → `surface.txtEdit.end()`: blur + `flush()` (not awaited). Leaving the book → `leave()`; app to background → `SessionFlushBridge` runs the session flush handlers |
+
+Differences from the computer (research R11): storage through a host service + mobile migration instead of Main; the
+phone's own limit; Edit is an active tool (the computer edits whenever no markup tool is armed); Undo / Redo buttons
+instead of Ctrl+Z / Ctrl+Y; the system editing menu instead of the right-click menu; no `source_changed`; no Ctrl+S.
+Everything else is the computer's: canonical text and offsets, the edit rule, one history for text and marks, the
+debounce (700 ms / max 4 s), the commit plan, validation and error codes, read-only above the limit, the
+`text-offset` reading position.
+
+Tests: `platforms/native/tests/txt-copies-service.test.ts`, `txt-bridge.test.ts`, `txt-commit.test.ts`,
+`remove-book.test.ts`, `book-text-source.test.ts`, `contract-conformance.test.ts`, `stores.test.ts` (migration 003);
+SDK `tests/config/phone-txt-edit-limit-gate.test.ts`, `tests/app-models/phone-reader-tools.test.ts`,
+`phone-reader-chrome.test.ts`.
+
 ## Mobile bridge
 
-`platforms/native/bridge/txt.ts` `txt.commit` — marks only (contract `contracts/mobile-txt-commit.md`), rows written
-by `MobileOverlayStore.commitTxtAnnotations` in one host transaction. Tests: `platforms/native/tests/txt-commit.test.ts`.
+`platforms/native/bridge/txt.ts` `txt.commit` — marks and, since spec 020-9, text revisions (contract
+`specs/020-phone-reader-tools/020-9-txt-edit/contracts/mobile-txt-edit.md`, which supersedes
+`contracts/mobile-txt-commit.md`); one host transaction per commit (`MobileOverlayStore.commitTxtRevision`). Tests:
+`platforms/native/tests/txt-commit.test.ts`, `txt-bridge.test.ts`.
 
 ## Not verified yet (device)
 
@@ -187,3 +217,8 @@ WebView resizes for the keyboard (the zoom viewport then scrolls); check it on t
 
 Spec 020-7: the device trials T1 (pair model, the WebView engine), T2 (multilingual model), M1 (responsiveness) and P1
 (steps 1 – 12) and the computer's D0 / D1 have not been run; their results go in `quickstart.md` § Results.
+
+Spec 020-9: trial T1 (the phone's edit limit; `PHONE_TXT_EDIT_MAX_CHARS` stays 100 000 until it is recorded), the
+editing pass E1 and the keyboard pass K1 (Gboard: Telex, backspace across a line break, predictions, a long paste)
+have not been run. Still to see on the device: Android's floating toolbar on a selection while editing (research R8)
+and whether the keyboard hides the caret (research R10; no padding added unless it does).

@@ -150,7 +150,11 @@ is not enough.
   `app-models/phone-reader-chrome.ts`. Spec 020-1 adds, in the SAME store and reducer (no new store): the active tool
   (`activeTool`, one at a time, reset when another book opens) and the layers `tools` / `toolOptions` / `toolFix` — the
   active tool decides what a touch on the page does, so Back, the gestures and the selection must read it from the one
-  chrome state too.
+  chrome state too. Spec 020-9 adds, again in the SAME store and reducer, the TXT **Edit** tool: a `PHONE_TOOLS` entry
+  of the new kind `edit` (TXT only) and the layer `txtEdit`, open exactly while `activeTool === 'edit'` (Back closes
+  it, and the tool with it, before leaving the book). No new Mobile-only store: the text, its history, the revision
+  and the save state stay in the computer's `screens/Reader/logic/txtDocument/txtDocumentStore.ts`, reached through
+  `useReaderTxt` and the reading surface's `txtEdit` (`begin` / `end`, Undo / Redo, save state).
 - **`screens/Settings/phone/logic/translationModelsStore.ts`** (spec 020-7, FR-018f / FR-018g). Mirrors the host's
   translation-model list for More → Storage: each model's state (ready / in the download line / failed), the total of
   ready bytes, the Remove in progress and its error. The computer has no such state (Main downloads its models with no

@@ -146,7 +146,7 @@ build any more: the apps consume its source through the `@core` alias.
 
 Mobile app (`source/app/platforms/native`, see its `README.md`): `npm run build:web` (WebView UI → `web-dist/`, gitignored,
 then copied into the local-server module), `npm run dev:web` (watch), `npm run dev:mobile` (Expo Go, development only),
-`npm run android` (builds the WebView UI, then the native build with the local server — `expo run:android` alone packages whatever UI is already in `ui-assets/web-ui`), `npm run android:trial` (the same with the device trial pages `/spike/translation`, `/spike/book-index`, `/spike/typewriter` — `build-web.mjs --trials`, `VITE_READMATE_TRIALS=1`; never for a release), `mobile:typecheck` (Expo host: root `tsconfig.json`),
+`npm run android` (builds the WebView UI, then the native build with the local server — `expo run:android` alone packages whatever UI is already in `ui-assets/web-ui`), `npm run android:trial` (the same with the device trial pages `/spike/translation`, `/spike/book-index`, `/spike/typewriter`, `/spike/txt-edit` — `build-web.mjs --trials`, `VITE_READMATE_TRIALS=1`; never for a release), `mobile:typecheck` (Expo host: root `tsconfig.json`),
 `mobile:typecheck:web` (WebView side: `tsconfig.native.json`), `mobile:test` (vitest: host services, bridge, stores,
 contract fixtures), `mobile:lint` (the native folder keeps its own Expo ESLint config).
 
@@ -465,7 +465,7 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   `app-models/reader-gesture.ts` (EPUB frames forward pointers via `EpubRenderer.onPagePointer`, PDF `tapZones={false}`);
   PDF has Page / Scroll per book (`book.prefs.viewMode`); chapter names come from the book (`logic/readerPlace.ts`, also
   Desktop bookmark labels; `FAKE_CHAPTERS` is demo-only); one-step marking; TXT marks saved through the phone
-  `txt.commit` (marks only, one host transaction). Never pass stand-in callbacks to the shared renderers.
+  `txt.commit` (one host transaction; text revisions too since spec 020-9). Never pass stand-in callbacks to the shared renderers.
   **Tools entry (spec 020-1, `specs/020-phone-reader-tools/020-1-tools-entry/`)**: the bottom bar's Tools button opens
   `MobileToolsSheet`, listing core `app-models/phone-reader-tools.ts` (`PHONE_TOOLS`: a tool shows only when
   `shippedOnPhone` AND its format matches — a 020 sub-feature ships its tool by flipping that flag; Hand / File
@@ -518,6 +518,20 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   tool. Every text format through ONE renderer contract `components/reader/renderers/readAloud.ts` (EPUB spine item,
   PDF page, TXT block, Markdown piece; CSS Custom Highlight, nothing stored) — so the computer's Read Aloud also gained
   PDF / TXT / Markdown, EPUB unchanged.
+- **TXT editing (spec 020-9, `specs/020-phone-reader-tools/020-9-txt-edit/`, map in `phone_reader.md` "TXT editing")**:
+  Tools → Edit (`PHONE_TOOLS` kind `edit`, TXT only) is an active tool with the chrome layer `txtEdit`; the computer's
+  `txtDocumentStore` / `useReaderTxt` / `TxtRenderer` do the editing (no Mobile-only store; chip Undo / Redo +
+  `MobileTxtSaveLine`, Android's own selection toolbar via `nativeEditMenu`; ✕ or Back with the keyboard closed leaves
+  Edit and flushes). Each revision is a file `books/{bookId}/edits/r{n}.txt` written only by the host service
+  `txtCopies.*` (`write` / `read` / `prune`; paths built by the host) + one `txt_documents` row (mobile migration
+  `003_txt_documents.sql`); the original `books/{bookId}/file` is never written. Editable up to
+  `PHONE_TXT_EDIT_MAX_CHARS` (core `txt/txt-text.ts`, gate `tests/config/phone-txt-edit-limit-gate.test.ts`; set by the
+  device trial `/spike/txt-edit`). Rules not to "simplify": the copy is written BEFORE the transaction (a crash leaves
+  only a stray file, never a row naming a missing one); the revision check (CAS) is in the bridge inside
+  `ctx.writes.run` (a `sql.transaction` batch cannot read; the one write queue makes it safe); the phone never relies
+  on `ON DELETE CASCADE` (`sql.transaction` runs without `foreign_keys`) — `removeBook` deletes the `txt_documents` row
+  explicitly. After a text commit older copies are pruned and the book's index is reset; the indexer reads the edited
+  copy when intact (`readTxtEditedCopy`).
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core
