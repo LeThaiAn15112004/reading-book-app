@@ -468,7 +468,7 @@ playing book (stops, controls gone, copy / cover / progress / Notes removed).
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T066 [P] [US4] Write `NATIVE/tests/audio-session.test.ts`: opening another audiobook saves the first position and
+- [X] T066 [P] [US4] Write `NATIVE/tests/audio-session.test.ts`: opening another audiobook saves the first position and
   replaces the native session (`sessionEnded 'replaced'`); removing the playing book ends the session first
   (`'removed'`), then removes copy, cover, progress, Notes and its checkpoint entry; `sessionEnded 'dismissed'` from the
   notification ends the store's session without calling `audio.close` again; after a WebView reload `audio.state`
@@ -476,24 +476,29 @@ playing book (stops, controls gone, copy / cover / progress / Notes removed).
 
 ### Implementation for User Story 4
 
-- [ ] T067 [US4] End paths in the store and bridge: in `audioPlayerStore.ts` a `sessionEnded` hook from the element ends
+- [X] T067 [US4] End paths in the store and bridge: in `audioPlayerStore.ts` a `sessionEnded` hook from the element ends
   the session WITHOUT closing natively again (reason `dismissed` / `replaced` / `removed`); in `NATIVE/bridge/library.ts`
   `removeBook` of an audiobook calls `endAudioSession()` when it is the playing book, then the host closes any native
   session of that `bookId` (`reason 'removed'`) and drops its checkpoint entry before `files.removeBook`
   (`NATIVE/host/file-service.ts` → audio port `closeIfBook(bookId)`, "Host-internal" in the contract). Makes T066
   pass. (depends on T054, T053)
-- [ ] T068 [P] [US4] "Now playing" texts in `I18N/audiobook-player.ts` (bar label "Now playing", play / pause
+- [X] T068 [P] [US4] "Now playing" texts in `I18N/audiobook-player.ts` (bar label "Now playing", play / pause
   accessible names with the book title as a param).
-- [ ] T069 [US4] Create `source/app/components/audio/PhoneNowPlayingBar.tsx`: cover, title, play / pause (≥ 48 dp);
+- [X] T069 [US4] Create `source/app/components/audio/PhoneNowPlayingBar.tsx`: cover, title, play / pause (≥ 48 dp);
   tapping outside the button navigates to `/reader/{bookId}` (player at the current position); shown only on the Mobile
   host, only while the store holds a session, only on the Library, Collections and More routes (never `/reader/*`); mount
   it in `source/app/App.tsx` just above `PhoneNav`, reserve its height so content is never covered (CSS variable consumed
   by the phone screens in `source/app/styles/phone.css`), clearly separated from `AdSlot`; no ad in it. Desktop's
   `MiniPlayerBar` untouched. (depends on T068)
-- [ ] T070 [US4] Re-attach after a WebView reload: `source/app/screens/AudioBook/phone/logic/attachNativeSession.ts`
+- [X] T070 [US4] Re-attach after a WebView reload: `source/app/screens/AudioBook/phone/logic/attachNativeSession.ts`
   runs at phone boot: if `audio.state` reports a session, `audioPlayerStore.load(bookId)` adopts it (the
   `NativeAudioElement` attach path of T023 — no restart, no gap) and `phoneMediaSession` starts, so the bar of T069 shows
   it. Called from the phone boot in `source/app/screens/boot.ts` (Mobile host only). (depends on T023, T056, T069)
+  _Done: the host's `files.removeBook` runs `beforeRemoveBook` = the audio port's `closeIfBook` before removing the
+  files (validation stays synchronous; a failure never stops the removal), so the bridge alone ends the session; the
+  Library screen still calls `endAudioSession()` first. "Now playing" is lazy on the Mobile host, in the flow between the
+  content and the tab bar (the content shrinks, never covered); the boot attach adopts the running session in
+  `App.tsx` (lazy import, Mobile only)._
 - [ ] T071 [US4] Device check quickstart D8 on a reference phone: bar on Library / Collections / More, absent in the EPUB
   reader, play / pause from the bar follows in the system controls, one tap returns to the player, another audiobook
   takes over, removing the playing book stops it and clears the controls.

@@ -60,6 +60,12 @@ const TxtEditTrialPage = TRIALS
   ? lazy(() => import('./screens/Reader/phone/debug/TxtEditTrialPage').then((m) => ({ default: m.TxtEditTrialPage })))
   : null
 
+/**
+ * Spec 022 (T069 / T070): the phone's "Now playing" bar and the re-attach to a native listening session that survived a
+ * WebView reload — Mobile host only, loaded lazily so Desktop never loads them.
+ */
+const PhoneNowPlayingBar = isMobileHost() ? lazy(() => import('./components/audio/PhoneNowPlayingBar')) : null
+
 /** Spec 020-7 (T038): the translation device trial page — trial builds on the phone only. */
 const TranslationTrialPage = TRIALS
   ? lazy(() => import('./screens/Reader/phone/debug/TranslationTrialPage').then((m) => ({ default: m.TranslationTrialPage })))
@@ -87,6 +93,13 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
   useEffect(() => startMiniPlayerSync(), [])
   // Spec 018 US3: the same session in the system's media controls (media flyout, media keys).
   useEffect(() => startMediaSessionBridge(), [])
+  // Spec 022 (T070, research R11): the phone adopts a native listening session still running after a WebView reload.
+  useEffect(() => {
+    if (!isMobileHost()) return
+    void import('./screens/AudioBook/phone/logic/attachNativeSession')
+      .then((m) => m.attachNativeSession())
+      .catch((error: unknown) => console.warn('[audio] could not attach to the running session', error))
+  }, [])
   // FR-020: the mini player bar never covers content. The text reader keeps its own text clear of the bar (above its
   // footer); every other screen is laid out above it here.
   const { pathname } = useLocation()
@@ -127,6 +140,12 @@ function AppChromeFrame({ children }: { children: ReactNode }) {
         {/* Spec 021 (FR-015): the connection notice (polite live region, never takes focus). */}
         <ConnectivityNotice />
       </div>
+      {/* Spec 022 (FR-017): "Now playing" — in the flow above the tab bar, so the content shrinks instead of being covered. */}
+      {PhoneNowPlayingBar ? (
+        <Suspense fallback={null}>
+          <PhoneNowPlayingBar />
+        </Suspense>
+      ) : null}
       {/* Phone tab bar: after the content, so it stays fixed at the bottom while the screen scrolls (FR-021). */}
       {isFeatureAvailable('desktopChrome') ? null : <PhoneNav />}
     </div>

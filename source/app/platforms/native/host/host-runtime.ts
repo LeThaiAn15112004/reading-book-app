@@ -156,6 +156,8 @@ export function createHostRuntime(
       emitProgress: (payload) => send('importProgress', payload),
       yieldToEvents: nextTick,
       whenNotOpening: () => openingGate.whenNotOpening(),
+      // Spec 022: removing a book ends its native listening session and drops its checkpoint entry first.
+      beforeRemoveBook: (bookId) => audioPort.closeIfBook(bookId),
     }),
     app: {
       ...createAppService({

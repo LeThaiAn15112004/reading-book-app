@@ -244,6 +244,7 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
         emitProgress: (payload: ImportProgressPayload) => deliver({ v: RPC_VERSION, event: 'importProgress', payload }),
         yieldToEvents: () => new Promise((resolve) => setTimeout(resolve, 0)),
         whenNotOpening: () => gate.whenNotOpening(),
+        beforeRemoveBook: (bookId) => audio.closeIfBook(bookId),
       }),
       app: createAppService({
         info: { version: '1.0.0', platform: 'android', osVersion: '15' },

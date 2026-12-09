@@ -89,6 +89,12 @@ export interface FileServiceOptions {
   newPickId?: () => string
   /** Spec 016 (FR-013b): keeps the pick map across launches (`import-picks.json`, host only). */
   pickStore?: { load(): Map<string, PickedDocument>; save(map: Map<string, PickedDocument>): void }
+  /**
+   * Spec 022 (contract host-audio-service, "Host-internal"): runs before a book's files are removed — the native
+   * audiobook player ends its session if it holds this book (`sessionEnded 'removed'`, checkpoint first) and drops the
+   * book's checkpoint entry. A failure never stops the removal.
+   */
+  beforeRemoveBook?: (bookId: string) => Promise<void>
 }
 
 /** FR-011a: files per multi-file pick. */
@@ -449,11 +455,18 @@ export function createFileService(options: FileServiceOptions) {
   }
 
   /** Only `books/{uuid}/` and `covers/{uuid}.png`: the id is a validated UUID, so nothing else can be named. */
-  function removeBook(raw: unknown): { removed: true } {
+  function removeBook(raw: unknown): { removed: true } | Promise<{ removed: true }> {
+    // Validated before anything else (a refusal is synchronous and names nothing).
     const bookId = requireUuid(argsObject(raw).bookId, 'bookId')
-    fs.remove(bookDir(bookId))
-    fs.remove(coverFile(bookId))
-    return { removed: true }
+    const remove = (): { removed: true } => {
+      fs.remove(bookDir(bookId))
+      fs.remove(coverFile(bookId))
+      return { removed: true }
+    }
+    const before = options.beforeRemoveBook
+    if (!before) return remove()
+    // A failure never stops the removal: the native session (if any) ends at its next error, or with the app.
+    return before(bookId).then(remove, remove)
   }
 
   function writeCover(raw: unknown): { path: string } {
