@@ -1,21 +1,15 @@
 {
   "enabled": true,
-  "android": { 
-    "appId": "ca-app-pub-2325425175896877~2198164090", 
-    "bannerId": "ca-app-pub-2325425175896877/5945837419", 
-    "interstitialId": "ca-app-pub-2325425175896877/3965882194" 
+  "android": {
+    "appId": "ca-app-pub-2325425175896877~2198164090",
+    "bannerId": "ca-app-pub-2325425175896877/5945837419",
+    "interstitialId": "ca-app-pub-2325425175896877/3965882194"
   },
-  "ios": { 
-    "appId": "ca-app-pub-2325425175896877~3782708503", 
-    "bannerId": "ca-app-pub-2325425175896877/8294020345", 
-    "interstitialId": "ca-app-pub-2325425175896877/4904218489" 
+  "ios": {
+    "appId": "ca-app-pub-2325425175896877~3782708503",
+    "bannerId": "ca-app-pub-2325425175896877/8294020345",
+    "interstitialId": "ca-app-pub-2325425175896877/4904218489"
   },
-  "policy": {
-    "thresholdUsedDays": 1,
-    "thresholdElapsedDays": 0,
-    "interstitialWaitDays": 0,
-    "naturalBreakMinForegroundMs": 60000,
-    "interstitialMinGapForegroundMs": 300000
-  },
+  "policy": {},
   "debug": {}
 }

@@ -15,8 +15,10 @@
 - These are AdMob public ids (they ship inside the app), not secrets.
 - `policy` takes the `AdPolicy` fields of data-model.md; anything invalid falls back to the default.
 - `debug.geography` (`"eea"` / `"not_eea"`) is used only in development builds.
-- **Gate**: `source/app/platforms/native/tests/ads-config.test.ts` fails while the committed `enabled` is `true`, until
-  the release gate (research R18) is passed. Turning ads on is a reviewed edit of that test and this file.
+- **Gate**: `source/app/platforms/native/tests/ads-config.test.ts`. Ads were turned on by the user's decision on
+  2026-12-09 (023 closed): the committed file holds `"enabled": true`, the real AdMob ids (never the sample / test
+  ones), `"policy": {}` and `"debug": {}`; the test fails on anything else. A shortened policy or a debug geography for
+  a device run stays local. Turning ads off again is a reviewed edit of that test and this file.
 
 ## Root `app.config.js`
 

@@ -116,7 +116,8 @@ describe('app.config.js', () => {
     const out = appConfig({ config: appJson() })
     const ads = out.extra!.ads as Record<string, unknown>
     expect(Object.keys(ads).sort()).toEqual(['android', 'appIdIsSample', 'debug', 'enabled', 'ios', 'policy'])
-    expect(ads.enabled).toBe(false)
+    const committed = JSON.parse(readFileSync(path.join(root, 'source/app/platforms/native/ads/ads.config.json'), 'utf8')) as { enabled: unknown }
+    expect(ads.enabled).toBe(committed.enabled === true)
     const dbg = appConfig.withAds(appJson(), adsOf({ enabled: true, debug: { geography: 'eea' }, policy: { thresholdUsedDays: 1 } })).extra!.ads as Record<string, unknown>
     expect(dbg.debug).toEqual({ geography: 'eea' })
     expect(dbg.policy).toEqual({ thresholdUsedDays: 1 })

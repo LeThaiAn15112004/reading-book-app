@@ -9,7 +9,7 @@ From the repository root:
 
 ```sh
 npm run sdk:test          # source/core/tests/ads/*: record, threshold, clock back, cap, break, visibility, policy
-npm run mobile:test       # host ads service (fake SDK), config gate (enabled=false), app.config.js output
+npm run mobile:test       # host ads service (fake SDK), config gate (enabled=true, real ids, policy/debug empty), app.config.js output
 npm run check             # incl. boundaries rule for ad packages, build-split + desktop-package forbidden ad references
 ```
 
@@ -62,7 +62,9 @@ Expected:
 
 ### Release gate checklist (T057)
 
-The switch stays `false` in every commit of this feature; tick these before the reviewed commit that turns it on.
+The switch stayed `false` while the feature was built. **2026-12-09: the user turned it on in the repository and
+closed 023** (commits `1fc38c4`, then the gate commit). The items below were not ticked at that time; they still have to
+be done before a store release with ads.
 
 - [ ] Privacy policy text on the external GitHub Pages site: the app shows ads from Google AdMob; the device's advertising
       identifier may be used (personalised ads only with consent, ATT on iOS); books, notes and reading are never sent.

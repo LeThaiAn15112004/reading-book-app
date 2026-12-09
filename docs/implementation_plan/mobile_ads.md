@@ -11,8 +11,8 @@ computer never has ads and its bundle / package contain no ad code.
 
 | What | Where |
 |---|---|
-| Switch + ids + policy overrides + debug geography | `source/app/platforms/native/ads/ads.config.json` — `"enabled": false` and placeholder ids `"xxx"` in every commit |
-| Gate test (fails if the committed switch is on) | `source/app/platforms/native/tests/ads-config.test.ts` |
+| Switch + ids + policy overrides + debug geography | `source/app/platforms/native/ads/ads.config.json` — `"enabled": true` and the real AdMob ids since 2026-12-09 (user decision, 023 closed); `policy` / `debug` stay `{}` in commits |
+| Gate test (switch on, real ids, no sample ids, default policy, no debug) | `source/app/platforms/native/tests/ads-config.test.ts` |
 | Build-time config | root `app.config.js` (`readAdsConfig`, `withAds`): validates ids (`ca-app-pub-…~…` app ids, `ca-app-pub-…/…` unit ids — anything else is empty), adds the `react-native-google-mobile-ads` plugin (real app id or Google's sample app id, `delayAppMeasurementInit`, SKAdNetwork list) and `expo-tracking-transparency` (English ATT purpose), `locales.vi` (`ads/locales/vi.json`, the Vietnamese ATT purpose under `ios`), and `extra.ads` (switch, ids, `appIdIsSample`, policy, debug) |
 | Tests of the config | `native/tests/app-config.test.ts` |
 

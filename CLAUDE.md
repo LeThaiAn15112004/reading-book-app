@@ -577,9 +577,11 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   phone only — a 320 × 50 banner in a reserved 50 dp slot (`components/ads/PhoneAdSlot.tsx`, 8 dp above and below,
   `--lib-slot-bg`) on the Library hub, the collections list and a collection's page, and at most one interstitial at a
   natural break (leaving a book the Back way for the Library, after enough reading). **Switch**:
-  `platforms/native/ads/ads.config.json` `enabled` — `false` in every commit (gate test `native/tests/ads-config.test.ts`);
-  ids `"xxx"` / invalid → the root `app.config.js` uses Google's sample app ids and a release build has no ads
-  (`no_ids`), a development build uses test unit ids. Layers: core pure rules `src/ads/` (usage record
+  `platforms/native/ads/ads.config.json` `enabled` — `true` with the real AdMob ids since 2026-12-09 (user decision, 023
+  closed); the gate test `native/tests/ads-config.test.ts` requires the switch on, real ids (no sample ids), `policy: {}`
+  and `debug: {}` in commits (shortened thresholds / debug geography for a device run stay local). Invalid ids → the root
+  `app.config.js` uses Google's sample app ids and a release build has no ads (`no_ids`); a development build always
+  uses test unit ids. Layers: core pure rules `src/ads/` (usage record
   `readmate.adUsage.v1` — NOT an app setting, Reset App Settings never touches it; threshold, banner visibility,
   `interstitialDecision`, entitlement `free`) + `config/ads.ts` → renderer `hooks/app/adsStore.ts` (zustand) +
   `adBreakTracker.ts` + `useAdBlocker` → adapter `platforms/ads.{native,electron}.ts` (Desktop: no-op, reason
