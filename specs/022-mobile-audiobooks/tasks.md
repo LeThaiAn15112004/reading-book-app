@@ -436,16 +436,20 @@ delete, jump; close and reopen: still there; the 501st is refused with a message
 - [X] T061 [US3] Implement Notes in `NATIVE/stores/overlay-store.ts` and the phone `audio` bridge group
   (`NATIVE/bridge/audio.ts`: `getBookmarks`, `saveBookmarks`) on core `CORE/db/audio` statements + the core rules above.
   Makes T060 pass. (depends on T029, T033)
-- [ ] T062 [P] [US3] Phone Notes texts in `I18N/audiobook-player.ts` (Add Note, search placeholder, chapter filter "All
+- [X] T062 [P] [US3] Phone Notes texts in `I18N/audiobook-player.ts` (Add Note, search placeholder, chapter filter "All
   chapters", "500 Notes is the limit for one book", empty states) — en and vi.
-- [ ] T063 [US3] Create `source/app/screens/AudioBook/phone/components/PhoneNotesSheet.tsx`: search + chapter filter
+- [X] T063 [US3] Create `source/app/screens/AudioBook/phone/components/PhoneNotesSheet.tsx`: search + chapter filter
   (core `app-models/audio-note-filter.ts` + the existing session-only `audioNoteFilterStore`), the shared `NoteCard`s,
   tap → `goToPosition`, edit / delete through the shared `AudioNoteMenu` / `audioNoteMenuStore` (opened as a phone sheet,
   `useBackClose`), a flat list (no track groups: single-file only). (depends on T061, T062)
-- [ ] T064 [US3] Add Note in `MobileAudioBookScreen.tsx`: a button that adds a Note at the current second through the
+- [X] T064 [US3] Add Note in `MobileAudioBookScreen.tsx`: a button that adds a Note at the current second through the
   store's existing add path (with its chapter), offers the text at once or later, and shows the limit message when the
   store refuses the 501st (nothing lost); Note marks on the shared `AudioTimeline` from `audioPlayerStore.notes` (one
   list for timeline and sheet); a Notes button opening T063. (depends on T063)
+  _Done: the Note card moved unchanged from `AudioSidebar.tsx` to `components/AudioNoteCard.tsx` (shared by Desktop's
+  sidebar and the phone); the Note menu is the shared `useNoteMenuStore` drawn as `PhoneNoteMenuSheet` (also opened by
+  the timeline markers); the 501st Note is refused by the phone screen with the limit message (the store's single-file
+  path stays Desktop's)._
 - [ ] T065 [US3] Device check quickstart D9 on a reference phone: add / search / filter / edit / delete / jump, reopen →
   persisted.
 

@@ -401,6 +401,18 @@
   /* Square, at most 60 % of the width (the class) and never so tall that the controls leave the screen. */
   max-width: min(320px, 38vh);
 }
+/* Spec 022 (T063): the shared Note cards in the phone Notes sheet — the ⋮ and the card itself are finger targets. */
+[data-mobile-host] .phone-audio-notes [data-note-card] {
+  align-items: center;
+}
+[data-mobile-host] .phone-audio-notes [data-note-card] > button:first-child {
+  min-height: 48px;
+}
+[data-mobile-host] .phone-audio-notes [data-note-card] > button[aria-haspopup] {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}
 
 /*
  * Spec 020-7 (R9): the app-wide toast on the phone — fixed above the tab bar / the reader's bottom bar and the 50 dp ad

@@ -10,25 +10,27 @@
  * `platforms/audioElement.native.ts` — and NEVER disposes the session on unmount (research R10): leaving the screen keeps
  * the book playing; `endAudioSession()` ends it. Waiting and errors use the one opening screen (spec 017).
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { chapterIndexAt, type ProgressScope } from '@core'
+import { MAX_AUDIO_BOOKMARKS, canAddAnotherNote, chapterIndexAt, formatPlaybackTime, type ProgressScope } from '@core'
 import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from '../../../components/audio/AudioIcons'
 import { ReaderOpeningScreen } from '../../../components/reader/ReaderOpeningScreen'
 import { useT, uiText } from '../../../i18n'
 import { BookCover } from '../../Library/components/book'
 import { MobileReaderIcon } from '../../Reader/phone/components/MobileReaderIcons'
 import { AudioTimeline } from '../components/AudioTimeline'
+import { useNoteMenuStore } from '../logic/audioNoteMenuStore'
 import { useAudioPlayerStore } from '../logic/audioPlayerStore'
 import { useListeningPrefsStore } from '../logic/listeningPrefsStore'
 import { startPhoneMediaSession } from '../logic/phoneMediaSession'
 import { readAudioHostState } from '../../../platforms/audioElement'
+import { PhoneNoteMenuSheet, PhoneNotesSheet } from './components/PhoneNotesSheet'
 import { PhoneSleepSheet } from './components/PhoneSleepSheet'
 import { useSleepButtonValue } from './logic/sleepCountdown'
 import { PhoneChaptersSheet, PhoneListeningOptionsSheet, PhoneSpeedSheet } from './components/PhoneAudioSheets'
 import { usePhoneAudioSheetStore, type PhoneAudioSheet } from './logic/phoneAudioSheetStore'
 
-const ROW_ICON: Record<'speed' | 'sleep' | 'chapters' | 'options', ReactNode> = {
+const ROW_ICON: Record<'speed' | 'sleep' | 'chapters' | 'notes' | 'addNote' | 'options', ReactNode> = {
   speed: (
     <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M4.5 17a8.5 8.5 0 1 1 15 0" />
@@ -45,6 +47,18 @@ const ROW_ICON: Record<'speed' | 'sleep' | 'chapters' | 'options', ReactNode> = 
       <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
     </svg>
   ),
+  notes: (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M6 3h9l4 4v14H6Z" />
+      <path d="M9 11h7M9 15h7" />
+    </svg>
+  ),
+  addNote: (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M7 3h10v18l-5-4-5 4Z" />
+      <path d="M12 7v6M9 10h6" />
+    </svg>
+  ),
   options: (
     <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
@@ -55,11 +69,23 @@ const ROW_ICON: Record<'speed' | 'sleep' | 'chapters' | 'options', ReactNode> = 
 }
 
 /** One button of the row under the transport: icon + text label (never an icon alone), ≥ 48 dp. */
-function RowButton({ icon, label, value, onClick, disabled = false }: { icon: ReactNode; label: string; value?: string; onClick: () => void; disabled?: boolean }) {
+function RowButton({
+  icon,
+  label,
+  value,
+  onClick,
+  disabled = false,
+}: {
+  icon: ReactNode
+  label: string
+  value?: string
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void
+  disabled?: boolean
+}) {
   return (
     <button
       type="button"
-      className="phone-audio-row-button focus-ring flex min-h-[56px] min-w-[64px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-lib-muted active:bg-lib-hint disabled:opacity-45"
+      className="phone-audio-row-button focus-ring flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-lib-muted active:bg-lib-hint disabled:opacity-45"
       onClick={onClick}
       disabled={disabled}
     >
@@ -135,6 +161,7 @@ function OpenSheet({ sheet }: { sheet: PhoneAudioSheet | null }) {
   if (sheet === 'speed') return <PhoneSpeedSheet />
   if (sheet === 'options') return <PhoneListeningOptionsSheet />
   if (sheet === 'sleep') return <PhoneSleepSheet />
+  if (sheet === 'notes') return <PhoneNotesSheet />
   return null
 }
 
@@ -179,6 +206,30 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
   const show = usePhoneAudioSheetStore((s) => s.show)
   const sleepValue = useSleepButtonValue()
   const notificationsOff = useNotificationsOff()
+  const noteCount = useAudioPlayerStore((s) => s.notes.length)
+  const addNote = useAudioPlayerStore((s) => s.addNote)
+  const openNoteMenu = useNoteMenuStore((s) => s.openFor)
+  const [noteNotice, setNoteNotice] = useState<string | null>(null)
+
+  // Spec 022 (T064): a Note at the current second (with its chapter, the store's own add path), then its text at once
+  // or "Later". The 501st is refused here with the limit message — nothing is created, nothing lost (Desktop's
+  // single-file store would silently drop it on save).
+  const onAddNote = (button: HTMLElement) => {
+    if (!canAddAnotherNote(noteCount)) {
+      setNoteNotice(t('audiobook.player.phone.noteLimit', { max: MAX_AUDIO_BOOKMARKS }))
+      return
+    }
+    const id = addNote()
+    if (!id) return
+    const position = useAudioPlayerStore.getState().notes.find((n) => n.id === id)?.positionSeconds ?? 0
+    setNoteNotice(t('audiobook.player.phone.noteAdded', { time: formatPlaybackTime(position) }))
+    openNoteMenu(id, button, 'edit')
+  }
+  useEffect(() => {
+    if (!noteNotice) return
+    const timer = setTimeout(() => setNoteNotice(null), 6000)
+    return () => clearTimeout(timer)
+  }, [noteNotice])
 
   return (
     <div className="phone-audio-player flex h-full min-h-0 flex-1 flex-col bg-lib-bg text-lib-text" data-phone-audio-player>
@@ -220,7 +271,13 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
 
         <Transport />
 
-        <nav className="flex w-full items-stretch justify-between gap-1" aria-label={t('audiobook.player.phone.options')}>
+        {noteNotice ? (
+          <p className="m-0 w-full text-center text-[13px] text-lib-muted" role="status" data-phone-audio-note-notice>
+            {noteNotice}
+          </p>
+        ) : null}
+
+        <nav className="grid w-full grid-cols-3 gap-1" aria-label={t('audiobook.player.phone.options')}>
           <RowButton
             icon={ROW_ICON.speed}
             label={t('audiobook.player.phone.speed')}
@@ -229,6 +286,13 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
           />
           <RowButton icon={ROW_ICON.sleep} label={t('audiobook.player.phone.sleep')} value={sleepValue} onClick={() => show('sleep')} />
           <RowButton icon={ROW_ICON.chapters} label={t('audiobook.player.phone.chapters')} onClick={() => show('chapters')} />
+          <RowButton
+            icon={ROW_ICON.notes}
+            label={t('audiobook.player.phone.notes')}
+            value={noteCount > 0 ? `${t('audiobook.player.phone.notes')} · ${noteCount}` : undefined}
+            onClick={() => show('notes')}
+          />
+          <RowButton icon={ROW_ICON.addNote} label={t('audiobook.player.phone.addNote')} onClick={(e) => onAddNote(e.currentTarget)} />
           <RowButton icon={ROW_ICON.options} label={t('audiobook.player.phone.options')} onClick={() => show('options')} />
         </nav>
 
@@ -240,6 +304,7 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
       </main>
 
       <OpenSheet sheet={sheet} />
+      <PhoneNoteMenuSheet />
     </div>
   )
 }
@@ -269,8 +334,14 @@ export default function MobileAudioBookScreen() {
     startPhoneMediaSession()
   }, [])
 
-  // A sheet never outlives the screen (the next player opens with none).
-  useEffect(() => () => closeSheet(), [closeSheet])
+  // A sheet (or the Note menu) never outlives the screen (the next player opens with none).
+  useEffect(
+    () => () => {
+      closeSheet()
+      useNoteMenuStore.getState().close()
+    },
+    [closeSheet],
+  )
 
   // Progress is saved by the store as it plays (every second, on pause / seek); leaving only changes the route.
   const leave = () => navigate('/library')
