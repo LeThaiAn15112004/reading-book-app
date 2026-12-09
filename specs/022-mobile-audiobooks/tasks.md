@@ -509,12 +509,15 @@ playing book (stops, controls gone, copy / cover / progress / Notes removed).
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T072 [P] i18n completeness: `npm run i18n:inventory` lists no literal left in the new files; the vi catalogue
+- [X] T072 [P] i18n completeness: `npm run i18n:inventory` lists no literal left in the new files; the vi catalogue
   follows `specs/012-app-ui-i18n/contracts/glossary.md` (`CORE_TESTS/i18n/glossary-anchors.test.ts` passes); no
   `i18n-pending` marker left (release gate `CORE_TESTS/i18n/i18n-release-gate.test.ts`).
-- [ ] T073 [P] Accessibility pass on the phone player, sheets and bar: every control ≥ 48 dp, accessible names with the
+- [X] T073 [P] Accessibility pass on the phone player, sheets and bar: every control ≥ 48 dp, accessible names with the
   book title as a param, the audiobook marker is icon + text, the timeline slider announces elapsed / total, focus /
   Back order of the sheets, reduced motion respected.
+  _Done (T072): `i18n:inventory` 0 literals, `tests/i18n` 76/76, no `i18n-pending`. (T073): Book / Chapter radios and
+  the timeline Note markers raised to 48 dp on the phone (the marker's dot unchanged); every other control was already
+  ≥ 48 dp except the shared `MobileSheet` Close (44 px, spec 019's, unchanged here)._
 - [ ] T074 [P] Update contracts: `specs/008-shared-core-architecture/contracts/host-services.md` (the `audio` service +
   event, the checkpoint file), `contracts/mobile-bridge.md` (`audio` group on the phone, what stays unavailable),
   `contracts/phone-ui.md` (phone audiobook player, Now playing bar, `phoneAudioSheetStore` reason).

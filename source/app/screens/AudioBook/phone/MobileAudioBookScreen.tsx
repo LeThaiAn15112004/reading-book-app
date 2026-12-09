@@ -113,7 +113,7 @@ function ScopeSwitch() {
           type="button"
           role="radio"
           aria-checked={scope === o.value}
-          className={`focus-ring min-h-[44px] min-w-[72px] rounded-full px-4 text-[13px] font-semibold ${
+          className={`focus-ring min-h-[48px] min-w-[72px] rounded-full px-4 text-[13px] font-semibold ${
             scope === o.value ? 'bg-lib-accent text-lib-on-accent' : 'text-lib-muted'
           }`}
           onClick={() => setScope(o.value)}

@@ -18,7 +18,7 @@ interface DropboxDownloadProgressOptions {
 export class DropboxDownloadService {
   private readonly fetchImpl: CloudDownloadFetch;
 
-  /** Spec 021: `fetchImpl` defaults to the guarded fetch (FR-004 limits). */
+  /** Spec 021: Main passes the guarded fetch (FR-004 limits); the default is the plain `fetch` (see download-fetch.ts). */
   constructor(options: { fetchImpl?: CloudDownloadFetch } = {}) {
     this.fetchImpl = options.fetchImpl ?? defaultCloudDownloadFetch;
   }

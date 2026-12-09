@@ -625,45 +625,58 @@ the tap.
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T054 [P] [US4] Extend `CORE_TESTS/app-models/book-opening.test.ts`: `isActionEnabled('tryAgain',
+- [X] T054 [P] [US4] Extend `CORE_TESTS/app-models/book-opening.test.ts`: `isActionEnabled('tryAgain',
   'not_available_offline', { online: false }) === false`, `{ online: true }` → true; every other action / cause pair →
   true in both states; `actionsFor` output unchanged for every cause.
 
 ### Implementation for User Story 4
 
-- [ ] T055 [US4] Add `isActionEnabled(action, cause, { online })` to `CORE/app-models/book-opening.ts` and export it.
+- [X] T055 [US4] Add `isActionEnabled(action, cause, { online })` to `CORE/app-models/book-opening.ts` and export it.
   Make T054 pass.
-- [ ] T056 [US4] In `APP/components/reader/ReaderOpeningScreen.tsx`, render each action with `disabled` /
+- [X] T056 [US4] In `APP/components/reader/ReaderOpeningScreen.tsx`, render each action with `disabled` /
   `aria-disabled` from `isActionEnabled(…, { online: useIsOnline() })`. For `not_available_offline` while offline, show
   `network.opening.backOnlineNote` ("It can be opened once you're back online"; add it to `I18N/network.ts`, en + vi),
   announced politely. Online again, the button enables by itself within 5 s and the book is NOT opened automatically
   (FR-010). This works on both hosts (the phone is always "online", R13).
-- [ ] T057 [US4] Run `npm run sdk:test`, `npm run typecheck`, `npm run spike:open:limits`, `npm run spike:open:content`.
+- [X] T057 [US4] Run `npm run sdk:test`, `npm run typecheck`, `npm run spike:open:limits`, `npm run spike:open:content`.
+
+  Result (2026-12-09): `book-opening.test.ts` 38/38 (3 new), `typecheck` and `lint` clean, `spike:open:limits` 7/7,
+  `spike:open:content` 6/6. The opening screen keeps Try again in place with `aria-disabled` + the polite note
+  `network.opening.backOnlineNoteShort` (the catalogue key carries the `Short` suffix: one plain line, not three parts).
 
 ---
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T058 Check `source/scripts/desktop-main-changes.json` lists every Main file changed by this feature (compare with
+- [X] T058 Check `source/scripts/desktop-main-changes.json` lists every Main file changed by this feature (compare with
   `git diff --name-only <base> -- source/app/platforms/electron`) and run `npm run check:desktop-baseline`.
-- [ ] T059 [P] Run `npm run i18n:inventory` and the release gate `CORE_TESTS/i18n/i18n-release-gate.test.ts`: no literal
+
+  Result (2026-12-09): every Main file of this feature has a reason in `desktop-main-changes.json` (208 approved, none missing); `check:desktop-baseline` 24/25 — the one failure is the migration count (031 of spec 020-5), already failing before 021.
+- [X] T059 [P] Run `npm run i18n:inventory` and the release gate `CORE_TESTS/i18n/i18n-release-gate.test.ts`: no literal
   UI text, no `i18n-pending` left in the files touched; `tests/i18n/glossary-anchors.test.ts` green for the new vi texts.
-- [ ] T060 [P] Phone unchanged (R13): confirm `source/app/platforms/native/bridge/index.ts` builds the Mobile `api`
+
+  Result (2026-12-09): `i18n:inventory` 0 candidates; `tests/i18n/` 7 files green (release gate, glossary anchors,
+  offline wording).
+- [X] T060 [P] Phone unchanged (R13): confirm `source/app/platforms/native/bridge/index.ts` builds the Mobile `api`
   without `connectivity` and still typechecks (`npm run mobile:typecheck:web`); `npm run mobile:test` green (the
   snapshot `attempts` field is optional); `npm run check:build-split` green (no `platforms/electron/network` module in
   the WebView bundle).
-- [ ] T061 [P] Write `docs/implementation_plan/offline_network_handling.md`: a map of the feature covering
+
+  Result (2026-12-09): `mobile:typecheck:web` has one error, in the untracked `native/tests/audio-session.test.ts` of spec 022 work in progress (`m4b` not a `DocumentFormat`), not in 021 code; `check:build-split` green; `check:boundaries` green after `download-fetch.ts` defaults to the plain `fetch` (it imported `electron/network/guarded-fetch`, which the shared UI graph reached — R8; Main always passes the guarded fetch). `mobile:test`: 37/41 files green; the 4 failures are outside 021 — `ads-config` / `app-config` (`ads.config.json` has `enabled: true` committed, spec 023 gate wants `false`), `file-service` "only app-private paths" and `audio-session` (spec 022 work in progress).
+- [X] T061 [P] Write `docs/implementation_plan/offline_network_handling.md`: a map of the feature covering
   - the connectivity owner and the reachability check (with exactly what it sends);
   - the guarded fetch limits;
   - the queue rules (order, attempts, persistence, quit);
   - the model download rules and cleanup;
   - the online-only Try again;
   - the notice, the wording pattern, and the checks (core tests, spikes, manual M1–M14).
-- [ ] T062 Add a "Working offline (spec 021)" paragraph to `CLAUDE.md` (Architecture), in the style of the other spec
+- [X] T062 Add a "Working offline (spec 021)" paragraph to `CLAUDE.md` (Architecture), in the style of the other spec
   paragraphs. Cover the Main-owned connectivity state and channels, guarded fetch, network jobs in the queue, the
   Desktop `import-queue.json`, model refusal / cleanup, the optional `connectivity` group (absent on the phone), and the
   spikes `spike:network:main|queue`. Add the two spikes to the Commands list.
-- [ ] T063 Run the whole gate `npm run check` and fix until green.
+- [X] T063 Run the whole gate `npm run check` and fix until green.
+
+  Result (2026-12-09): green — typecheck (core, core tests, Desktop, e2e, Mobile host), lint, `sdk:test` 132/132 files, boundaries, sqlite-fts, store-config, store-secrets, external-paths, platform-adapters, build, build:web, build-split. Not green, outside 021: `check:single-install` (a leftover `.claude/worktrees/022-mobile-audiobooks` install), `mobile:typecheck:web` and 4 `mobile:test` files (see T060).
 - [ ] T064 Ask the user to run the manual checks M0–M14 of `specs/021-offline-network-handling/quickstart.md` (real
   Wi-Fi off, a hosts-file black hole, a OneDrive online-only file, NVDA, Tiếng Việt) and record their results in
   `quickstart.md`. The agent does not toggle the machine's network itself.

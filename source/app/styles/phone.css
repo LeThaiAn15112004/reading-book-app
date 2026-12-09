@@ -394,8 +394,10 @@
   height: 22px;
 }
 [data-mobile-host] .phone-audio-player [data-audio-note-marker] {
-  width: 32px;
-  height: 32px;
+  /* A 48 dp finger target (T073); the dot inside keeps its size and its place above the track. */
+  width: 48px;
+  height: 48px;
+  top: -34px;
 }
 [data-mobile-host] .phone-audio-player .phone-audio-cover {
   /* Square, at most 60 % of the width (the class) and never so tall that the controls leave the screen. */
