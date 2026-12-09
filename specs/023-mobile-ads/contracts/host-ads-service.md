@@ -39,7 +39,8 @@ The page calls it only from the Library hub, after `thresholdPassed`, at most on
    Library hub is the screen under it.
 4. On iOS with `tracking === 'not_determined'`: `requestTrackingPermissionsAsync()` (once ever, FR-021).
 5. If `canRequestAds` and the SDK is not yet initialised: `setRequestConfiguration({ maxAdContentRating: 'G',
-   tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })`, `setAppMuted(true)`, then `initialize()`.
+   tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })`, `initialize()`, then `setAppMuted(true)`
+   (never before `initialize()`: the Android SDK throws on its own thread, outside any JS `try`).
 
 A failure at any step leaves `canRequestAds` as UMP reports it (false on a first run). It is never thrown.
 

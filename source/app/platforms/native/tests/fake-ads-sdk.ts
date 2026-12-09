@@ -90,12 +90,16 @@ export class FakeAdsSdk implements AdsSdk {
     this.calls.push('setRequestConfiguration')
     this.requestConfigurations.push(config)
   }
+  /** Set once `initialize()` succeeded; the real Android SDK refuses `setAppMuted` before that. */
+  initialized = false
   setAppMuted(muted: boolean) {
     this.calls.push(`setAppMuted:${muted}`)
+    if (!this.initialized) throw new Error('MobileAds.initialize() must be called prior to setting app muted state.')
   }
   async initialize() {
     this.calls.push('initialize')
     if (this.initializeFails) throw new Error('init failed')
+    this.initialized = true
   }
   createInterstitial(unitId: string, options: { requestNonPersonalizedAdsOnly: boolean }) {
     this.calls.push('createInterstitial')

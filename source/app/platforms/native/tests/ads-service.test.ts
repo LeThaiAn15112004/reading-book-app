@@ -120,15 +120,15 @@ describe('host ads service', () => {
   })
 
   describe('prepare', () => {
-    it('runs consent, then configuration, mute and initialize, in order', async () => {
+    it('runs consent, then configuration, initialize and mute, in order', async () => {
       const { service } = make()
       const consent = await service.prepare()
       expect(sdk.calls).toEqual([
         'requestInfoUpdate',
         'loadAndShowConsentFormIfRequired',
         'setRequestConfiguration',
-        'setAppMuted:true',
         'initialize',
+        'setAppMuted:true',
       ])
       expect(sdk.requestConfigurations).toEqual([{ maxAdContentRating: 'G', tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false }])
       expect(consent).toMatchObject({ status: 'not_required', canRequestAds: true, personalised: true, tracking: 'not_applicable' })

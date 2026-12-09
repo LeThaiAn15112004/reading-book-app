@@ -163,7 +163,8 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
   - **`prepare`**:
     - steps in order: requestInfoUpdate, loadAndShowConsentFormIfRequired, initialize. `initialize` runs only when
       `canRequestAds`, and is preceded by `setRequestConfiguration({ maxAdContentRating: 'G',
-      tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })` and `setAppMuted(true)`;
+      tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })` and followed by `setAppMuted(true)` (never
+      before `initialize`: the Android SDK throws on its own thread);
     - offline → no SDK call;
     - a thrown SDK error → state answered, nothing thrown.
   - **`setBanner`**:

@@ -383,8 +383,10 @@ export function createAdsService(options: AdsServiceOptions) {
         if (consent.canRequestAds && !initialized) {
           try {
             await sdk.setRequestConfiguration({ maxAdContentRating: 'G', tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })
-            sdk.setAppMuted(true)
+            // Mute only AFTER initialize: the Android SDK throws "MobileAds.initialize() must be called prior to
+            // setting app muted state" on its own thread, where this try/catch cannot catch it (red screen / crash).
             await sdk.initialize()
+            sdk.setAppMuted(true)
             initialized = true
           } catch {
             // the next prepare tries again
