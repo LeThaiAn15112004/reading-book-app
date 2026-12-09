@@ -195,6 +195,9 @@ export const en = {
   },
   transcription: {
     /** Spec 021 (FR-016): three parts. */
+    /** Spec 021 (US3, FR-016): the speech-model download lost the connection. Three parts. */
+    modelDownloadStopped:
+      'The speech model download stopped — the internet connection was lost — try again when you’re back online',
     modelOffline:
       'The speech model can’t be downloaded right now — it needs an internet connection — download it when you’re back online',
     alreadyRunning: 'This audiobook already has a transcription queued or running',

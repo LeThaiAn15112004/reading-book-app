@@ -1,4 +1,5 @@
-import { isOnline } from '../network/connectivity-monitor'
+import { isOnline, resolveFailure, startEarlyCheck } from '../network/connectivity-monitor'
+import { guardedFetch } from '../network/guarded-fetch'
 import { features } from '@core/config'
 import { app, BrowserWindow } from 'electron'
 import { parseFile } from 'music-metadata'
@@ -122,7 +123,13 @@ export function getTranscriptionService(): TranscriptionService {
     store: transcriptStore(),
     speech: createSpeechProcessHost({ launch: launchForkedProcess(PROCESS_PATH), modelsDir: modelsDir() }),
     decoder: createAudioDecoder({ resourcesDir: resourcesDir() }),
-    models: createModelManager({ modelsDir: modelsDir() }),
+    // Spec 021 (research R3): model files go through the guarded fetch (the reachability check starts 10 s into a request
+    // without headers); a connection failure is decided by the monitor — offline → NETWORK_UNAVAILABLE, nothing kept.
+    models: createModelManager({
+      modelsDir: modelsDir(),
+      fetchFile: (input, init) => guardedFetch(input as string | URL | Request, init, { onSlowResponse: startEarlyCheck }),
+      onNetworkFailure: resolveFailure,
+    }),
     source: createSource(),
     // The release gate, read at every call: while it is off, or this platform has no shipped decoder (FR-017), `start` and
     // `downloadModel` answer FEATURE_DISABLED.

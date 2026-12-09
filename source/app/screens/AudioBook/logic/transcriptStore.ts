@@ -10,6 +10,7 @@ import {
   type TranscriptionScope,
 } from '../../../bridge'
 import { getT } from '../../../i18n'
+import { reloadStorageAfterStoppedDownload } from '../../Settings/logic/storageStore'
 
 /**
  * Renderer state of one audiobook's transcript (spec 004, US1): the summary and models, the running job, the passages read so
@@ -32,7 +33,12 @@ export type ActiveJobState = 'queued' | 'preparing' | 'running'
 export interface TranscriptActionError {
   code: string
   message: string
+  /** Spec 021 (US3): `NETWORK_UNAVAILABLE` of a speech-model download that had started and lost the connection. */
+  downloadStopped?: boolean
 }
+
+/** Spec 021 (US3): a progress event arrived for the model download in flight (Main refuses offline before any). */
+let downloadStarted = false
 
 export interface TranscriptStartInput {
   scope: TranscriptionScope
@@ -262,6 +268,7 @@ export const useTranscriptStore = create<TranscriptState>((set, get, api) => {
         }),
         transcriptionApi.onModelProgress((progress) => {
           if (!current(forToken, bookId)) return
+          downloadStarted = true
           set({ downloading: { modelId: progress.modelId, loadedBytes: progress.loadedBytes, totalBytes: progress.totalBytes } })
         }),
       ]
@@ -329,7 +336,11 @@ export const useTranscriptStore = create<TranscriptState>((set, get, api) => {
         const result = await transcriptionApi.start({ bookId, scope: input.scope, language: input.language, modelId: input.modelId, replace: input.replace })
         if (!current(forToken, bookId)) return result.ok
         if (!result.ok) {
-          set({ actionError: { code: result.errorCode, message: result.errorMessage } })
+          // Spec 021 (US3): Main refuses offline BEFORE any progress event; a download that had started reported its
+          // first progress, so this one stopped mid-way (nothing partial was kept). No transcription job is created.
+          const stopped = result.errorCode === 'NETWORK_UNAVAILABLE' && downloadStarted
+          set({ actionError: { code: result.errorCode, message: result.errorMessage, ...(stopped ? { downloadStopped: true } : {}) } })
+          if (stopped) reloadStorageAfterStoppedDownload()
           return false
         }
         // The job's own snapshots arrive as events; read the summary now so the panel changes at once.
@@ -379,6 +390,7 @@ export const useTranscriptStore = create<TranscriptState>((set, get, api) => {
       if (!bookId) return false
       const forToken = token
       set({ actionError: null, downloading: { modelId, loadedBytes: 0, totalBytes: 0 } })
+      downloadStarted = false
       try {
         const result = await transcriptionApi.downloadModel(modelId)
         if (!current(forToken, bookId)) return result.ok

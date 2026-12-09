@@ -29,7 +29,8 @@ function errorText(code: TranslationErrorCode, message: string, pair: string): s
       // Spec 021 (Story 1 sc. 2): the pair is not on the device and there is no connection — nothing was started.
       return t('network.translate.needsDownload', { pair })
     case 'NETWORK_UNAVAILABLE':
-      return t('reader.tools.translate.errors.network')
+      // Spec 021 (US3): the pair's download lost the connection — nothing partial was kept; Try again once online.
+      return t('network.translate.downloadStopped', { pair })
     case 'MODEL_LOAD_FAILED':
       return t('reader.tools.translate.errors.modelLoad')
     case 'UNSUPPORTED_LANGUAGE':

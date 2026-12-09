@@ -19,7 +19,17 @@
  *   (j) the same with the check succeeding → `server_unreachable`, the app stays online;
  *   (k) an HTML page → `not_direct_file`; (l) a 404 → `http_status` with a translated message (no raw text);
  *   (m0) a stall mid-body → `offline`, `downloadStarted: true`, and no temp file is left (FR-007).
- * Later tasks add model download / sweep scenarios (T048). See README.md.
+ * T048 (model downloads and leftovers, US3):
+ *   (m) the speech-model manager with the guarded fetch on a 2-file catalogue whose second file stalls → the download
+ *       rejects `NETWORK_UNAVAILABLE` and neither a `.partial-*` folder nor the model folder remains (a reachable
+ *       internet → `MODEL_MISSING`; a stall before the first file's headers → `NETWORK_UNAVAILABLE` too);
+ *   (n) the translation cleanup helper removes `models/<org>/<name>` only, and refuses an unsafe id;
+ *   (o) the startup sweep removes a planted `.partial-x` folder, a `models/org/name/onnx/x.onnx.tmp.1.abc` file and an
+ *       old `rb-import-*` file, and keeps a fresh `rb-import-*` file and a complete model file.
+ * US2 (`importQueue:save`, data-model "Validation on save"):
+ *   (p) only `url` (https, ≤ 2 048 chars) / `cloud` jobs in waiting / running / failed are kept, an invalid job is
+ *       dropped (never the whole file), at most 200 jobs, attempts 0–3; a cloud job without a format hint is kept.
+ * See README.md.
  *
  * `--quick` skips the real-time 15 s run. Exits 1 on any failed scenario.
  */
@@ -30,7 +40,12 @@ import { guardedFetch, onFailureObserved } from '../../network/guarded-fetch.ts'
 import { checkReachable } from '../../network/reachability-check.ts'
 import { createConnectivityMonitor } from '../../network/connectivity-monitor.ts'
 import { HttpUrlFetcher, UrlFetchError } from '../../adapters/http-url-fetcher.ts'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { createModelManager } from '../../transcription/model-manager.ts'
+import { removeTranslationModelFolder } from '../../translation/translation-model-cleanup.ts'
+import { sweepImportLeftovers } from '../../files/import-sweep.ts'
+import { sanitizeQueueSnapshot } from '../../ipc/import-queue.ipc.ts'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -526,6 +541,210 @@ await scenario('a good download lands in one temp file', async () => {
 
 await urlServer.close()
 await rm(tempRoot, { recursive: true, force: true })
+
+console.log('spike:network:main — model downloads and leftovers (US3)')
+
+const fileA = Buffer.from('{"model":"tiny"}')
+const fileB = Buffer.alloc(64 * 1024, 7)
+const sha = (b) => createHash('sha256').update(b).digest('hex')
+const tinyCatalog = [
+  {
+    id: 'whisper-tiny',
+    label: 'tiny',
+    repo: 'spike/tiny',
+    revision: '0'.repeat(40),
+    dtype: 'q8',
+    files: [
+      { path: 'config.json', bytes: fileA.length, sha256: sha(fileA) },
+      { path: 'onnx/model.onnx', bytes: fileB.length, sha256: sha(fileB) },
+    ],
+    totalBytes: fileA.length + fileB.length,
+  },
+]
+const modelServer = await startServer({
+  '/ok/config.json': (_req, res) => {
+    res.writeHead(200, { 'content-length': String(fileA.length) })
+    res.end(fileA)
+  },
+  '/ok/onnx/model.onnx': (_req, res) => {
+    res.writeHead(200, { 'content-length': String(fileB.length) })
+    res.end(fileB)
+  },
+  '/stall/config.json': (_req, res) => {
+    res.writeHead(200, { 'content-length': String(fileA.length) })
+    res.end(fileA)
+  },
+  '/stall/onnx/model.onnx': (_req, res) => {
+    res.writeHead(200, { 'content-length': String(fileB.length) })
+    res.write(fileB.subarray(0, 4096)) // then silence
+  },
+  '/silent/config.json': () => {}, // never any headers
+})
+
+function modelManagerFor(prefix, dir, verdict) {
+  const seen = []
+  const manager = createModelManager({
+    modelsDir: dir,
+    catalog: tinyCatalog,
+    fetchFile: (input, init) => guardedFetch(input, init, { noResponseMs: 300, noDataMs: 300 }),
+    freeBytes: async () => 1e12,
+    urlFor: (_spec, file) => modelServer.url(`/${prefix}/${file.path}`),
+    onNetworkFailure: async (failure) => {
+      seen.push(failure)
+      return verdict === 'offline'
+        ? { kind: 'offline', started: failure.started }
+        : { kind: 'refused', reason: 'server_unreachable', started: failure.started }
+    },
+  })
+  return { manager, seen }
+}
+
+async function expectModelError(promise, code) {
+  try {
+    await promise
+    assert.fail(`expected ${code}`)
+  } catch (err) {
+    if (err?.code === 'ERR_ASSERTION') throw err
+    assert.equal(err?.name, 'ModelError', String(err?.stack ?? err))
+    assert.equal(err.code, code, err.message)
+    return err
+  }
+}
+
+const modelsRoot = await mkdtemp(path.join(os.tmpdir(), 'rb-spike-models-'))
+
+await scenario('(m) the second file stalls → NETWORK_UNAVAILABLE, no .partial-* and no model folder left', async () => {
+  const dir = path.join(modelsRoot, 'm1')
+  const { manager, seen } = modelManagerFor('stall', dir, 'offline')
+  await expectModelError(manager.download('whisper-tiny'), 'NETWORK_UNAVAILABLE')
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].kind, 'connection-lost')
+  assert.equal(seen[0].started, true)
+  assert.deepEqual(await readdir(dir), [])
+  assert.equal(await manager.isInstalled('whisper-tiny'), false)
+})
+
+await scenario('(m) the same stall with a reachable internet → MODEL_MISSING (this server only), nothing left', async () => {
+  const dir = path.join(modelsRoot, 'm2')
+  const { manager } = modelManagerFor('stall', dir, 'reachable')
+  await expectModelError(manager.download('whisper-tiny'), 'MODEL_MISSING')
+  assert.deepEqual(await readdir(dir), [])
+})
+
+await scenario('(m) no headers for the first file → NETWORK_UNAVAILABLE, started false', async () => {
+  const dir = path.join(modelsRoot, 'm3')
+  const { manager, seen } = modelManagerFor('silent', dir, 'offline')
+  await expectModelError(manager.download('whisper-tiny'), 'NETWORK_UNAVAILABLE')
+  assert.equal(seen[0].kind, 'no-response')
+  assert.equal(seen[0].started, false)
+  assert.deepEqual(await readdir(dir), [])
+})
+
+await scenario('(m) a complete download is installed and verified', async () => {
+  const dir = path.join(modelsRoot, 'm4')
+  const { manager } = modelManagerFor('ok', dir, 'offline')
+  await manager.download('whisper-tiny')
+  assert.deepEqual((await manager.verifyInstalled('whisper-tiny')).ok, true)
+  assert.deepEqual(await readdir(dir), ['whisper-tiny'])
+})
+
+await modelServer.close()
+
+await scenario('(n) the translation cleanup removes models/<org>/<name> only and refuses unsafe ids', async () => {
+  const models = path.join(modelsRoot, 'translation')
+  for (const rel of ['Xenova/opus-mt-en-vi/onnx', 'Xenova/opus-mt-vi-en/onnx', 'other/model']) {
+    await mkdir(path.join(models, rel), { recursive: true })
+  }
+  await writeFile(path.join(models, 'Xenova/opus-mt-en-vi/onnx/part.onnx'), 'x')
+  await writeFile(path.join(models, 'Xenova/opus-mt-vi-en/onnx/model.onnx'), 'x')
+  assert.equal(await removeTranslationModelFolder(models, 'Xenova/opus-mt-en-vi'), true)
+  assert.deepEqual((await readdir(path.join(models, 'Xenova'))).sort(), ['opus-mt-vi-en'])
+  assert.deepEqual((await readdir(models)).sort(), ['Xenova', 'other'])
+  for (const bad of ['../outside', 'Xenova/..', '..\\x/y', 'a/b/c', '/abs/path', 'Xenova', '']) {
+    assert.equal(await removeTranslationModelFolder(models, bad), false, bad)
+  }
+  // The last model of an organisation takes its empty folder with it.
+  assert.equal(await removeTranslationModelFolder(models, 'other/model'), true)
+  assert.deepEqual((await readdir(models)).sort(), ['Xenova'])
+})
+
+await scenario('(o) the startup sweep removes download leftovers and keeps fresh / complete files', async () => {
+  const root = path.join(modelsRoot, 'sweep')
+  const temp = path.join(root, 'tmp')
+  const speech = path.join(root, 'transcription-models')
+  const translation = path.join(root, 'models')
+  const books = path.join(root, 'books')
+  const covers = path.join(root, 'covers')
+  for (const d of [temp, path.join(speech, '.partial-x', 'onnx'), path.join(speech, 'whisper-tiny'), path.join(translation, 'org/name/onnx'), books, covers]) {
+    await mkdir(d, { recursive: true })
+  }
+  await writeFile(path.join(speech, '.partial-x', 'onnx', 'a.onnx'), 'x')
+  await writeFile(path.join(speech, 'whisper-tiny', 'config.json'), '{}')
+  await writeFile(path.join(translation, 'org/name/onnx/x.onnx.tmp.1.abc'), 'x')
+  await writeFile(path.join(translation, 'org/name/onnx/model.onnx'), 'complete')
+  await writeFile(path.join(translation, 'org/name/config.json'), '{}')
+  const oldFile = path.join(temp, 'rb-import-old.epub')
+  const freshFile = path.join(temp, 'rb-import-fresh.epub')
+  await writeFile(oldFile, 'x')
+  await writeFile(freshFile, 'x')
+  const now = Date.now()
+  const twoHoursAgo = new Date(now - 2 * 60 * 60 * 1000)
+  await utimes(oldFile, twoHoursAgo, twoHoursAgo)
+  const report = await sweepImportLeftovers({
+    rows: () => [],
+    booksDir: books,
+    coversDir: covers,
+    tempDir: temp,
+    transcriptionModelsDir: speech,
+    translationModelsDir: translation,
+    now,
+  })
+  assert.equal(report.tempFiles, 1)
+  assert.equal(report.speechPartials, 1)
+  assert.equal(report.modelTempFiles, 1)
+  assert.deepEqual(await readdir(temp), ['rb-import-fresh.epub'])
+  assert.deepEqual(await readdir(speech), ['whisper-tiny'])
+  assert.deepEqual((await readdir(path.join(translation, 'org/name/onnx'))).sort(), ['model.onnx'])
+  assert.ok((await stat(path.join(translation, 'org/name/config.json'))).isFile())
+})
+
+await rm(modelsRoot, { recursive: true, force: true })
+
+console.log('spike:network:main — Desktop queue file (US2)')
+
+await scenario('(p) importQueue:save keeps valid URL / cloud jobs only, drops invalid ones, caps at 200', async () => {
+  const base = { batchId: 'b', sizeBytes: null, state: 'waiting', queuedAt: 1, attempts: 1 }
+  const cloud = { kind: 'cloud', provider: 'dropbox', externalId: 'id:1', title: 'A book', formatHint: '', remoteRef: '/Books/a.epub' }
+  const snapshot = {
+    version: 1,
+    jobs: [
+      { ...base, id: 'u1', name: 'a.epub', source: { kind: 'url', url: 'https://example.org/a.epub' } },
+      { ...base, id: 'c1', name: 'A book', source: cloud, state: 'running' },
+      { ...base, id: 'f1', name: 'b.epub', source: { kind: 'url', url: 'https://example.org/b.epub' }, state: 'failed', attempts: 3 },
+      { ...base, id: 'p1', name: 'local.epub', source: { kind: 'pick', pickId: 'x' } },
+      { ...base, id: 'z1', name: 'a.zip', source: { kind: 'zip', selection: {} } },
+      { ...base, id: 'h1', name: 'http', source: { kind: 'url', url: 'http://example.org/a.epub' } },
+      { ...base, id: 'l1', name: 'long', source: { kind: 'url', url: `https://example.org/${'a'.repeat(2048)}` } },
+      { ...base, id: 'd1', name: 'done', source: { kind: 'url', url: 'https://example.org/c.epub' }, state: 'done' },
+      { ...base, id: 'a4', name: 'attempts', source: { kind: 'url', url: 'https://example.org/d.epub' }, attempts: 4 },
+      { ...base, id: 'g1', name: 'gdrive', source: { ...cloud, provider: 'gdrive' } },
+      { ...base, id: 's1', name: 'size', source: { ...cloud, sizeBytes: -1 } },
+    ],
+  }
+  const kept = sanitizeQueueSnapshot(snapshot)
+  assert.deepEqual(kept.jobs.map((j) => j.id), ['u1', 'c1', 'f1'])
+  assert.ok(kept.jobs.every((j) => j.batchId === null))
+  assert.equal(kept.jobs[1].source.formatHint, '')
+  assert.equal(kept.jobs[1].source.remoteRef, '/Books/a.epub')
+  assert.ok(!('token' in kept.jobs[1].source))
+  const many = { version: 1, jobs: Array.from({ length: 250 }, (_, i) => ({ ...snapshot.jobs[0], id: `j${i}` })) }
+  assert.equal(sanitizeQueueSnapshot(many).jobs.length, 200)
+  assert.equal(sanitizeQueueSnapshot({ version: 2, jobs: [] }), null)
+  assert.equal(sanitizeQueueSnapshot('nonsense'), null)
+  // A job without `attempts` (a spec 016 snapshot) reads as 0.
+  const { attempts: _drop, ...older } = snapshot.jobs[0]
+  assert.equal(sanitizeQueueSnapshot({ version: 1, jobs: [older] }).jobs[0].attempts, 0)
+})
 
 const failed = results.filter((r) => !r.ok)
 console.log(`\n${results.length - failed.length}/${results.length} scenarios passed`)

@@ -18,7 +18,11 @@ export function speechModelLabel(id: string, fallback: string): string {
  * Plain-language text for a transcription error code (FR-014): what happened and what the person can do about it.
  * Built when rendered, in the current interface language (spec 012).
  */
-export function transcriptionErrorText(code: string | undefined, detail?: string): string {
+export function transcriptionErrorText(
+  code: string | undefined,
+  detail?: string,
+  options: { downloadStopped?: boolean } = {},
+): string {
   const t = getT()
   switch (code) {
     case 'MODEL_MISSING':
@@ -42,8 +46,9 @@ export function transcriptionErrorText(code: string | undefined, detail?: string
     case 'FEATURE_DISABLED':
       return t('audiobook.transcription.errors.featureDisabled')
     case 'NETWORK_UNAVAILABLE':
-      // Spec 021: no connection for the speech model download (nothing was started).
-      return t('network.speech.needsDownload')
+      // Spec 021: no connection for the speech model download — refused before it started, or (US3) it stopped
+      // mid-way and nothing partial was kept. Try again (the dialog's button) is enabled only online.
+      return options.downloadStopped ? t('network.speech.downloadStopped') : t('network.speech.needsDownload')
     case 'ABORTED':
       return t('audiobook.transcription.errors.aborted')
     case 'INTERRUPTED':

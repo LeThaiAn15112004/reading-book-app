@@ -16,6 +16,7 @@ import type {
   TranslationEngineTranslateOptions,
   TranslationLoadProgress,
 } from '../../../../../core/src/ports/translation.js'
+import { guardedFetch } from '../../network/guarded-fetch.js'
 
 export interface TransformersTranslationEngineOptions {
   /**
@@ -38,6 +39,12 @@ export interface TransformersTranslationEngineOptions {
   dtype?: DataType
   /** Default: Transformers.js picks (`cpu` in Node, `wasm` in browsers). */
   device?: DeviceType
+  /**
+   * Spec 021 (research R3): the fetch transformers.js downloads model files with (`env.fetch`, process-global).
+   * Default: the guarded fetch — 15 s without a response or 30 s without data fail as a connection loss, which
+   * `LocalTranslationService` reports as `NETWORK_UNAVAILABLE`.
+   */
+  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 }
 
 type TransformersModule = typeof import('@huggingface/transformers')
@@ -69,6 +76,7 @@ export function createTransformersTranslationEngineLoader(
     // `env` is process-global; every loader in the process should be created with the same paths.
     if (options.cacheDir) env.cacheDir = options.cacheDir
     if (options.localModelPath) env.localModelPath = options.localModelPath
+    env.fetch = options.fetch ?? ((input, init) => guardedFetch(input, init))
     env.allowLocalModels = options.localModelPath !== undefined || env.allowLocalModels
     if (!perLoad) env.allowRemoteModels = !offlineOnly
 

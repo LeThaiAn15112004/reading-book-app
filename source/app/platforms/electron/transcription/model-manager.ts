@@ -3,7 +3,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Readable, Transform, type TransformCallback } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { TranscriptionErrorCode } from '@core'
+import {
+  classifyFetchError,
+  isNetworkFailureError,
+  type NetworkFailure,
+  type NetworkVerdict,
+  type TranscriptionErrorCode,
+} from '@core'
+import { guardedFetch } from '../network/guarded-fetch'
 import {
   TRANSCRIPTION_MODELS,
   modelFileUrl,
@@ -26,12 +33,18 @@ import {
  * Must not import `electron`: the folder is passed in by the caller (`{userData}/transcription-models`).
  *
  * Error codes (contract `TranscriptionErrorCode`): `MODEL_MISSING` also covers a download that could not be
- * completed (network/HTTP failure) — the model is still missing; the message says why.
+ * completed (HTTP failure, or this server only) — the model is still missing; the message says why.
+ *
+ * Spec 021 (FR-004, FR-007, research R3): files are fetched through the guarded fetch (15 s without a response, 30 s
+ * without data). A connection failure — before the headers or in the middle of a file — is decided by
+ * `onNetworkFailure` (Main wires the connectivity monitor's `resolveFailure`): nothing reachable →
+ * `NETWORK_UNAVAILABLE` ("the download stopped"); only this server → `MODEL_MISSING`. The `.partial-*` folder is
+ * removed on every path, so a stopped download leaves nothing.
  */
 
 export type ModelErrorCode = Extract<
   TranscriptionErrorCode,
-  'MODEL_MISSING' | 'DISK_FULL' | 'INTEGRITY_FAILED' | 'ABORTED' | 'INVALID_ARGUMENT'
+  'MODEL_MISSING' | 'DISK_FULL' | 'INTEGRITY_FAILED' | 'ABORTED' | 'INVALID_ARGUMENT' | 'NETWORK_UNAVAILABLE'
 >
 
 export class ModelError extends Error {
@@ -64,8 +77,13 @@ export interface ModelManagerOptions {
   modelsDir: string
   /** Defaults to the verified catalog; tests inject a tiny one. */
   catalog?: readonly TranscriptionModelSpec[]
-  /** Test seam; defaults to the global `fetch`. */
+  /** Test seam; defaults to the guarded fetch (spec 021). */
   fetchFile?: typeof fetch
+  /**
+   * Spec 021: the final verdict on a connection failure (Main: the connectivity monitor's `resolveFailure`, which runs
+   * the reachability check). Default: treated as offline (no `electron` here, so no monitor).
+   */
+  onNetworkFailure?: (failure: NetworkFailure) => Promise<NetworkVerdict>
   /** Test seam; defaults to `fs.statfs` on the models folder (available bytes). */
   freeBytes?: (dir: string) => Promise<number>
   /** Test seam; defaults to the Hugging Face URL of the pinned revision. */
@@ -89,7 +107,30 @@ async function sha256OfFile(filePath: string): Promise<string> {
 
 export function createModelManager(options: ModelManagerOptions) {
   const catalog = options.catalog ?? TRANSCRIPTION_MODELS
-  const fetchFile = options.fetchFile ?? ((input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, init))
+  const fetchFile = options.fetchFile ?? ((input: Parameters<typeof fetch>[0], init?: RequestInit) => guardedFetch(input, init))
+  const onNetworkFailure =
+    options.onNetworkFailure ??
+    ((failure: NetworkFailure): Promise<NetworkVerdict> => Promise.resolve({ kind: 'offline', started: failure.started }))
+
+  /**
+   * Spec 021: the `ModelError` of a request / body that failed. A caller abort stays `ABORTED`; a connection failure
+   * goes through `onNetworkFailure` (offline → `NETWORK_UNAVAILABLE`, refused → `MODEL_MISSING`).
+   */
+  async function downloadError(error: unknown, file: TranscriptionModelFile, started: boolean, signal?: AbortSignal): Promise<ModelError> {
+    if (error instanceof ModelError) return error
+    if (signal?.aborted) return new ModelError('ABORTED', 'Model download cancelled')
+    const failure: NetworkFailure = isNetworkFailureError(error)
+      ? error.failure
+      : { kind: classifyFetchError(error), started }
+    if (failure.kind === 'cancelled') return new ModelError('ABORTED', 'Model download cancelled')
+    const verdict = await onNetworkFailure(failure).catch(
+      (): NetworkVerdict => ({ kind: 'offline', started: failure.started }),
+    )
+    if (verdict.kind === 'cancelled') return new ModelError('ABORTED', 'Model download cancelled')
+    if (verdict.kind === 'offline') return new ModelError('NETWORK_UNAVAILABLE', `Download of ${file.path} stopped: no connection`)
+    const reason = verdict.reason === 'server_unreachable' ? 'the server is not responding' : `HTTP ${verdict.httpStatus ?? '?'}`
+    return new ModelError('MODEL_MISSING', `Could not download ${file.path}: ${reason}`)
+  }
   const freeBytes = options.freeBytes ?? defaultFreeBytes
   const urlFor = options.urlFor ?? modelFileUrl
   const inflight = new Map<string, Promise<void>>()
@@ -159,8 +200,7 @@ export function createModelManager(options: ModelManagerOptions) {
     try {
       response = await fetchFile(urlFor(model, file), { signal, redirect: 'follow' })
     } catch (error) {
-      if (signal?.aborted) throw new ModelError('ABORTED', 'Model download cancelled')
-      throw new ModelError('MODEL_MISSING', `Could not download ${file.path}: ${error instanceof Error ? error.message : String(error)}`)
+      throw await downloadError(error, file, false, signal)
     }
     if (!response.ok || !response.body) {
       throw new ModelError('MODEL_MISSING', `Could not download ${file.path}: HTTP ${response.status}`)
@@ -184,9 +224,8 @@ export function createModelManager(options: ModelManagerOptions) {
     try {
       await pipeline(Readable.fromWeb(response.body as never), guard, fs.createWriteStream(target), { signal })
     } catch (error) {
-      if (error instanceof ModelError) throw error
-      if (signal?.aborted) throw new ModelError('ABORTED', 'Model download cancelled')
-      throw new ModelError('MODEL_MISSING', `Could not download ${file.path}: ${error instanceof Error ? error.message : String(error)}`)
+      // After the headers: a stalled or broken body is a lost connection (the attempt had started).
+      throw await downloadError(error, file, true, signal)
     }
     if (received !== file.bytes) throw new ModelError('INTEGRITY_FAILED', `${file.path} has ${received} bytes, expected ${file.bytes}`)
     if (hash.digest('hex') !== file.sha256) throw new ModelError('INTEGRITY_FAILED', `${file.path} does not match its pinned SHA-256`)

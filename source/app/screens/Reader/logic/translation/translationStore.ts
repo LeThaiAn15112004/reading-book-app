@@ -17,6 +17,7 @@ import { createWebSpeechEngine } from '../../../../components/reader/tts/webSpee
 import { useReadAloudStore } from '../readAloud/readAloudStore'
 import { clampPanelSize, type PanelPosition, type PanelSize } from '../floatingPanel/panelGeometry'
 import { getT } from '../../../../i18n'
+import { reloadStorageAfterStoppedDownload } from '../../../Settings/logic/storageStore'
 import { useAppToastStore } from '../../../../hooks/app/appToastStore'
 import { startResponsiveness } from '../../../../hooks/app/stepTimer'
 import { translationModels } from '../../../../platforms/translationModels'
@@ -387,6 +388,8 @@ export const useTranslationStore = create<TranslationState>()((set, get) => {
     if (result.state === 'ok') {
       set({ requestId: null, routeModelId: null, status: 'done', result: result.text, progress: null })
     } else {
+      // Spec 021 (US3): a pair's download stopped — Settings → Storage must not keep listing a partial model.
+      if (result.code === 'NETWORK_UNAVAILABLE') reloadStorageAfterStoppedDownload()
       set({
         requestId: null,
         routeModelId: null,

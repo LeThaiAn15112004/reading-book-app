@@ -832,10 +832,19 @@ console.log('\nD. model manager (T013) — fake downloads; the real catalog is e
       assert.equal(fs.existsSync(path.join(dir, 'whisper-tiny')), false); assert.deepEqual(leftovers(dir), [])
     }
   })
-  await check('network failure / HTTP error → MODEL_MISSING (model still missing), cleaned up', async () => {
-    for (const [name, over] of [['throw', { fail: (rel) => rel === 'onnx/encoder.bin' }], ['404', { status: () => 404 }]]) {
-      const { m, dir } = mk(`net-${name}`, over)
-      await rejectsWith(m.download('whisper-tiny'), 'MODEL_MISSING')
+  // Spec 021 (US3): a connection failure is decided by `onNetworkFailure` (Main: the monitor's reachability check) —
+  // nothing reachable → NETWORK_UNAVAILABLE (also the default with no monitor), only this server → MODEL_MISSING. An
+  // HTTP error stays MODEL_MISSING. Every case cleans up.
+  await check('network failure / HTTP error → NETWORK_UNAVAILABLE offline, MODEL_MISSING otherwise, cleaned up', async () => {
+    const throwing = { fail: (rel) => rel === 'onnx/encoder.bin' }
+    const reachable = { onNetworkFailure: async (f) => ({ kind: 'refused', reason: 'server_unreachable', started: f.started }) }
+    for (const [name, over, extra, code] of [
+      ['throw-offline', throwing, {}, 'NETWORK_UNAVAILABLE'],
+      ['throw-reachable', throwing, reachable, 'MODEL_MISSING'],
+      ['404', { status: () => 404 }, {}, 'MODEL_MISSING'],
+    ]) {
+      const { m, dir } = mk(`net-${name}`, over, extra)
+      await rejectsWith(m.download('whisper-tiny'), code)
       assert.equal(await m.isInstalled('whisper-tiny'), false); assert.deepEqual(leftovers(dir), [])
     }
   })
@@ -1488,7 +1497,8 @@ console.log('\nF. transcription service (T015 / T015a / T016 / T022) — real SQ
     applyMigration(old, '030_audio_transcript_scope.sql')
     assert.deepEqual(old.prepare('SELECT * FROM audio_transcripts').all(), before.map((row) => ({ ...row, scope_json: null })))
     assert.throws(() => old.prepare(`UPDATE audio_transcripts SET scope_json = 'not json'`).run(), /CHECK/)
-    assert.equal(files.at(-1), '030_audio_transcript_scope.sql')
+    // Registered right after 029 (later migrations, e.g. 031 of spec 020-5, may follow it).
+    assert.equal(files[files.indexOf('029_audio_transcripts.sql') + 1], '030_audio_transcript_scope.sql')
     assert.ok(migrateSource.includes("'030_audio_transcript_scope.sql'") && migrateSource.includes('/migrations/030_audio_transcript_scope.sql?raw'))
     assert.deepEqual(old.pragma('foreign_key_check'), []); assert.deepEqual(old.pragma('integrity_check'), [{ integrity_check: 'ok' }])
     old.close()

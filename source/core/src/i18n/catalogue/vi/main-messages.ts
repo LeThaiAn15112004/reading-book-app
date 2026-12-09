@@ -184,6 +184,9 @@ export const vi = {
     unknownSpeechModel: 'Không rõ mô hình giọng nói.',
   },
   transcription: {
+    /** Spec 021 (US3, FR-016): việc tải mô hình giọng nói mất kết nối. Ba phần. */
+    modelDownloadStopped:
+      'Việc tải mô hình giọng nói đã dừng — kết nối internet bị mất — hãy thử lại khi có mạng trở lại',
     modelOffline:
       'Chưa thể tải mô hình giọng nói lúc này — việc này cần kết nối internet — hãy tải khi có mạng trở lại',
     alreadyRunning: 'Sách nói này đã có một lượt chép lời trong hàng đợi hoặc đang chạy',

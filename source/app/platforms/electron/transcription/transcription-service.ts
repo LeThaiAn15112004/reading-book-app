@@ -662,7 +662,10 @@ export function createTranscriptionService(options: TranscriptionServiceOptions)
       })
       return { ok: true }
     } catch (error) {
-      return failure(codeOf(error), messageOf(error))
+      const code = codeOf(error)
+      // Spec 021 (US3): the connection was lost mid-download — the partial copy is gone; Try again once back online.
+      if (code === 'NETWORK_UNAVAILABLE') return failure(code, tMain('main.messages.transcription.modelDownloadStopped'))
+      return failure(code, messageOf(error))
     }
   }
 

@@ -555,7 +555,7 @@ translates.
 
 ### Tests for User Story 3 ⚠️ (write first, they must fail)
 
-- [ ] T048 [P] [US3] Extend `MAIN/spikes/network/run-network-main.mjs`:
+- [X] T048 [P] [US3] Extend `MAIN/spikes/network/run-network-main.mjs`:
   - (m) `createModelManager({ fetchFile: guardedFetch, modelsDir: tmp, catalog: <2-file tiny catalog>, urlFor: <local
     server> })`, with the server stalling on the second file → the download rejects with code `NETWORK_UNAVAILABLE`
     and no `.partial-*` folder and no model folder remain;
@@ -566,7 +566,7 @@ translates.
 
 ### Implementation for User Story 3
 
-- [ ] T049 [US3] Speech model, in `MAIN/transcription/model-manager.ts`:
+- [X] T049 [US3] Speech model, in `MAIN/transcription/model-manager.ts`:
   - the default `fetchFile` becomes `guardedFetch`;
   - in `downloadFile`, a `NetworkFailureError` (or a stream error after the headers) passes through the monitor's
     `resolveFailure()`. `offline` → `ModelError('NETWORK_UNAVAILABLE', …)` (widen `ModelErrorCode`); `refused` → the
@@ -576,7 +576,7 @@ translates.
   Since `model-manager.ts` must not import `electron`, inject `resolveFailure` through `ModelManagerOptions`
   (`onNetworkFailure?: (f) => Promise<NetworkVerdict>`, default: treat as offline) and wire the real one in
   `MAIN/transcription/transcription-runtime.ts`. Record the files.
-- [ ] T050 [US3] Translation download, in `MAIN/host-adapters/translation/transformers-translation-engine.ts`: set
+- [X] T050 [US3] Translation download, in `MAIN/host-adapters/translation/transformers-translation-engine.ts`: set
   `env.fetch = guardedFetch` when the loader is created; a guarded failure surfaces through
   `LocalTranslationService`'s classification as `NETWORK_UNAVAILABLE`.
 
@@ -589,9 +589,9 @@ translates.
   - report the failure to the monitor (`resolveFailure({ kind: 'connection-lost', started: true })`).
 
   Record the files.
-- [ ] T051 [P] [US3] Add `translate.downloadStopped` (param `pair`: "The <pair> download stopped — the connection was
+- [X] T051 [P] [US3] Add `translate.downloadStopped` (param `pair`: "The <pair> download stopped — the connection was
   lost — Try again") and `speech.downloadStopped` to `I18N/network.ts` (en + vi).
-- [ ] T052 [US3] Show the stopped download:
+- [X] T052 [US3] Show the stopped download:
   - in `TranslationPopover.tsx` / `translationStore.ts`, `NETWORK_UNAVAILABLE` shows `network.translate.downloadStopped`
     with the T029 Try again rule (disabled offline, enabled by itself, starts only on the tap);
   - in `APP/screens/AudioBook/logic/transcriptStore.ts` (`downloadModel`) and `TranscribeDialog.tsx`, the speech
@@ -599,8 +599,18 @@ translates.
     transcription job is created (Story 3 sc. 3);
   - `APP/screens/Settings/logic/storageStore.ts` reloads the model list after a stopped download, so no partial model
     is listed.
-- [ ] T053 [US3] Run `npm run sdk:test`, `npm run typecheck`, `npm run lint`, `npm run spike:network:main`, `npm run
+- [X] T053 [US3] Run `npm run sdk:test`, `npm run typecheck`, `npm run lint`, `npm run spike:network:main`, `npm run
   spike:transcription:main`. Fix until green.
+
+  Result (2026-12-09): `spike:network:main` 37/37 (new (m) × 4, (n), (o), plus (p) for the `importQueue:save`
+  validation the README promised), `spike:transcription:main` 83/83 — its spec 004 check "network failure →
+  MODEL_MISSING" now expects `NETWORK_UNAVAILABLE` offline and `MODEL_MISSING` when only the server fails, and its
+  "030 is the last migration" check (broken by 031 of spec 020-5) now checks 030 follows 029. `sdk:test` 132 files
+  green, `typecheck` and `lint` clean. Notes: the translation popover's `NETWORK_UNAVAILABLE` now reads
+  `network.translate.downloadStopped` (the phone sheet keeps its own text); a stopped translation model is hidden from
+  Settings → Storage until its folder is removed (`isPartialTranslationModel`), and the renderer reloads the list
+  (`reloadStorageAfterStoppedDownload`). The speech dialog tells "stopped" from "refused offline" by whether a model
+  progress event arrived (Main refuses before any).
 
 **Checkpoint**: US3 works with US1 alone (it does not need US2).
 

@@ -22,6 +22,15 @@ type StorageState = {
 }
 
 /** Settings → Storage. All sizes come from Main (`storage:*`); nothing is computed here. */
+/**
+ * Spec 021 (US3): a model download stopped (connection lost) — if Settings → Storage has a list loaded, read it again so
+ * no partial model stays listed. Nothing happens when Storage was never opened (it loads when shown).
+ */
+export function reloadStorageAfterStoppedDownload(): void {
+  const state = useStorageStore.getState()
+  if (state.usage !== null) void state.load()
+}
+
 export const useStorageStore = create<StorageState>()((set, get) => ({
   usage: null,
   loading: false,

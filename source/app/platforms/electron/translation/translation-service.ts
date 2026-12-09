@@ -1,6 +1,7 @@
 import { app, type WebContents } from 'electron'
 import path from 'node:path'
-import { isOnline } from '../network/connectivity-monitor'
+import { isOnline, resolveFailure } from '../network/connectivity-monitor'
+import { removeTranslationModelFolder } from './translation-model-cleanup'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { resolveTranslationRoute, sanitizeTranslationInput } from '@core'
@@ -71,8 +72,64 @@ function failAllPending(message: string): void {
   requestModels.clear()
 }
 
+/**
+ * Spec 021 (US3, FR-007): models whose download stopped (connection lost, or cancelled) before they were complete. Their
+ * folder is removed once no translation is pending and no model is loading (the worker is stopped first, so no file is
+ * held open). A model that still finishes meanwhile (its load went on for another window, FR-018i) is kept.
+ */
+const partialModels = new Set<string>()
+let cleanupTimer: ReturnType<typeof setTimeout> | null = null
+const CLEANUP_RETRY_MS = 1_000
+/** Give up after this long (the next download completes the model's missing files anyway). */
+const CLEANUP_GIVE_UP_MS = 5 * 60_000
+let cleanupStartedAt = 0
+
+function scheduleCleanup(): void {
+  if (cleanupTimer || partialModels.size === 0) return
+  cleanupTimer = setTimeout(() => {
+    cleanupTimer = null
+    void runCleanup()
+  }, CLEANUP_RETRY_MS)
+}
+
+async function runCleanup(): Promise<void> {
+  if (partialModels.size === 0) return
+  if (!releaseTranslationWorker()) {
+    if (Date.now() - cleanupStartedAt > CLEANUP_GIVE_UP_MS) {
+      partialModels.clear()
+      return
+    }
+    scheduleCleanup()
+    return
+  }
+  const models = [...partialModels]
+  partialModels.clear()
+  for (const modelId of models) {
+    await removeTranslationModelFolder(getTranslationModelsDir(), modelId).catch((err: unknown) => {
+      console.warn('[translation] could not remove a stopped model download', err)
+    })
+  }
+}
+
+/**
+ * Spec 021 (US3): forget the files of a model whose download stopped. Waits until `releaseTranslationWorker()` can stop
+ * the worker (nothing pending, nothing loading), then removes `{models}/<org>/<name>`; an unsafe id is refused there.
+ */
+/** Spec 021 (US3): a model whose stopped download is waiting to be removed — Settings → Storage does not list it. */
+export function isPartialTranslationModel(modelId: string): boolean {
+  return partialModels.has(modelId)
+}
+
+export function removePartialTranslationModel(modelId: string): void {
+  if (partialModels.size === 0) cleanupStartedAt = Date.now()
+  partialModels.add(modelId)
+  scheduleCleanup()
+}
+
 function handleProgress(message: Extract<TranslationWorkerMessage, { type: 'progress' }>): void {
   const { modelId, event } = message
+  // A model that finished loading is complete on disk: nothing to clean up.
+  if (event.status === 'ready') partialModels.delete(modelId)
   const targets = new Set<WebContents>(modelWatchers.get(modelId) ?? [])
   const entry = pending.get(message.id)
   if (entry) targets.add(entry.sender)
@@ -99,11 +156,20 @@ function handleWorkerMessage(message: TranslationWorkerMessage): void {
   requestModels.delete(message.id)
   if (modelId !== undefined) {
     // A result means the model is in memory; a load failure ends the load (FR-018i: the watchers stop there).
-    if (message.type === 'result') loadingModels.delete(modelId)
+    if (message.type === 'result') {
+      loadingModels.delete(modelId)
+      partialModels.delete(modelId)
+    }
     else if (LOAD_FAILURES.has(message.code)) clearModel(modelId)
     // Refused before anything started (offline, not on the device): drop the watch this request added — unless the
     // same model is downloading for an earlier request, whose watchers must keep getting its progress.
     else if (message.code === 'MODEL_DOWNLOAD_OFFLINE' && !loadingModels.has(modelId)) clearModel(modelId)
+  }
+  if (message.type === 'error' && message.wasDownloading && modelId !== undefined) {
+    // Spec 021 (US3): the download stopped before the model was complete — its files go, so nothing partial stays.
+    if (message.code === 'NETWORK_UNAVAILABLE' || message.code === 'ABORTED') removePartialTranslationModel(modelId)
+    // The connection was lost mid-download (the worker's fetch is not the one the monitor hears): let it decide.
+    if (message.code === 'NETWORK_UNAVAILABLE') void resolveFailure({ kind: 'connection-lost', started: true })
   }
   const entry = pending.get(message.id)
   if (!entry) return

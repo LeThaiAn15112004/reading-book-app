@@ -9,6 +9,7 @@ import { pathForOtherApps } from '../files/external-path'
 import { getSpeechModelsDir, removeSpeechModel as removeSpeechModelFiles } from '../transcription/transcription-runtime'
 import {
   getTranslationModelsDir,
+  isPartialTranslationModel,
   releaseTranslationWorker,
 } from '../translation/translation-service'
 import type {
@@ -104,6 +105,8 @@ async function listTranslationModels(): Promise<TranslationModelDto[]> {
     }
     for (const name of names) {
       if (!name.isDirectory() || !MODEL_SEGMENT.test(name.name)) continue
+      // Spec 021 (US3): a model whose download stopped is not a model — its folder is about to be removed.
+      if (isPartialTranslationModel(`${org.name}/${name.name}`)) continue
       const bytes = await directorySize(path.join(root, org.name, name.name))
       models.push({ id: `${org.name}/${name.name}`, bytes })
     }

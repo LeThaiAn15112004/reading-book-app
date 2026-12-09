@@ -112,6 +112,8 @@ async function translate(request: Extract<TranslationWorkerRequest, { type: 'tra
   const { id, text, route, allowDownload } = request
   const controller = new AbortController()
   inflight.set(id, controller)
+  /** Spec 021: the model was not on the device — this request may be downloading it. */
+  let downloading = false
   try {
     // A model already in memory needs no disk check: it is used as it is.
     const inMemory = resident?.modelId === route.modelId && resident.status === 'ready'
@@ -124,6 +126,7 @@ async function translate(request: Extract<TranslationWorkerRequest, { type: 'tra
       }
       if (cached) onDisk.add(route.modelId)
       else onDisk.delete(route.modelId)
+      downloading = !cached
     }
     const result = await serviceFor(route.modelId).translate({
       text,
@@ -144,7 +147,7 @@ async function translate(request: Extract<TranslationWorkerRequest, { type: 'tra
           : 'TRANSLATION_FAILED'
     const message = error instanceof Error ? error.message : String(error)
     if (code !== 'ABORTED') logger.warn('translation failed', { code, message, modelId: route.modelId })
-    post({ type: 'error', id, code, message })
+    post({ type: 'error', id, code, message, ...(downloading ? { wasDownloading: true } : {}) })
   } finally {
     inflight.delete(id)
   }

@@ -242,7 +242,7 @@ function DialogBody() {
         ) : null}
         {actionError ? (
           <p role="alert" className="m-0 text-[13px] leading-relaxed text-rose-300">
-            {transcriptionErrorText(actionError.code, actionError.message)}
+            {transcriptionErrorText(actionError.code, actionError.message, { downloadStopped: actionError.downloadStopped })}
           </p>
         ) : null}
 
