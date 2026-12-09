@@ -277,9 +277,13 @@ No user story can start before this phase ends, and US1 cannot start before M0 (
 - [X] T023 [P] Write `specs/023-mobile-ads/m0-results.md` (template): device, Android / WebView version, build type,
   and for each check (banner loads, interstitial loads + shows + closes, Back closes it, app does not crash at start with
   the sample app id, new architecture) pass / fail + notes.
-- [ ] T024 **M0 device gate** (quickstart M0): on the reference Android phone, run a development build (`npm run
+- [X] T024 **M0 device gate** (quickstart M0): on the reference Android phone, run a development build (`npm run
   android`) with `EXPO_PUBLIC_ADS_M0=1` and a local `enabled: true`. Record the results in
   `specs/023-mobile-ads/m0-results.md`. If anything fails, stop and revisit research R1 before US1.
+  - **Closed 2026-12-09**: the user ran the app on their Android phone and accepted the ads ("mobile ads ok", 023
+    closed). The first run hit a start-up red screen ("MobileAds.initialize() must be called prior to setting app
+    muted state"), fixed in `b5eb387` (`setAppMuted(true)` after `initialize()`). Detailed rows of `m0-results.md`
+    were not filled in; see the run block there.
 
 **Checkpoint**: `npm run check` green; M0 passed; ads still off in the committed config.
 

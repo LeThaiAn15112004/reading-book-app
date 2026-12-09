@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-03
 
-**Status**: Draft
+**Status**: Implemented — closed 2026-12-09 (accepted by the user after running it on an Android phone)
 
 **Input**: User description: "Mobile ads on the phone app (Android and iOS): banner ads and interstitial ads through
 Google AdMob, drawn by the native host, never inside the WebView. Banner in the reserved 320 × 50 slot above the phone tab

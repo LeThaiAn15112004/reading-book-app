@@ -21,6 +21,22 @@ build, Google's **test unit ids**; a release build stays without ads (`reason: '
 | Commit | |
 | Local config (`enabled`, ids real / test, policy overrides, debug geography) | |
 
+## Run 2026-12-09 — user acceptance (023 closed)
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-09 |
+| Device / model | the user's Android phone (model not recorded) |
+| Build type | development build |
+| Commit | `b5eb387` (the fix below) and later |
+| Local config | `enabled: true`, real AdMob ids, `policy` shortened (`thresholdUsedDays: 1`, `thresholdElapsedDays: 0`, `interstitialWaitDays: 0`) |
+| Result | **Accepted by the user**: "mobile ads ok", 023 closed. The per-check rows below were not filled in one by one. |
+
+Finding on the first launch (fixed): red screen "MobileAds.initialize() must be called prior to setting app muted
+state." — `prepare()` called `setAppMuted(true)` before `initialize()`, as the contract said. The Android SDK throws
+on its own thread, outside the JS `try`. Fixed in `b5eb387`: configuration → `initialize()` → `setAppMuted(true)`;
+contract, tasks and the fake SDK updated.
+
 ## M0 — SDK gate (T024; blocks US1)
 
 Development build (`npm run android`) with `EXPO_PUBLIC_ADS_M0=1` and a local `"enabled": true`. The harness
