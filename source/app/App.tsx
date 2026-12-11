@@ -36,8 +36,11 @@ import { ReaderRoute } from './screens/ReaderRoute'
 import { SettingsScreen } from './screens/Settings/SettingsScreen'
 import { SplashScreen } from './screens/Splash/SplashScreen'
 import { ShortcutsBridge } from './shortcuts'
+import { usePremiumStore } from './hooks/app/premiumStore'
 import { useAdsStore } from './hooks/app/adsStore'
 import { SpikeEpubScreen } from './spikes/epub-engine/SpikeEpubScreen'
+import { RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
+import { flushReaderBeforeError } from './screens/Reader/logic/session/flushBeforeError'
 
 /**
  * Device trial pages: in development, or in a phone UI built with `npm run android:trial` (`build-web.mjs --trials`
@@ -155,6 +158,8 @@ function UiReadyBridge() {
       announceUiReady()
       // Spec 023: phone ads start after the first real screen has painted (a no-op on Desktop and when started).
       void useAdsStore.getState().start()
+      // Spec 025: Premium checks the store after the first screen (the record already answered before it).
+      usePremiumStore.getState().start()
     }
   }, [pathname])
   return null
@@ -177,10 +182,38 @@ function App() {
                   <ShortcutsBridge />
                   <AppChromeFrame>
                     <Routes>
-                      <Route path="/" element={<SplashScreen />} />
-                      <Route path="/library" element={<LibraryScreen />} />
-                      <Route path="/reader/:bookId" element={<ReaderRoute />} />
-                      <Route path="/settings/:section?" element={<SettingsScreen />} />
+                      <Route
+                        path="/"
+                        element={
+                          <RouteErrorBoundary place="route.splash">
+                            <SplashScreen />
+                          </RouteErrorBoundary>
+                        }
+                      />
+                      <Route
+                        path="/library"
+                        element={
+                          <RouteErrorBoundary place="route.library">
+                            <LibraryScreen />
+                          </RouteErrorBoundary>
+                        }
+                      />
+                      <Route
+                        path="/reader/:bookId"
+                        element={
+                          <RouteErrorBoundary place="route.reader" onCaught={flushReaderBeforeError}>
+                            <ReaderRoute />
+                          </RouteErrorBoundary>
+                        }
+                      />
+                      <Route
+                        path="/settings/:section?"
+                        element={
+                          <RouteErrorBoundary place="route.settings">
+                            <SettingsScreen />
+                          </RouteErrorBoundary>
+                        }
+                      />
                       {/* T3.1 spike harness — not linked from Library → Reader */}
                       <Route path="/spike/epub" element={<SpikeEpubScreen />} />
                       {SpikeTypewriterScreen ? (

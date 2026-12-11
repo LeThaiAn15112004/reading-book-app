@@ -18,6 +18,11 @@ export const AUDIO_MAX_CHAPTERS = 2000
 /** Upper bound for a position (≈ 115 days), as core `audio-progress.ts`. */
 export const AUDIO_MAX_SECONDS = 10_000_000
 const MAX_SKIP_SECONDS = 600
+/**
+ * Spec 026: a chapter file of a multi-chapter audiobook — core `chapterFileName` (`audio-book-layout.ts`,
+ * `CHAPTER_FILE_NAME`): `NNNN-xxxxxxxx.ext`, a basename, never a path.
+ */
+export const AUDIO_TRACK_FILE = /^[0-9]{4,6}-[0-9a-f]{8}\.(mp3|m4a|m4b|aac|wav|flac|ogg|opus)$/
 const MAX_TEXT_CHARS = 500
 const MAX_LABEL_CHARS = 80
 
@@ -27,6 +32,8 @@ export type AudioSessionState = 'opening' | 'ready' | 'playing' | 'ended' | 'err
 export interface AudioSessionSnapshot {
   sessionId: string
   bookId: string
+  /** Spec 026: the chapter file being played (multi-chapter audiobook); absent / null otherwise. */
+  trackFile?: string | null
   state: AudioSessionState
   positionSeconds: number
   durationSeconds: number | null
@@ -38,6 +45,8 @@ export interface AudioSessionSnapshot {
 
 export interface AudioOpenArgs {
   bookId: string
+  /** Spec 026: the chapter file to play (`AUDIO_TRACK_FILE`); absent = the single-file book's `books/{id}/file`. */
+  trackFile?: string
   startSeconds: number
   playbackRate: number
   volume: number
@@ -72,6 +81,8 @@ export interface AudioSessionInfo {
   metadata?: AudioSessionMetadata
   chapters?: AudioSessionChapter[]
   labels?: AudioSessionLabels
+  /** Spec 026: whether there is a chapter before / after the one playing (system next / previous become `trackCommand`). */
+  trackNav?: { hasPrevious: boolean; hasNext: boolean }
 }
 
 export type AudioSleepOption = { kind: 'off' } | { kind: 'at'; atEpochMs: number } | { kind: 'position'; seconds: number }
@@ -82,6 +93,8 @@ export interface AudioCheckpointEntry {
   durationSeconds: number | null
   playbackRate: number
   updatedAt: string
+  /** Spec 026: the chapter file the position belongs to (multi-chapter audiobook). */
+  trackFile?: string | null
 }
 
 export type AudioSessionEndReason = 'closed' | 'replaced' | 'dismissed' | 'removed'
@@ -94,6 +107,8 @@ export type AudioNativeEvent =
   | { sessionId: string; type: 'error'; code: string }
   | { sessionId: string; type: 'sleepFired'; positionSeconds: number }
   | { sessionId: string; type: 'sessionEnded'; reason: AudioSessionEndReason }
+  /** Spec 026: system next / previous on a multi-chapter audiobook; the WebView switches the chapter. */
+  | { sessionId: string; type: 'trackCommand'; command: 'next' | 'previous' }
 
 /** `audio.state`: the running session, if any, and whether the system shows the app's notifications (research R7 hint). */
 export interface AudioStateResult {
@@ -207,6 +222,10 @@ function infoArg(o: Record<string, unknown>): AudioSessionInfo {
   if (o.metadata !== undefined) info.metadata = metadataArg(o.metadata)
   if (o.chapters !== undefined) info.chapters = chaptersArg(o.chapters)
   if (o.labels !== undefined) info.labels = labelsArg(o.labels)
+  if (o.trackNav !== undefined) {
+    const nav = objArg(o.trackNav, 'trackNav')
+    info.trackNav = { hasPrevious: boolArg(nav.hasPrevious, 'trackNav.hasPrevious'), hasNext: boolArg(nav.hasNext, 'trackNav.hasNext') }
+  }
   return info
 }
 
@@ -253,6 +272,10 @@ export function createAudioService({ port, emit }: AudioServiceOptions) {
         skipForwardSeconds: numberArg(o.skipForwardSeconds, 'skipForwardSeconds', 1, MAX_SKIP_SECONDS),
         metadata: metadataArg(o.metadata),
         chapters: chaptersArg(o.chapters ?? []),
+      }
+      if (o.trackFile !== undefined) {
+        if (typeof o.trackFile !== 'string' || !AUDIO_TRACK_FILE.test(o.trackFile)) invalid('trackFile must be a chapter file name')
+        args.trackFile = o.trackFile
       }
       return viaPort(() => port.open(args))
     },
@@ -308,6 +331,12 @@ export function createAudioService({ port, emit }: AudioServiceOptions) {
     },
     async takeCheckpoints(): Promise<{ entries: AudioCheckpointEntry[] }> {
       return viaPort(() => port.takeCheckpoints())
+    },
+    /** Spec 026: a book is being removed — end the native session if it plays that book, drop its checkpoint entry. */
+    async closeIfBook(raw: unknown): Promise<{ ok: true }> {
+      const bookId = uuidArg(argsObject(raw).bookId, 'bookId')
+      await viaPort(() => port.closeIfBook(bookId))
+      return { ok: true }
     },
     async ackCheckpoint(raw: unknown): Promise<{ ok: true }> {
       const o = argsObject(raw)

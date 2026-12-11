@@ -194,6 +194,13 @@ describe('R6, R7, R8, R11, R12: app imports', () => {
     })
   }
 
+  // Spec 025 (R14): expo-iap only in the React Native host.
+  test('the shared UI or the WebView bridge importing expo-iap fails R14; the host passes', () => {
+    assert.deepEqual(rules(apps({ ...base, 'app/hooks/useBuy.ts': "import * as iap from 'expo-iap'\nexport default iap\n" })), ['R14'])
+    assert.deepEqual(rules(apps({ ...base, [`${N}/bridge/purchases.ts`]: "import * as iap from 'expo-iap'\nexport default iap\n" })), ['R14'])
+    assert.deepEqual(apps({ ...base, [`${N}/host/purchases-sdk.ts`]: "import type * as iap from 'expo-iap'\nexport type I = typeof iap\n" }), [])
+  })
+
   test('the WebView bridge importing an ad package fails R13; the host and routes pass', () => {
     assert.deepEqual(rules(apps({ ...base, [`${N}/bridge/ads.ts`]: "import { TestIds } from 'react-native-google-mobile-ads'\nexport { TestIds }\n" })), ['R13'])
     const host = "import type { BannerAdProps } from 'react-native-google-mobile-ads'\nimport * as n from 'expo-network'\nexport type B = BannerAdProps\nexport { n }\n"

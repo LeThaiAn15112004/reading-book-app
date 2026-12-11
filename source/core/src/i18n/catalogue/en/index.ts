@@ -20,6 +20,8 @@ import { en as mainShell } from './main-shell.js'
 import { en as exportsArea } from './exports.js'
 import { en as network } from './network.js'
 import { en as ads } from './ads.js'
+import { en as premium } from './premium.js'
+import { en as errors } from './errors.js'
 
 export const EN_CATALOGUE = {
   common: common,
@@ -43,6 +45,8 @@ export const EN_CATALOGUE = {
   exports: exportsArea,
   network: network,
   ads: ads,
+  premium: premium,
+  errors: errors,
 } as const
 
 export type EnCatalogue = typeof EN_CATALOGUE

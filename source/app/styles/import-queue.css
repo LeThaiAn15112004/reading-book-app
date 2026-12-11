@@ -310,3 +310,28 @@
   width: 44px;
   height: 44px;
 }
+
+/* Spec 024: an error toast with ✕ / one action — clickable, text left-aligned. */
+.app-toast--actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+  pointer-events: auto;
+}
+.app-toast__action,
+.app-toast__close {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lib-accent, var(--lib-text-strong));
+  font: inherit;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.app-toast__close {
+  color: var(--lib-muted);
+  font-weight: 400;
+}

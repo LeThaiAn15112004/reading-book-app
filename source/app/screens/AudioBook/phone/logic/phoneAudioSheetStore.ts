@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-/** The bottom sheets of the phone player (`contracts/phone-audiobook-ui.md`). Sleep and Notes join with US2 / US3. */
+/** The bottom sheets of the phone player (`contracts/phone-audiobook-ui.md`). */
 export type PhoneAudioSheet = 'chapters' | 'speed' | 'options' | 'sleep' | 'notes'
 
 type PhoneAudioSheetState = {

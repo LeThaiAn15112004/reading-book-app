@@ -69,21 +69,38 @@ describe('MIME and playback status', () => {
   })
 })
 
-describe('phone playback status (spec 022 R8)', () => {
-  it('every phone format starts pending; AIFF is not in the table', async () => {
+describe('phone playback status (spec 022 R8, spec 027 R6: per platform)', () => {
+  it('Android: every phone format starts pending (unchanged); AIFF is not in the table', async () => {
     const { PHONE_AUDIO_PLAYBACK_STATUS, phoneAudioPlaybackStatus } = await import('../../src/audio/audio-formats')
-    expect(Object.keys(PHONE_AUDIO_PLAYBACK_STATUS).sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
-    for (const f of AUDIO_FORMAT_KEYS) expect(phoneAudioPlaybackStatus(f)).toBe('pending')
-    expect(phoneAudioPlaybackStatus('aiff')).toBeUndefined()
-    expect(phoneAudioPlaybackStatus('toString')).toBeUndefined()
-    expect(phoneAudioPlaybackStatus(null)).toBeUndefined()
+    expect(Object.keys(PHONE_AUDIO_PLAYBACK_STATUS.android).sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
+    for (const f of AUDIO_FORMAT_KEYS) expect(phoneAudioPlaybackStatus(f, 'android')).toBe('pending')
+    expect(phoneAudioPlaybackStatus('aiff', 'android')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus('toString', 'android')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus(null, 'android')).toBeUndefined()
   })
 
-  it('a release build offers no pending format; a development build offers every phone format, never AIFF', async () => {
+  it('iOS: every format key is present; OGG and Opus are unsupported, the others pending', async () => {
+    const { PHONE_AUDIO_PLAYBACK_STATUS, phoneAudioPlaybackStatus } = await import('../../src/audio/audio-formats')
+    expect(Object.keys(PHONE_AUDIO_PLAYBACK_STATUS.ios).sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
+    expect(phoneAudioPlaybackStatus('ogg', 'ios')).toBe('unsupported')
+    expect(phoneAudioPlaybackStatus('opus', 'ios')).toBe('unsupported')
+    for (const f of ['mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac']) expect(phoneAudioPlaybackStatus(f, 'ios')).toBe('pending')
+    expect(phoneAudioPlaybackStatus('aiff', 'ios')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus('toString', 'ios')).toBeUndefined()
+    expect(phoneAudioPlaybackStatus(undefined, 'ios')).toBeUndefined()
+  })
+
+  it('a release build offers no pending format; a development build offers pending ones, never unsupported or AIFF', async () => {
     const { phoneImportableAudioFormats } = await import('../../src/audio/audio-formats')
-    expect(phoneImportableAudioFormats({ allowPending: false })).toEqual([])
-    expect([...phoneImportableAudioFormats({ allowPending: true })].sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
-    expect(phoneImportableAudioFormats({ allowPending: true })).not.toContain('aiff')
+    for (const platform of ['android', 'ios'] as const) {
+      expect(phoneImportableAudioFormats({ allowPending: false, platform })).toEqual([])
+      expect(phoneImportableAudioFormats({ allowPending: true, platform })).not.toContain('aiff')
+    }
+    expect([...phoneImportableAudioFormats({ allowPending: true, platform: 'android' })].sort()).toEqual([...AUDIO_FORMAT_KEYS].sort())
+    const ios = phoneImportableAudioFormats({ allowPending: true, platform: 'ios' })
+    expect(ios).not.toContain('ogg')
+    expect(ios).not.toContain('opus')
+    expect([...ios].sort()).toEqual(['aac', 'flac', 'm4a', 'm4b', 'mp3', 'wav'])
   })
 
   it('the Desktop status is not touched', () => {

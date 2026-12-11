@@ -12,6 +12,8 @@
 //   R13 (spec 023) The ad packages (`react-native-google-mobile-ads`, `expo-tracking-transparency`, `expo-network`) are
 //       imported only by the React Native host: `platforms/native/host/**` and `platforms/native/routes/**`. The shared
 //       UI and the WebView bridge reach ads only through `@app/platforms/ads`.
+//   R14 (spec 025) The billing package `expo-iap` is imported only by the React Native host (`platforms/native/host/**`);
+//       the shared UI reaches purchases only through `@app/platforms/purchases`.
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import {
@@ -25,6 +27,9 @@ const MOBILE_FORBIDDEN_PACKAGES = ['electron', 'better-sqlite3']
 const MOBILE_HOST_FORBIDDEN_PACKAGES = ['react-dom']
 /** Spec 023 (R13): packages only the React Native host's ad code may import. */
 export const AD_PACKAGES = ['react-native-google-mobile-ads', 'expo-tracking-transparency', 'expo-network']
+
+/** Spec 025 (R14): packages only the React Native host's purchase code may import. */
+export const BILLING_PACKAGES = ['expo-iap']
 
 /** Whether a file may import an ad package: inside `platforms/native/host` or `platforms/native/routes`. */
 export function mayImportAdPackages(file, native = mobileDir) {
@@ -96,6 +101,9 @@ export function checkAppImports({
       }
       if (pkg && AD_PACKAGES.includes(pkg) && !mayImportAdPackages(file, native)) {
         violations.push(violation('R13', file, line, specifier, 'ad packages are imported only by platforms/native/host or platforms/native/routes (spec 023); use @app/platforms/ads'))
+      }
+      if (pkg && BILLING_PACKAGES.includes(pkg) && !isInside(file, path.join(native, 'host'))) {
+        violations.push(violation('R14', file, line, specifier, 'expo-iap is imported only by platforms/native/host (spec 025); use @app/platforms/purchases'))
       }
       const intoHostAdapters = (target && isInside(target, hostAdapters)) || specifier.startsWith('@core/host-adapters')
       if (intoHostAdapters && side !== 'electron' && !allowedHostAdapterUsers.has(rel(file))) {

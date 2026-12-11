@@ -9,6 +9,7 @@
 import baseline001 from '../../../../core/src/db/mobile/migrations/001_baseline.sql?raw'
 import bookIndex002 from '../../../../core/src/db/mobile/migrations/002_book_index.sql?raw'
 import txtDocuments003 from '../../../../core/src/db/mobile/migrations/003_txt_documents.sql?raw'
+import audioChapters004 from '../../../../core/src/db/mobile/migrations/004_book_audio_chapters.sql?raw'
 import { planMigrations, splitSqlStatements, type Migration } from '@core'
 import type { SqlDriver, SqlStatement } from './sql-driver'
 
@@ -20,6 +21,8 @@ export const MOBILE_MIGRATIONS: readonly Migration[] = [
   { name: '001_baseline.sql', sql: baseline001 },
   { name: '002_book_index.sql', sql: bookIndex002 },
   { name: '003_txt_documents.sql', sql: txtDocuments003 },
+  // Spec 026: chapters of a multi-chapter audiobook (same table as Desktop 028).
+  { name: '004_book_audio_chapters.sql', sql: audioChapters004 },
 ]
 
 const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (

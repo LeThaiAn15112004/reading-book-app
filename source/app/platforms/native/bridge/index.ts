@@ -19,10 +19,17 @@ import { createHostSqlDriver } from './host-sql-driver'
 import { createImportGroup } from './import'
 import { createImportQueueGroup } from './import-queue'
 import { createAudioGroup } from './audio'
+import { setAllowPendingAudioFormats, setPhoneAudioPlatform } from './import-audio'
+import { setPhonePlatformFeatures } from '@app/platforms/host'
 import { createLibraryGroup } from './library'
 import { setNativeAudioHost } from './native-audio-element'
+import { createZipImportGroup, noteInterruptedZipImports } from './zip-import'
+import { createZipAudiobookImporter } from './zip-audiobook-import'
+import type { PhoneImportGroup } from './import'
+import { features } from '@core/config'
 import { setReadAloudHost } from './read-aloud-engine'
 import { setAdsHost } from './ads'
+import { setPurchasesHost } from './purchases'
 import { createOverlayGroup } from './overlay'
 import { createSearchGroup } from './search'
 import { createWordCountGroup } from './word-count'
@@ -42,6 +49,8 @@ export interface MobileApiOptions {
   autoIndex?: boolean
   /** Spec 020-7: the translation worker (a fake in the bridge tests). */
   translation?: TranslationGroupOptions
+  /** Spec 027: whether this is a development build (iPhone audiobooks are on there). Default `boot.development` / DEV. */
+  developmentBuild?: boolean
 }
 
 export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; ctx: BridgeContext } {
@@ -64,25 +73,46 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
     txtSessions: new Map(),
   }
   // Spec 022: the audiobook player's element talks to the native player through this page load's host client.
-  setNativeAudioHost(client)
+  // Spec 026: a chapter of a multi-chapter audiobook is opened by its file name, read here from this book's chapter rows.
+  setNativeAudioHost(client, async (bookId, trackId) => (await library.getAudioChapter(bookId, trackId))?.fileName ?? null)
   // Spec 020-6: the phone's native read-aloud queue, on the same client.
   setReadAloudHost(client)
   // Spec 023: the phone's ads (`ads.*` host service), on the same client.
   setAdsHost(client)
+  // Spec 025: in-app purchases (`purchases.*` host service): App Store on iPhone, Google Play on Android.
+  setPurchasesHost(client, boot.platform === 'ios' ? 'apple' : 'play')
   // Spec 020-7: the phone's translation models (`translationModels.*` host service), on the same client.
   setTranslationModelsHost(client)
+  // Spec 027 (research R8): audiobooks on this phone — always on Android; on iPhone only when switched on
+  // (`features.iosAudiobooksEnabled`, committed off until a physical-iPhone run, FR-021) or in a development build. Set
+  // before the shared UI is shown, so no audiobook entry point appears where they are off.
+  const developmentBuild = options.developmentBuild ?? (boot.development === true || Boolean(import.meta.env?.DEV))
+  const audiobooksHere = boot.platform === 'android' || features.iosAudiobooksEnabled || developmentBuild
+  const zipImportHere = audiobooksHere && features.audiobookZipImportEnabled
+  setPhonePlatformFeatures({ platform: boot.platform, audiobooks: audiobooksHere, audiobookZipImport: zipImportHere })
+  setPhoneAudioPlatform({ platform: boot.platform, audiobooks: audiobooksHere })
+  // Spec 022 (research R8) + 027: a native development build offers formats still `pending` (the device checks). Only
+  // ever raised here: a release build keeps the default (`false` outside vitest).
+  if (boot.development === true) setAllowPendingAudioFormats(true)
+  // Spec 026: the ZIP import stage hands one chosen track to the ordinary single-file import (built just below).
+  let phoneImport: PhoneImportGroup | null = null
+  const zipImport = createZipImportGroup(ctx, {
+    importer: (request) => createZipAudiobookImporter(ctx, { importStaged: (input) => phoneImport!.importStaged(input) })(request),
+  })
+  phoneImport = createImportGroup(ctx, zipImportHere ? zipImport : null)
   const api = {
     ...createAppGroup(ctx),
     library: createLibraryGroup(ctx),
-    import: createImportGroup(ctx),
+    import: phoneImport,
     importQueue: createImportQueueGroup(ctx),
     overlay: createOverlayGroup(ctx),
     txt: createTxtGroup(ctx),
     graphics: unavailableGroup<DesktopApi['graphics']>('graphics'),
     attachments: unavailableGroup<DesktopApi['attachments']>('attachments'),
     annotationTransfer: unavailableGroup<DesktopApi['annotationTransfer']>('annotationTransfer'),
-    zipImport: unavailableGroup<DesktopApi['zipImport']>('zipImport'),
-    audio: createAudioGroup(ctx),
+    // Spec 026: the audiobook ZIP import, only while the feature switch is on (Desktop registers its handlers the same way).
+    zipImport: zipImportHere ? zipImport : unavailableGroup<DesktopApi['zipImport']>('zipImport'),
+    audio: audiobooksHere ? createAudioGroup(ctx) : unavailableGroup<DesktopApi['audio']>('audio'),
     bookIndex: createBookIndexGroup(ctx.bookIndexer),
     search: createSearchGroup(ctx, ctx.bookIndexer),
     wordCount: createWordCountGroup(ctx, ctx.bookIndexer),
@@ -106,7 +136,9 @@ export function createMobileApi(options: MobileApiOptions): { api: DesktopApi; c
 export async function prepareMobileStorage(ctx: BridgeContext, migrations: readonly Migration[] = MOBILE_MIGRATIONS): Promise<void> {
   await migrate(ctx.db, migrations)
   const knownBookIds = await ctx.library.allBookIds()
-  await ctx.client.call('files', 'sweep', { knownBookIds })
+  const swept = await ctx.client.call<{ interruptedImports?: number }>('files', 'sweep', { knownBookIds })
+  // Spec 026 (FR-012): ZIP imports the system stopped; the Library shows one notice.
+  noteInterruptedZipImports(swept?.interruptedImports ?? 0)
 }
 
 export interface BridgeCallLog {

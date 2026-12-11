@@ -35,6 +35,12 @@ export interface NativeSessionInfo {
   labels?: { play: string; pause: string; skipBack: string; skipForward: string }
 }
 
+/** Spec 026: whether a multi-chapter audiobook has a chapter before / after the one playing (system next / previous). */
+export interface NativeTrackNav {
+  hasPrevious: boolean
+  hasNext: boolean
+}
+
 export interface AudioElementLike {
   src: string
   preload: string
@@ -58,4 +64,8 @@ export interface AudioElementLike {
   onSleepFired?: ((positionSeconds: number) => void) | null
   /** The native session ended by itself (notification swiped away, book removed, another book took over). */
   onSessionEnded?: ((reason: NativeSessionEndReason) => void) | null
+  /** Spec 026: this element's chapter neighbours (multi-chapter audiobook); the system's next / previous follow them. */
+  setTrackNav?(nav: NativeTrackNav): void
+  /** Spec 026: the system's next / previous was pressed on a multi-chapter audiobook. */
+  onTrackCommand?: ((command: 'next' | 'previous') => void) | null
 }

@@ -27,6 +27,10 @@ import {
   Location,
   ReadingSessionState,
   audioProgressPatch,
+  audioCodec,
+  audioStatements,
+  libraryStatements,
+  type AudioBookmark,
   findTranslationLanguage,
   isAudioFormat,
   parseAudioProgress,
@@ -239,15 +243,56 @@ export class MobileOverlayStore implements OverlayStore {
 
   /**
    * Spec 022: Desktop's `saveAudioProgress` — a `json_patch` of `audioProgress` + `percent` (core `audioProgressPatch`),
-   * restricted to audio books in SQL itself. The phone has no multi-track books, so a `trackId` is always refused (Desktop
-   * refuses one for a single-file book too).
+   * restricted to audio books in SQL itself. Spec 026, Desktop's rule: a multi-chapter audiobook needs a `trackId` of THIS
+   * book, a single-file one must not carry one.
    */
   async saveAudioProgress(bookId: string, input: AudioProgressInput): Promise<boolean> {
     const id = bookId.trim()
-    if (!id || input.trackId !== undefined) return false
+    if (!id) return false
+    const multi = (await queryOne(this.db, libraryStatements.selectHasAudioChapters(id))) !== undefined
+    if (multi) {
+      if (!input.trackId) return false
+      if ((await queryOne(this.db, q.selectChapterOfBook(input.trackId, id))) === undefined) return false
+    } else if (input.trackId !== undefined) {
+      return false
+    }
     const now = nowIso()
     const result = await runOne(this.db, q.updateAudioProgress(id, JSON.stringify(audioProgressPatch(input, now)), now))
     return result.changes > 0
+  }
+
+  /**
+   * Spec 026 (US4): audiobook Notes (`reading_state_json.audioBookmarks`) — Desktop's `SqliteAudioStore` rules from core
+   * `audioCodec`: single-file Notes carry no `trackId`; a multi-chapter book's Notes each name a chapter of THIS book.
+   * A read failure throws (the player then shows Notes as unavailable, never an empty list a save could write back).
+   */
+  async getAudioBookmarks(bookId: string): Promise<AudioBookmark[]> {
+    const id = bookId.trim()
+    if (!id) return []
+    const row = await queryOne<{ file_format: string; reading_state_json: string }>(this.db, audioStatements.selectFormatAndReadingState(id))
+    if (!row || !isAudioFormat(row.file_format)) return []
+    return audioCodec.readAudioBookmarks(row.reading_state_json, await this.ownedTrackIds(id))
+  }
+
+  /**
+   * Replace the Notes list (re-validated here; refused whole when invalid). The caller runs it in the bridge's write
+   * queue, so no other write lands between the read of the stored list and the `json_patch`.
+   */
+  async saveAudioBookmarks(bookId: string, bookmarks: unknown): Promise<boolean> {
+    const id = bookId.trim()
+    if (!id) return false
+    const row = await queryOne<{ file_format: string; reading_state_json: string }>(this.db, audioStatements.selectFormatAndReadingState(id))
+    if (!row || !isAudioFormat(row.file_format)) return false
+    const list = audioCodec.planAudioBookmarksSave(row.reading_state_json, bookmarks, await this.ownedTrackIds(id))
+    if (!list) return false
+    const result = await runOne(this.db, audioStatements.patchAudioBookmarks(id, JSON.stringify({ audioBookmarks: list }), nowIso()))
+    return result.changes > 0
+  }
+
+  /** The chapter ids of a multi-chapter audiobook, or null for a single-file one. */
+  private async ownedTrackIds(bookId: string): Promise<Set<string> | null> {
+    const rows = await queryAll<{ id: string }>(this.db, audioStatements.selectChapterIdsOfBook(bookId))
+    return rows.length > 0 ? new Set(rows.map((r) => r.id)) : null
   }
 
   async listBookmarks(bookId: string): Promise<BookmarkRecord[]> {

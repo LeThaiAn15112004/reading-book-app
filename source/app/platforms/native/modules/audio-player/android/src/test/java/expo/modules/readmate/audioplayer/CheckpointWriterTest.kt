@@ -107,6 +107,20 @@ class CheckpointWriterTest {
     writer.drop(a)
     assertEquals(emptyList<CheckpointEntry>(), writer.read())
   }
+
+  /** Spec 026: a multi-chapter audiobook's entry keeps its chapter file; a single-file one has none; a bad name is dropped. */
+  @Test
+  fun trackFileRoundTrip() {
+    writer.writeNow(a, 12.0, 60.0, 1.0, "0002-abcdef12.mp3")
+    writer.writeNow(b, 5.0, null, 1.0)
+    val byBook = writer.read().associateBy { it.bookId }
+    assertEquals("0002-abcdef12.mp3", byBook[a]?.trackFile)
+    assertNull(byBook[b]?.trackFile)
+    val root = JSONObject(file.readText())
+    root.getJSONArray("entries").getJSONObject(0).put("trackFile", "../file")
+    file.writeText(root.toString())
+    assertNull(writer.read().first { it.bookId == a }.trackFile)
+  }
 }
 
 private typealias File = java.io.File

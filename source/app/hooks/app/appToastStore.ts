@@ -11,11 +11,22 @@ import type { MessageKey, Params } from '@core'
 export const APP_TOAST_MS = 4000
 const ONCE_WINDOW_MS = 15_000
 
-export type AppToastMessage = { id: number; key: MessageKey; params?: Params }
+/** Spec 024 (FR-006): an optional single action button on the message. */
+export type AppToastAction = { labelKey: MessageKey; run: () => void }
+export type AppToastOptions = { durationMs?: number; action?: AppToastAction; dismissible?: boolean }
+
+export type AppToastMessage = {
+  id: number
+  key: MessageKey
+  params?: Params
+  action?: AppToastAction
+  /** Spec 024: error toasts carry a ✕. */
+  dismissible?: boolean
+}
 
 type AppToastState = {
   message: AppToastMessage | null
-  show: (key: MessageKey, params?: Params) => void
+  show: (key: MessageKey, params?: Params, options?: AppToastOptions) => void
   announceOnce: (id: string, key: MessageKey, params?: Params) => void
   dismiss: () => void
 }
@@ -25,14 +36,14 @@ const announced = new Map<string, number>()
 
 export const useAppToastStore = create<AppToastState>()((set, get) => ({
   message: null,
-  show: (key, params) => {
+  show: (key, params, options) => {
     const id = (get().message?.id ?? 0) + 1
-    set({ message: { id, key, params } })
+    set({ message: { id, key, params, action: options?.action, dismissible: options?.dismissible } })
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null
       if (get().message?.id === id) set({ message: null })
-    }, APP_TOAST_MS)
+    }, options?.durationMs ?? APP_TOAST_MS)
   },
   announceOnce: (onceId, key, params) => {
     const now = Date.now()

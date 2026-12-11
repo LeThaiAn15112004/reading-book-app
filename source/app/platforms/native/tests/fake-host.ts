@@ -15,6 +15,8 @@ import { createRpcDispatcher, type ServiceTable } from '../host/rpc'
 import type { TranslationGroupOptions } from '../bridge/translation'
 import { createSqlService, type SqlEngine, type SqlEngineConnection, type SqlParam } from '../host/sql-service'
 import { createTxtCopiesService } from '../host/txt-copies-service'
+import { createZipService } from '../host/zip-service'
+import { FakeZipExtract, FakeZipProbe } from './fake-zip-ports'
 import { createMobileApi, prepareMobileStorage, type DesktopApi } from '../bridge'
 import { MOBILE_MIGRATIONS_WITHOUT_FTS } from './migrate-without-fts'
 import type { BridgeContext } from '../bridge/context'
@@ -192,12 +194,18 @@ export interface FakeHostOptions {
   translation?: TranslationGroupOptions
   /** Extra host services (e.g. a fake `translationModels`). */
   services?: ServiceTable
+  /** Spec 027: the phone the boot values report. Default 'android'. */
+  platform?: 'android' | 'ios'
+  /** Spec 027: a development build (iPhone audiobooks on). Default true, as vitest runs with `DEV`. */
+  developmentBuild?: boolean
 }
 
 export interface FakeHost {
   api: DesktopApi
   ctx: BridgeContext
   fs: MemoryFs
+  zipExtract: FakeZipExtract
+  zipProbe: FakeZipProbe
   sql: ReturnType<typeof createNodeSqlEngine>
   boot: BootValues
   /** Raw requests the bridge sent, as `service.method`. */
@@ -232,7 +240,12 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
     setTimeout(() => receive(json), 0)
   }
   const audio = new FakeAudioPort()
+  // Spec 026: the ZIP import's native ports, over the same in-memory disk.
+  const zipExtract = new FakeZipExtract(fs)
+  const zipProbe = new FakeZipProbe(fs)
+  let takePick: (pickId: string) => PickedDocument | undefined = () => undefined
   audio.fileOf = (bookId) => fs.files.get(`books/${bookId}/file`)
+  audio.trackFileOf = (bookId, trackFile) => fs.files.get(`books/${bookId}/tracks/${trackFile}`)
   const dispatcher = createRpcDispatcher({
     allowedOrigin: UI_ORIGIN,
     services: {
@@ -244,6 +257,17 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
         emitProgress: (payload: ImportProgressPayload) => deliver({ v: RPC_VERSION, event: 'importProgress', payload }),
         yieldToEvents: () => new Promise((resolve) => setTimeout(resolve, 0)),
         whenNotOpening: () => gate.whenNotOpening(),
+        exposePicks: (take) => {
+          takePick = take
+        },
+      }),
+      zip: createZipService({
+        fs,
+        extract: zipExtract,
+        probe: zipProbe,
+        takePick: (pickId) => takePick(pickId),
+        newId: testUuid,
+        emitProgress: (payload) => deliver({ v: RPC_VERSION, event: 'zipProgress', payload }),
       }),
       app: createAppService({
         info: { version: '1.0.0', platform: 'android', osVersion: '15' },
@@ -267,9 +291,9 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
       receive = handler
     },
   }
-  const boot: BootValues = { v: 1, platform: 'android', osVersion: '15', appVersion: '1.0.0', baseUrl: null, token: null, devChunks }
+  const boot: BootValues = { v: 1, platform: options.platform ?? 'android', osVersion: '15', appVersion: '1.0.0', baseUrl: null, token: null, devChunks }
   const client = createHostClient(transport, testUuid)
-  const { api, ctx } = createMobileApi({ client, boot, newId: testUuid, autoIndex: false, translation: options.translation })
+  const { api, ctx } = createMobileApi({ client, boot, newId: testUuid, autoIndex: false, translation: options.translation, developmentBuild: options.developmentBuild })
   await prepareMobileStorage(ctx, MOBILE_MIGRATIONS_WITHOUT_FTS)
   return {
     api,
@@ -282,6 +306,8 @@ export async function createFakeHost(options: FakeHostOptions = {}): Promise<Fak
     settle: () => new Promise((resolve) => setTimeout(resolve, 5)),
     gate,
     audio,
+    zipExtract,
+    zipProbe,
   }
 }
 

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { flushReaderBeforeError } from './logic/session/flushBeforeError'
+import { ErrorBoundary } from '../../components/errors/ErrorBoundary'
 import { useParams } from 'react-router-dom'
 import {
   CfiLocation,
@@ -1745,6 +1747,9 @@ export function ReaderScreen() {
         />
       }
       {!rendererMountable ? null : (
+        // Spec 024 (FR-002): a reading surface that fails to draw is replaced by an inline box; the Reader's bars
+        // (Back) stay. The session and pending edits are saved first (FR-016).
+        <ErrorBoundary place="reader.surface" size="inline" onCaught={flushReaderBeforeError} resetKey={bookId}>
         <ReaderZoomViewport
           ref={zoom.zoomViewportRef}
           zoom={zoom.viewZoom}
@@ -2076,6 +2081,7 @@ export function ReaderScreen() {
             />
           )}
         </ReaderZoomViewport>
+        </ErrorBoundary>
       )}
     </ReaderShell>
   )

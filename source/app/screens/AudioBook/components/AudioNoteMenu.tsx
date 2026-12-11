@@ -5,6 +5,7 @@ import { useDismissOnOutsideOrEscape } from '../../Reader/logic'
 import { useNoteMenuStore } from '../logic/audioNoteMenuStore'
 import { useAudioPlayerStore } from '../logic/audioPlayerStore'
 import { useT } from '../../../i18n'
+import { useBackClose } from '../../../hooks/app/useBackClose'
 
 const WIDTH = 264
 const MARGIN = 8
@@ -24,6 +25,7 @@ export function AudioNoteMenu() {
   const open = useNoteMenuStore((s) => s.open)
   const note = useAudioPlayerStore((s) => (open ? s.notes.find((n) => n.id === open.noteId) : undefined))
   const close = useNoteMenuStore((s) => s.close)
+  useBackClose(Boolean(open), close)
   // The note was deleted (from anywhere): nothing left to manage.
   useEffect(() => {
     if (open && !note) close()

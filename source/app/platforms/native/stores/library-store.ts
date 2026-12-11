@@ -6,7 +6,9 @@
  * Mobile-only rules (data-model.md), enforced on every save:
  *   - `id` is a UUID;
  *   - `sha256` is unique, lowercase hex, the same SHA-256 of the file bytes Desktop uses;
- *   - `file_path` is relative, `books/{id}/file`, never absolute (absolute paths change after iOS app updates);
+ *   - `file_path` is relative, `books/{id}/file`, never absolute (absolute paths change after iOS app updates); a
+ *     multi-chapter audiobook (spec 026) instead has `books/{id}/tracks/{chapter-0 file name}`, accepted only by
+ *     `persistImportedAudiobook`, together with its chapter rows;
  *   - `cover_path` is relative, `covers/{id}.png`, or absent;
  *   - `file_format` is `epub`, `pdf`, `txt`, `md` or (spec 022) one of the audio formats of the shared schema;
  *   - `signatureStatus` stays absent (not checked; Mobile never verifies signatures).
@@ -29,6 +31,9 @@ import {
   type BookMetadataJson,
   type LibraryStore,
   type ReadingStateJson,
+  type AudioChapterRecord,
+  isChapterFileName,
+  validateChapterRecords,
 } from '@core'
 import type { SqlDriver, SqlStatement } from '../db/sql-driver'
 
@@ -42,7 +47,7 @@ export type CollectionListItem = libraryCodec.CollectionListItem
 const queryOne = async <Row>(db: SqlDriver, statement: SqlStatement): Promise<Row | undefined> =>
   (await db.query<Row>(statement.sql, statement.params))[0]
 
-/** Spec 022: audiobooks too — one copied file (`books/{id}/file`), never a multi-track book. */
+/** Spec 022: audiobooks too — one copied file (`books/{id}/file`); spec 026 adds multi-chapter audiobooks (`tracks/`). */
 export const MOBILE_BOOK_FORMATS = ['epub', 'pdf', 'txt', 'md', 'mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac', 'ogg', 'opus'] as const
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -57,14 +62,19 @@ export class MobileBookRuleError extends Error {
 
 export const bookFilePath = (id: string) => `books/${id}/file`
 export const bookCoverPath = (id: string) => `covers/${id}.png`
+/** Spec 026: a chapter file of a multi-chapter audiobook (`fileName` = core `chapterFileName`). */
+export const bookTrackPath = (id: string, fileName: string) => `books/${id}/tracks/${fileName}`
 
-export function assertMobileBookRules(book: Book): void {
+/** `chapter0FileName` is set only for a multi-chapter audiobook (spec 026): then `file_path` names chapter 0's file. */
+export function assertMobileBookRules(book: Book, chapter0FileName?: string): void {
   const fail = (rule: string, message: string): never => {
     throw new MobileBookRuleError(rule, message)
   }
   if (!UUID.test(book.id)) fail('id', `Book id must be a UUID, got "${book.id}"`)
   if (!SHA256.test(book.sha256)) fail('sha256', 'sha256 must be 64 lowercase hex characters (SHA-256 of the file bytes)')
-  if (book.filePath !== bookFilePath(book.id)) fail('file_path', `file_path must be "${bookFilePath(book.id)}", relative to app storage`)
+  const expectedPath = chapter0FileName === undefined ? bookFilePath(book.id) : bookTrackPath(book.id, chapter0FileName)
+  if (chapter0FileName !== undefined && !isChapterFileName(chapter0FileName)) fail('file_path', 'Not a chapter file name')
+  if (book.filePath !== expectedPath) fail('file_path', `file_path must be "${expectedPath}", relative to app storage`)
   if (book.coverPath !== undefined && book.coverPath !== bookCoverPath(book.id)) fail('cover_path', `cover_path must be "${bookCoverPath(book.id)}" or absent`)
   if (!(MOBILE_BOOK_FORMATS as readonly string[]).includes(book.format)) fail('file_format', `Mobile stores only ${MOBILE_BOOK_FORMATS.join(', ')}, not ${book.format}`)
   if (book.signature !== undefined) fail('signatureStatus', 'Mobile never checks signatures, so signatureStatus stays absent')
@@ -132,8 +142,49 @@ export class MobileLibraryStore implements LibraryStore {
       q.deleteTxtDocumentOfBook(bookId),
       q.deleteCollectionLinksOfBook(bookId),
       q.deleteBookAuthors(bookId),
+      // Spec 026: a multi-chapter audiobook's chapter rows (none for every other book).
+      q.deleteAudioChaptersOfBook(bookId),
       q.deleteBook(bookId),
     ])
+  }
+
+  /**
+   * Spec 026: a multi-chapter audiobook — book row + authors + every chapter row in ONE transaction (Desktop's
+   * `persistImportedAudiobook`). The chapters must be core `validateChapterRecords`-valid and `file_path` must name
+   * chapter 0's file.
+   */
+  async persistImportedAudiobook(book: Book, chapters: readonly AudioChapterRecord[], authorNames: readonly string[] = []): Promise<void> {
+    const check = validateChapterRecords(book.id, chapters)
+    if (!check.ok) throw new MobileBookRuleError('chapters', check.reason)
+    assertMobileBookRules(book, chapters[0]?.fileName)
+    const statements: SqlStatement[] = [q.insertBook(libraryCodec.bookToRowValues(book))]
+    statements.push(...(await this.authorLinkStatements(book.id, authorNames)))
+    for (const c of chapters) statements.push(q.insertAudioChapter(libraryCodec.audioChapterToValues(c)))
+    await this.db.transaction(statements)
+  }
+
+  /** Spec 026: chapters in playback order; `[]` for every book that is not a multi-chapter audiobook. */
+  async listAudioChapters(bookId: string): Promise<AudioChapterRecord[]> {
+    const rows = await this.db.query<libraryCodec.AudioChapterRow>(q.selectAudioChapters(bookId).sql, q.selectAudioChapters(bookId).params)
+    return rows.map(libraryCodec.audioChapterFromRow)
+  }
+
+  /** Spec 026: one chapter of ONE book (never another book's). */
+  async getAudioChapter(bookId: string, chapterId: string): Promise<AudioChapterRecord | undefined> {
+    const row = await queryOne<libraryCodec.AudioChapterRow>(this.db, q.selectAudioChapter(bookId, chapterId))
+    return row ? libraryCodec.audioChapterFromRow(row) : undefined
+  }
+
+  /** Spec 026: chapter count per multi-chapter audiobook (books without chapters are absent). */
+  async audioChapterCounts(): Promise<Map<string, number>> {
+    const st = q.selectAudioChapterCounts()
+    const rows = await this.db.query<{ book_id: string; n: number }>(st.sql, st.params)
+    return new Map(rows.map((r) => [r.book_id, Number(r.n)]))
+  }
+
+  /** Spec 026: true for a multi-chapter audiobook. */
+  async hasAudioChapters(bookId: string): Promise<boolean> {
+    return (await queryOne(this.db, q.selectHasAudioChapters(bookId))) !== undefined
   }
 
   // --- What Desktop's SqliteLibraryStore offers beyond the port (library:* handlers), with the same meaning. ----

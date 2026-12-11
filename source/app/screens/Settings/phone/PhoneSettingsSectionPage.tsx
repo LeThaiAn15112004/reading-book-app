@@ -5,6 +5,7 @@ import { AboutSettings, AdvancedSettings, AppearanceSettings, PrivacySettings, S
 import type { SettingsSectionId } from '../logic/settingsNavStore'
 import { PhoneSettingsHeader } from './PhoneSettingsHeader'
 import { PhoneStorageSettings } from './PhoneStorageSettings'
+import { PremiumPanel } from '../../Premium/PremiumPanel'
 
 export type PhoneSettingsSectionPageProps = {
   section: { id: SettingsSectionId; labelKey: MessageKey }
@@ -16,6 +17,8 @@ export type PhoneSettingsSectionPageProps = {
 /** The existing content of one phone section, unchanged (FR-004, FR-011). */
 function SectionContent({ id }: { id: SettingsSectionId }) {
   switch (id) {
+    case 'premium':
+      return <PremiumPanel />
     case 'appearance':
       return <AppearanceSettings />
     case 'privacy':

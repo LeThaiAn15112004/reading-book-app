@@ -518,6 +518,14 @@ imports the shared UI's `@app/main` unchanged. **No Desktop file is copied into 
   tool. Every text format through ONE renderer contract `components/reader/renderers/readAloud.ts` (EPUB spine item,
   PDF page, TXT block, Markdown piece; CSS Custom Highlight, nothing stored) — so the computer's Read Aloud also gained
   PDF / TXT / Markdown, EPUB unchanged.
+- **Audiobooks on iPhone (spec 027, `specs/027-ios-audiobooks/`, map in `docs/implementation_plan/ios_audiobooks.md`)**:
+  the `audio-player` and `zip-extract` native modules have an iOS side (AVPlayer + AVAudioSession + Now Playing / remote
+  commands; Compression-framework ZIP extractor) with the SAME JS face as Android (`native/tests/native-module-parity.test.ts`);
+  nothing above the modules branches per platform except availability: `features.iosAudiobooksEnabled` stays `false` in
+  every commit until a physical-iPhone run (gate `tests/config/ios-audiobooks-gate.test.ts`), so an iPhone release build
+  offers no audiobook (audio files / ZIPs refused before any copy); development builds turn it on. Formats per phone
+  platform in core `PHONE_AUDIO_PLAYBACK_STATUS.{android,ios}` (Ogg / Opus `unsupported` on iOS). Swift checks:
+  `npm run ios:native-checks` (Mac only).
 - **Mobile Library (spec 013, `specs/013-mobile-library-screen/`)**: on the Mobile host `LibraryScreen` lazy-loads
   `screens/Library/phone/MobileLibraryHub.tsx` instead of `LibraryHub` (same props, stores and hooks): search header
   with a "+" (Add file), filter chips incl. `recent` (opened books, most recently read first; rules in core

@@ -1,0 +1,65 @@
+/** English texts of area `premium` (spec 025): Readmate Premium — screen, plans, gate sheet, results. */
+export const en = {
+  section: {
+    label: 'Premium',
+    description: 'No ads and more tools for reading',
+  },
+  hero: {
+    title: 'Readmate Premium',
+    lead: 'Read without ads, with more tools for readers who read a lot',
+  },
+  benefits: {
+    noAds: 'No ads',
+    translation: 'On-device translation',
+    transcription: 'Audiobook transcription',
+    pdfAdvancedTools: 'Typewriter, shapes, drawing and PDF attachments',
+    readAloudExtras: 'Sleep timer and Read Aloud up to 3×',
+    miniPlayer: 'Floating mini player',
+    readingStats: 'Reading statistics and reminders',
+  },
+  plans: {
+    groupAria: 'Choose a plan',
+    yearly: 'Yearly',
+    monthly: 'Monthly',
+    perYear: '{price} / year',
+    perMonth: '{price} / month',
+    saving: 'Save {percent}%',
+    cancelAnytime: 'Cancel anytime',
+    loading: 'Loading prices…',
+    unavailable: 'Prices aren’t available right now.',
+    retry: 'Try again',
+  },
+  cta: {
+    subscribeYearly: 'Subscribe yearly',
+    subscribeMonthly: 'Subscribe monthly',
+    working: 'Waiting for the store…',
+    pending: 'Purchase pending',
+  },
+  legal: {
+    autoRenew: 'Renews automatically. Cancel in your store account settings.',
+    restore: 'Restore purchases',
+    terms: 'Terms',
+    privacy: 'Privacy Policy',
+  },
+  status: {
+    premium: 'Premium is active',
+    grace: 'Premium is active, but the last payment failed. Update your payment method in the store.',
+    pending: 'Your purchase is pending. Premium starts once the store confirms it.',
+    renews: 'Renews or ends on {date}',
+    offline: 'Checked offline — the store is asked again when you’re online.',
+    manage: 'Manage subscription',
+  },
+  unavailable: {
+    title: 'Purchases aren’t available here',
+    body: 'Premium can be bought in the App Store, Google Play or Microsoft Store version of Readmate.',
+  },
+  notice: {
+    purchased: 'Welcome to Premium.',
+    pending: 'Purchase pending. Premium starts once the store confirms it.',
+    restored: 'Premium restored.',
+    nothingToRestore: 'No purchase was found for this store account.',
+    error: 'The store couldn’t complete this. Try again.',
+    notAllowed: 'Purchases are turned off on this device.',
+    network: 'Couldn’t reach the store. Check the connection and try again.',
+  },
+} as const

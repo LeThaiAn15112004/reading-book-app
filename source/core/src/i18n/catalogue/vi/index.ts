@@ -22,6 +22,8 @@ import { vi as mainShell } from './main-shell.js'
 import { vi as exportsArea } from './exports.js'
 import { vi as network } from './network.js'
 import { vi as ads } from './ads.js'
+import { vi as premium } from './premium.js'
+import { vi as errors } from './errors.js'
 
 export const VI_CATALOGUE = {
   common: common,
@@ -45,4 +47,6 @@ export const VI_CATALOGUE = {
   exports: exportsArea,
   network: network,
   ads: ads,
+  premium: premium,
+  errors: errors,
 } as const satisfies { readonly [A in keyof EnCatalogue]: AreaShape<EnCatalogue[A]> | PendingArea }

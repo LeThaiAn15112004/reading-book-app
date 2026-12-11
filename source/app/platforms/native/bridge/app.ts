@@ -8,7 +8,18 @@ import type { BridgeContext } from './context'
 import { startSystemBarSync } from '@app/platforms/window-system-bars'
 import { UI_READY_EVENT } from '@app/platforms/ui-ready'
 import { noEvents, notAvailable } from './unavailable'
-import { createStepTimer, parseTimingLine, type StepTimer, type StepTiming } from '@core'
+import {
+  createErrorLog,
+  createStepTimer,
+  formatErrorLogLine,
+  parseCaughtError,
+  parseTimingLine,
+  type StepTimer,
+  type StepTiming,
+} from '@core'
+
+/** Spec 024 (FR-015): the phone keeps its caught errors in memory (200 max) and prints them to logcat; nothing leaves. */
+const phoneErrorLog = createErrorLog()
 
 type Api = Window['api']
 type AppMethods = Pick<
@@ -28,6 +39,8 @@ type AppMethods = Pick<
   | 'getTimingEnabled'
   | 'recordTiming'
   | 'setReaderOpening'
+  | 'reportError'
+  | 'relaunch'
 >
 
 /** Spec 017: DOM event carrying the host's AppState to the Reader's opening store (`{ active: boolean }`). */
@@ -162,6 +175,20 @@ export function createAppGroup(ctx: BridgeContext): AppMethods {
     async recordTiming(line) {
       const timing = parseTimingLine(line)
       return { ok: timing !== null && recordPhoneTimingLine(timing) }
+    },
+    async reportError(input) {
+      const error = parseCaughtError(input)
+      if (!error) return { ok: false }
+      phoneErrorLog.add(error)
+      console.warn(`[readmate-error] ${formatErrorLogLine(error)}`)
+      return { ok: true }
+    },
+    // Spec 024 (FR-021): a fresh start of the interface at the Library. The Reader saved its position when it failed
+    // (and saves again on `pagehide`); the host keeps running, so this is the phone's "restart the app".
+    async relaunch() {
+      window.location.hash = '#/library'
+      window.location.reload()
+      return { ok: true }
     },
     async openExternalLink(url) {
       try {

@@ -1,9 +1,11 @@
 /** Narrow Desktop API exposed to the renderer via contextBridge (`window.api`). */
 
-import type { QueueSnapshot, StepTiming, ZipImportPreview, ZipImportSelection } from '@core'
+import type { CaughtError, QueueSnapshot, StepTiming, ZipImportPreview, ZipImportSelection } from '@core'
 
 /** Spec 016: one developer step timing line (format, size, duration only — see core `perf/step-timing`). */
 export type StepTimingDto = StepTiming
+/** Spec 024: a caught error — where and a short code, never a message, path or user content. */
+export type CaughtErrorDto = CaughtError
 
 /**
  * Spec 016 (FR-006, contracts/import-ipc.md): what a "first page" cover is drawn from, without sending the whole book.
@@ -1223,7 +1225,30 @@ export type ConnectivityFailureKindDto = 'no-response' | 'connection-lost' | 'un
  */
 export type ConnectivityReportResultDto = { ok: boolean; verdict?: 'offline' | 'server_unreachable' }
 
+/** Spec 025 (contracts/purchase-port.md): the purchase DTOs — the same plain shapes as the phone host service. */
+export type {
+  HostBuyResult as PurchaseResultDto,
+  HostOffer as PurchaseOfferDto,
+  HostPurchaseEvidence as PurchaseEvidenceDto,
+} from '../../native/host/purchases-types'
+
 export interface DesktopApi {
+  /**
+   * Spec 025: in-app purchases owned by Main (Mac App Store helper; Microsoft Store later). Optional: absent on builds
+   * that sell nowhere and in the mini-player window; the shared UI then treats purchases as unavailable.
+   */
+  purchases?: {
+    store(): Promise<'apple' | 'microsoft' | null>
+    status(productIds: string[]): Promise<import('../../native/host/purchases-types').HostPurchaseEvidence>
+    offers(productIds: string[]): Promise<
+      { ok: true; offers: import('../../native/host/purchases-types').HostOffer[] } | { ok: false; code: 'UNAVAILABLE' | 'STORE_ERROR' }
+    >
+    buy(productIds: string[], productId: string): Promise<import('../../native/host/purchases-types').HostBuyResult>
+    restore(productIds: string[]): Promise<import('../../native/host/purchases-types').HostBuyResult>
+    manage(): Promise<{ ok: boolean }>
+    /** Subscribes to `purchases:changed`; returns the unsubscribe. */
+    onChanged(handler: () => void): () => void
+  }
   /**
    * Spec 021: the connectivity state owned by Main. Optional: the phone has none (research R13), and the shared UI
    * treats a missing group as online.
@@ -1280,6 +1305,10 @@ export interface DesktopApi {
   recordTiming(line: StepTimingDto): Promise<OkResult>
   /** Spec 016 (FR-015): the book being opened (first page not drawn yet), or null; background work waits for it. */
   setReaderOpening(input: { bookId: string | null }): Promise<OkResult>
+  /** Spec 024: records one caught error in the local log (never sent anywhere); `ok: false` when the input is invalid. */
+  reportError(error: CaughtErrorDto): Promise<OkResult>
+  /** Spec 024 (FR-021): save the reading session, then restart the app. */
+  relaunch(): Promise<OkResult>
   library: {
     listBooks(): Promise<BookSummaryDto[]>
     getBook(id: string): Promise<BookSummaryDto | null>
@@ -1416,6 +1445,11 @@ export interface DesktopApi {
     onProgress(handler: (progress: ZipImportProgressDto) => void): () => void
     /** Fires once a ZIP is picked and inspection starts. Returns unsubscribe. */
     onInspecting(handler: (info: { archiveName: string }) => void): () => void
+    /**
+     * Spec 026 (phone only; Desktop has none): imports the system stopped before they finished, cleaned up at start.
+     * Answered once (then 0).
+     */
+    interruptedImports?(): Promise<number>
   }
   audio: {
     /** Chapters the file declares (`[]` for none / unreadable). Never guessed. */

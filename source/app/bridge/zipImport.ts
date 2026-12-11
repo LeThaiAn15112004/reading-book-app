@@ -14,4 +14,6 @@ export const zipImportApi = {
     api.zipImport.onProgress(handler),
   onInspecting: (handler: Parameters<typeof api.zipImport.onInspecting>[0]) =>
     api.zipImport.onInspecting(handler),
+  /** Spec 026: phone only; 0 on Desktop. */
+  interruptedImports: (): Promise<number> => api.zipImport.interruptedImports?.() ?? Promise.resolve(0),
 }

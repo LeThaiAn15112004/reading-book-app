@@ -383,8 +383,9 @@ export function createAdsService(options: AdsServiceOptions) {
         if (consent.canRequestAds && !initialized) {
           try {
             await sdk.setRequestConfiguration({ maxAdContentRating: 'G', tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })
-            sdk.setAppMuted(true)
             await sdk.initialize()
+            // the native SDK refuses the muted state before initialize() (thrown on its own thread, not here)
+            sdk.setAppMuted(true)
             initialized = true
           } catch {
             // the next prepare tries again

@@ -21,7 +21,7 @@ export {
   thresholdPassed,
 } from './usage-record.js'
 export type { AdUsageRecord } from './usage-record.js'
-export { ENTITLEMENT_ALLOWS, currentEntitlement, entitlementAllows } from './entitlement.js'
+export { ENTITLEMENT_ALLOWS, adsEntitlementFor, entitlementAllows } from './entitlement.js'
 export type { Entitlement, EntitlementAllows } from './entitlement.js'
 export { AD_SLOT_SCREENS, bannerSlotReserved, bannerVisible, isAdSlotScreen } from './banner-visibility.js'
 export type { AdScreen, BannerVisibilityInput } from './banner-visibility.js'

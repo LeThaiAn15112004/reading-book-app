@@ -36,6 +36,9 @@ export const en = {
     bytesOfTotal: '{received} / {total}',
   },
   zip: {
+    /** Spec 026 (phone): an import the system stopped was cleaned up at start; nothing was added. */
+    interrupted: 'An audiobook import did not finish. Nothing was added to your library.',
+    importAgain: 'Import again',
     failedTitle: 'Audiobook ZIP import failed',
     failedHeading: 'This ZIP could not be imported',
     somethingWrong: 'Something went wrong.',

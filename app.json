@@ -14,7 +14,10 @@
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
-        }
+        },
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
@@ -45,6 +48,7 @@
       "./source/app/platforms/native/plugins/with-loopback-cleartext.js",
       "./source/app/platforms/native/plugins/with-short-native-build-dir.js",
       "./source/app/platforms/native/plugins/with-launcher-label.js",
+      "expo-iap",
       "expo-image",
       "expo-status-bar",
       [

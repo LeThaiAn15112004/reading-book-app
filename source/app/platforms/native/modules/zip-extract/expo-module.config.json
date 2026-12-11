@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ZipExtractModule"],
+    "podspecPath": "ZipExtract.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.readmate.zipextract.ZipExtractModule"]
+  }
+}

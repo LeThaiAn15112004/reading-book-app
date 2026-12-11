@@ -31,6 +31,8 @@ export class FakeAudioPort implements AudioPlayerPort {
   readonly calls: string[] = []
   readonly checkpoints = new Map<string, AudioCheckpointEntry>()
   notificationsEnabled = true
+  /** Spec 027 (iOS order): `open` answers "opening" with no duration; `finishOpening()` then sends `ready`. */
+  opensAsync = false
   session: Session | null = null
   private listeners = new Set<(event: AudioNativeEvent) => void>()
   private counter = 0
@@ -43,6 +45,8 @@ export class FakeAudioPort implements AudioPlayerPort {
    * the bytes of `books/{id}/file` or undefined.
    */
   fileOf: ((bookId: string) => Uint8Array | undefined) | null = null
+  /** Spec 026: the bytes of `books/{id}/tracks/{trackFile}` (the fake host points it at its file system). */
+  trackFileOf: ((bookId: string, trackFile: string) => Uint8Array | undefined) | null = null
   /** How long a file found through `fileOf` plays; `null` = it does not play. Scriptable. */
   durationOfFile: (bytes: Uint8Array) => number | null = () => 3600
   /** Called at the start of every probe (tests use it to cancel an import mid-way). */
@@ -95,17 +99,27 @@ export class FakeAudioPort implements AudioPlayerPort {
   }
 
   async open(args: AudioOpenArgs): Promise<AudioOpenResult> {
-    this.calls.push(`open ${args.bookId}`)
-    const duration = this.durationOf(args.bookId)
+    this.calls.push(args.trackFile ? `open ${args.bookId} ${args.trackFile}` : `open ${args.bookId}`)
+    let duration: number | null | undefined
+    if (args.trackFile) {
+      const bytes = this.trackFileOf?.(args.bookId, args.trackFile)
+      duration = bytes ? this.durationOfFile(bytes) : undefined
+    } else {
+      duration = this.durationOf(args.bookId)
+    }
     if (duration === undefined) throw coded('NOT_FOUND', 'No such book file')
     if (duration === null) throw coded('NOT_PLAYABLE', 'The file does not play')
-    if (this.session && this.session.bookId === args.bookId) {
+    if (this.session && this.session.bookId === args.bookId && (this.session.trackFile ?? undefined) === args.trackFile) {
       return { sessionId: this.session.sessionId, durationSeconds: this.session.durationSeconds, attached: true, snapshot: this.snapshot(this.session) }
     }
-    if (this.session) this.endSession('replaced')
+    // Spec 026: another chapter of the loaded book swaps the file on the same native player (no `sessionEnded`).
+    const swap = this.session !== null && this.session.bookId === args.bookId && args.trackFile !== undefined
+    if (swap) this.checkpoint(this.session!)
+    else if (this.session) this.endSession('replaced')
     const s: Session = {
       sessionId: `00000000-0000-4000-9000-${String(++this.counter).padStart(12, '0')}`,
       bookId: args.bookId,
+      trackFile: args.trackFile ?? null,
       state: 'ready',
       positionSeconds: Math.min(args.startSeconds, duration),
       durationSeconds: duration,
@@ -117,6 +131,9 @@ export class FakeAudioPort implements AudioPlayerPort {
       sleep: { kind: 'off' },
     }
     this.session = s
+    if (this.opensAsync) {
+      return { sessionId: s.sessionId, durationSeconds: null, attached: false, snapshot: { ...this.snapshot(s), state: 'opening', durationSeconds: null } }
+    }
     return { sessionId: s.sessionId, durationSeconds: duration, attached: false, snapshot: this.snapshot(s) }
   }
 
@@ -136,13 +153,20 @@ export class FakeAudioPort implements AudioPlayerPort {
       this.sendState(s)
     }
   }
+  /** Spec 027: the item became ready (iOS `readyToPlay`): one `ready` state event at the current position. */
+  finishOpening() {
+    if (this.session) this.sendState(this.session)
+  }
+
   async seek(sessionId: string, seconds: number) {
     this.calls.push(`seek ${seconds}`)
     const s = this.require(sessionId)
     s.positionSeconds = Math.min(seconds, s.durationSeconds ?? seconds)
     if (s.state === 'ended') s.state = 'ready'
     this.checkpoint(s)
-    this.sendState(s)
+    // iOS order: AVPlayer's seek completes after the call returned, so its `state` comes after the reply.
+    if (this.opensAsync) setTimeout(() => this.sendState(s), 0)
+    else this.sendState(s)
   }
   async setRate(sessionId: string, rate: number) {
     this.calls.push(`rate ${rate}`)
@@ -156,6 +180,15 @@ export class FakeAudioPort implements AudioPlayerPort {
     s.volume = volume
     s.muted = muted
   }
+  /** Spec 026: the system's next / previous on a multi-chapter audiobook (only when the session's `trackNav` allows it). */
+  pressTrack(command: 'next' | 'previous'): boolean {
+    const s = this.session
+    const nav = s?.info.trackNav
+    if (!s || !nav || !(command === 'next' ? nav.hasNext : nav.hasPrevious)) return false
+    this.send({ sessionId: s.sessionId, type: 'trackCommand', command })
+    return true
+  }
+
   async setSessionInfo(sessionId: string, info: AudioSessionInfo) {
     this.calls.push('info')
     const s = this.require(sessionId)

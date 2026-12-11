@@ -8,7 +8,8 @@
  * the startup sweep catches anything a killed process left. `duplicate` is a result, not an error, and leaves nothing
  * behind. Metadata is read in the WebView: EPUB through the SDK's OPF reader, an audiobook through `import-audio.ts`
  * (spec 022), everything else from the file name.
- * Covers are not made here: the Library renders one for each book that has none (`generateBookCover.ts`).
+ * An EPUB's own cover image is saved as the book's cover; any other book without one gets a cover drawn by the Library
+ * (`generateBookCover.ts`).
  */
 import { Book, parseDocumentFormat, readEpubImportMetadata, type DocumentFormat } from '@core'
 import { getT } from '@app/i18n'
@@ -16,10 +17,12 @@ import { phoneStepTimer } from './app'
 import { openBookZip } from './ranged-book'
 import type { ImportableExtension, MultiPickResult, PickResult } from '../host/file-service'
 import type { ImportProgressPayload } from '../host/protocol'
-import { bookFilePath } from '../stores/library-store'
+import { bytesToBase64 } from '../host/encoding'
+import { bookCoverPath, bookFilePath } from '../stores/library-store'
 import type { BridgeContext } from './context'
 import { HostCallError } from './host-client'
-import { importAudioFile, isAudioExtension, phoneAudioImportFormats } from './import-audio'
+import { audiobooksOnThisPhone, imageToCoverPng, importAudioFile, isAudioExtension, phoneAudioImportFormats } from './import-audio'
+import type { ZipImportBridge } from './zip-import'
 import { noEvents, notAvailableResult } from './unavailable'
 
 type ImportGroup = Window['api']['import']
@@ -55,6 +58,33 @@ interface Metadata {
   genres: string[]
   description?: string
   pageCount?: number
+  cover?: { bytes: Uint8Array; extension: string }
+}
+
+const COVER_MIME: Readonly<Record<string, string>> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+}
+
+/**
+ * The EPUB's own cover image as the book's cover: drawn as PNG ≤ 4 MB (the audiobook path, `imageToCoverPng`) and
+ * written by the host. False when there is none or it cannot be drawn / written — the Library then draws one.
+ */
+async function writeEpubCover(ctx: BridgeContext, bookId: string, cover: Metadata['cover']): Promise<boolean> {
+  const mime = cover ? COVER_MIME[cover.extension] : undefined
+  if (!cover || !mime) return false
+  const png = await imageToCoverPng(cover.bytes, mime)
+  if (!png) return false
+  try {
+    await ctx.client.call('files', 'writeCover', { bookId, base64: bytesToBase64(png) })
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function readMetadata(ctx: BridgeContext, bookId: string, format: DocumentFormat): Promise<Metadata> {
@@ -62,8 +92,16 @@ async function readMetadata(ctx: BridgeContext, bookId: string, format: Document
   try {
     // Spec 016 (FR-004a): only the archive's index and the container / OPF entries are read, by ranges from the
     // local server — the WebView never receives the whole file during an import. Same parser, same result.
-    const meta = await readEpubImportMetadata(await openBookZip(ctx, bookId), { includeCover: false })
-    return { title: meta.title, authors: meta.authors, genres: meta.genres, description: meta.description, pageCount: meta.pageCount }
+    // The cover image (one more entry, read by ranges like the OPF) becomes the book's cover, as on Desktop.
+    const meta = await readEpubImportMetadata(await openBookZip(ctx, bookId), { includeCover: true })
+    return {
+      title: meta.title,
+      authors: meta.authors,
+      genres: meta.genres,
+      description: meta.description,
+      pageCount: meta.pageCount,
+      cover: meta.cover,
+    }
   } catch (error) {
     // Desktop falls back to the file name too when the OPF cannot be read.
     console.warn('[bridge] EPUB metadata could not be read; using the file name', error)
@@ -75,7 +113,16 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Error && /UNIQUE constraint failed/i.test(error.message)
 }
 
-export function createImportGroup(ctx: BridgeContext): ImportGroup {
+/**
+ * `zipImport` (spec 026): when given, "Add file" also offers `.zip`; a ZIP picked alone is held for `inspectPicked` (the
+ * shared UI then opens the ZIP preview, as on Desktop), a ZIP picked with other files is released (Desktop's "pick it
+ * alone" toast).
+ */
+export type PhoneImportGroup = ImportGroup & {
+  importStaged(input: { stagingId: string; name: string; size: number; extension: ImportableExtension }): Promise<ImportResult>
+}
+
+export function createImportGroup(ctx: BridgeContext, zipImport: Pick<ZipImportBridge, 'holdPickedZip'> | null = null): PhoneImportGroup {
   const listeners = new Set<(progress: ImportProgressDto) => void>()
   let running: { stagingId: string; filename: string; cancelled: boolean; committed: boolean; jobId?: string } | null = null
 
@@ -123,6 +170,11 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
     if (picked.status === 'unsupported') {
       // Spec 022: an AIFF file gets its own reason (the phone never offers it).
       if (/\.aiff?$/i.test(picked.name)) return failure('unsupported_format', getT()('main.messages.import.audioAiff'))
+      // Spec 027 (FR-002): an iPhone build without audiobooks did not offer audio files or ZIPs; say why.
+      const ext = /\.([^.]+)$/.exec(picked.name)?.[1]?.toLowerCase() ?? ''
+      if (!audiobooksOnThisPhone() && (ext === 'zip' || isAudioExtension(ext))) {
+        return failure('unsupported_format', getT()('main.messages.import.audiobooksNotOnThisPhone'))
+      }
       return failure('unsupported_format', getT()('main.messages.import.unsupportedHere', { name: picked.name }))
     }
     return runPicked(picked)
@@ -132,9 +184,11 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
   async function runPicked(
     picked: { pickId: string; name: string; size: number; extension: ImportableExtension },
     jobId?: string,
+    /** Spec 026: a file already in `staging/{id}/file` (one track of an audiobook ZIP): the copy step is skipped. */
+    preStagedId?: string,
   ): Promise<ImportResult> {
     if (running) return failure('save_failed', getT()('main.messages.import.busy'))
-    const stagingId = ctx.newId()
+    const stagingId = preStagedId ?? ctx.newId()
     const job = { stagingId, filename: picked.name, cancelled: false, committed: false, jobId }
     running = job
     emit({ stage: 'importing', filename: picked.name, jobId, step: 'copying', doneBytes: 0, totalBytes: picked.size })
@@ -144,7 +198,7 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
     try {
       // copying
       const copyStartedAt = Date.now()
-      try {
+      if (!preStagedId) try {
         const staged = await ctx.client.call<{ size: number; fallback?: boolean }>('files', 'stage', { pickId: picked.pickId, stagingId }, { timeoutMs: 0 })
         timer.record('import', staged.fallback ? 'copy-fallback' : 'copy', timing, Date.now() - copyStartedAt)
       } catch (error) {
@@ -199,6 +253,7 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
         const detailsMark = timer.start('import', 'details', timing)
         const meta = await readMetadata(ctx, bookId, format)
         detailsMark.end()
+        const hasCover = await writeEpubCover(ctx, bookId, meta.cover)
         const now = new Date().toISOString()
         emit({ stage: 'importing', filename: picked.name, jobId, step: 'saving', doneBytes: 0, totalBytes: null })
         const book = new Book({
@@ -208,6 +263,7 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
           format,
           sha256,
           fileSizeBytes: size,
+          coverPath: hasCover ? bookCoverPath(bookId) : undefined,
           description: meta.description?.trim() || undefined,
           pageCount: meta.pageCount != null && meta.pageCount > 0 ? Math.floor(meta.pageCount) : undefined,
           addedAt: now,
@@ -243,18 +299,27 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
   async function pickFiles(): Promise<Awaited<ReturnType<ImportGroup['pickFiles']>>> {
     let picked: MultiPickResult
     try {
-      picked = await ctx.client.call<MultiPickResult>('files', 'pick', { extensions: mobileImportExtensions(), multiple: true }, { timeoutMs: 0 })
+      const extensions = zipImport ? [...mobileImportExtensions(), 'zip'] : mobileImportExtensions()
+      picked = await ctx.client.call<MultiPickResult>('files', 'pick', { extensions, multiple: true }, { timeoutMs: 0 })
     } catch {
       return { status: 'failed', errorMessage: getT()('main.messages.import.pickerFailed') }
     }
     if (picked.status === 'cancelled') return { status: 'cancelled' }
+    // Spec 026: a ZIP alone goes to the preview (its pick held for `inspectPicked`); with other files it is released.
+    const zips = picked.items.filter((item) => item.extension === 'zip')
+    if (zipImport && zips.length > 0) {
+      if (picked.items.length === 1) zipImport.holdPickedZip(zips[0]!.pickId)
+      else void ctx.client.call('files', 'releasePicks', { pickIds: zips.map((z) => z.pickId) }).catch(() => undefined)
+    }
     return {
       status: 'picked',
       notAdded: picked.notAdded,
       items: picked.items.map((item) =>
-        item.extension
-          ? { pickId: item.pickId, name: item.name, sizeBytes: item.size, kind: 'book' as const, format: item.extension }
-          : { pickId: '', name: item.name, sizeBytes: item.size, kind: 'unsupported' as const },
+        item.extension === 'zip'
+          ? { pickId: '', name: item.name, sizeBytes: item.size, kind: 'zip' as const }
+          : item.extension
+            ? { pickId: item.pickId, name: item.name, sizeBytes: item.size, kind: 'book' as const, format: item.extension }
+            : { pickId: '', name: item.name, sizeBytes: item.size, kind: 'unsupported' as const },
       ),
     }
   }
@@ -279,6 +344,12 @@ export function createImportGroup(ctx: BridgeContext): ImportGroup {
     fromFile,
     pickFiles,
     runJob,
+    /**
+     * Spec 026 (FR-019): ONE selected track of an audiobook ZIP, already unpacked into `staging/{stagingId}/file`, goes
+     * through the ordinary single-file import from the fingerprint on (duplicates, details, cover, one row).
+     */
+    importStaged: (input: { stagingId: string; name: string; size: number; extension: ImportableExtension }) =>
+      runPicked({ pickId: '', name: input.name, size: input.size, extension: input.extension }, undefined, input.stagingId),
     /** Spec 017 (US4): the host forgets these picks (`import-picks.json`). */
     async releasePicks(input) {
       const pickIds = Array.isArray(input?.pickIds) ? input.pickIds.filter((id): id is string => typeof id === 'string') : []

@@ -31,6 +31,8 @@ class AudioPlayerException(val code: String, message: String) : Exception(messag
 /** What `audio.open` carries, already validated by the host. */
 data class OpenOptions(
   val bookId: String,
+  /** Spec 026: a chapter file of a multi-chapter audiobook (validated basename); null = `books/{id}/file`. */
+  val trackFile: String? = null,
   val startSeconds: Double,
   val playbackRate: Double,
   val volume: Double,
@@ -78,6 +80,7 @@ object AudioPlayerController {
   private class Session(
     val sessionId: String,
     val bookId: String,
+    val trackFile: String?,
     var skipBackSeconds: Double,
     var skipForwardSeconds: Double,
     var title: String,
@@ -89,6 +92,9 @@ object AudioPlayerController {
     var labels: Map<String, String>,
     var prepared: Boolean = false,
     var failed: Boolean = false,
+    /** Spec 026: whether the WebView has a chapter file before / after this one (system next / previous). */
+    var hasPreviousTrack: Boolean = false,
+    var hasNextTrack: Boolean = false,
   )
 
   // ---- requests (main thread) ----
@@ -97,11 +103,17 @@ object AudioPlayerController {
     val app = ctx.applicationContext
     context = app
     val current = session
-    if (current != null && current.bookId == options.bookId) {
+    if (current != null && current.bookId == options.bookId && current.trackFile == options.trackFile) {
       return mapOf("sessionId" to current.sessionId, "durationSeconds" to durationSeconds(), "attached" to true, "snapshot" to snapshot())
     }
-    val file = bookFile(app, options.bookId)
+    val file = if (options.trackFile != null) trackFile(app, options.bookId, options.trackFile) else bookFile(app, options.bookId)
     if (!file.isFile) throw AudioPlayerException("NOT_FOUND", "The book's audio file is missing")
+    // Spec 026: another chapter of the book already loaded — swap the file on the SAME player and media session (no
+    // release, no service restart: the chapter-to-chapter gap was ≈ 5 s on an emulator when everything was rebuilt).
+    val exoNow = player
+    if (current != null && exoNow != null && current.bookId == options.bookId && options.trackFile != null) {
+      return swapTrack(app, exoNow, current, options, file)
+    }
     if (current != null) endSession("replaced")
 
     checkpoint = CheckpointWriter(File(app.filesDir, CheckpointWriter.FILE_NAME))
@@ -109,6 +121,7 @@ object AudioPlayerController {
     val next = Session(
       sessionId = UUID.randomUUID().toString(),
       bookId = options.bookId,
+      trackFile = options.trackFile,
       skipBackSeconds = options.skipBackSeconds,
       skipForwardSeconds = options.skipForwardSeconds,
       title = options.title,
@@ -134,6 +147,7 @@ object AudioPlayerController {
       skipBackSeconds = { session?.skipBackSeconds ?: 15.0 },
       skipForwardSeconds = { session?.skipForwardSeconds ?: 30.0 },
       onSystemStop = { handler.post { endSession("dismissed") } },
+      trackCommand = { command -> trackCommand(command) },
     )
     val builder = MediaSession.Builder(app, forwarding).setId("readmate-audio-${next.sessionId}")
     launchIntent(app)?.let { builder.setSessionActivity(it) }
@@ -142,6 +156,39 @@ object AudioPlayerController {
     mediaSession = media
     startService(app, media)
     lastEmitted = null
+    return mapOf("sessionId" to next.sessionId, "durationSeconds" to null, "attached" to false, "snapshot" to snapshot())
+  }
+
+  /**
+   * Spec 026: a new session (new id — the previous element's late events and its `close` no longer match) on the same
+   * ExoPlayer and MediaSession, playing [file] from `startSeconds`. Labels, skip lengths, volume and the service carry over.
+   */
+  private fun swapTrack(app: Context, exo: ExoPlayer, current: Session, options: OpenOptions, file: File): Map<String, Any?> {
+    writeCheckpoint()
+    sleep.cancel()
+    val next = Session(
+      sessionId = UUID.randomUUID().toString(),
+      bookId = options.bookId,
+      trackFile = options.trackFile,
+      skipBackSeconds = options.skipBackSeconds,
+      skipForwardSeconds = options.skipForwardSeconds,
+      title = options.title.ifEmpty { current.title },
+      author = options.author ?: current.author,
+      hasCover = options.hasCover || current.hasCover,
+      chapters = options.chapters,
+      volume = options.volume,
+      muted = options.muted,
+      labels = current.labels,
+    )
+    session = next
+    lastEmitted = null
+    exo.setPlaybackParameters(PlaybackParameters(options.playbackRate.toFloat(), 1f))
+    exo.volume = if (options.muted) 0f else options.volume.toFloat()
+    lastChapterTitle = SkipMapping.chapterTitleAt(next.chapters, options.startSeconds)
+    exo.setMediaItem(mediaItem(app, next, file, lastChapterTitle), (options.startSeconds * 1000).toLong())
+    exo.prepare()
+    exo.playWhenReady = false
+    mediaSession?.setMediaButtonPreferences(buttons(next))
     return mapOf("sessionId" to next.sessionId, "durationSeconds" to null, "attached" to false, "snapshot" to snapshot())
   }
 
@@ -185,6 +232,10 @@ object AudioPlayerController {
       s.hasCover = m["hasCover"] as? Boolean ?: s.hasCover
     }
     (info["chapters"] as? List<*>)?.let { s.chapters = parseChapters(it) }
+    (info["trackNav"] as? Map<*, *>)?.let { nav ->
+      s.hasPreviousTrack = nav["hasPrevious"] as? Boolean ?: false
+      s.hasNextTrack = nav["hasNext"] as? Boolean ?: false
+    }
     (info["labels"] as? Map<*, *>)?.let { m ->
       s.labels = m.entries.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }.toMap()
     }
@@ -316,7 +367,7 @@ object AudioPlayerController {
       }
       val position = positionSeconds()
       if (isForeground()) emit("time", mapOf("positionSeconds" to position))
-      checkpoint?.onTick(s.bookId, position, durationSeconds(), exo.playbackParameters.speed.toDouble())
+      checkpoint?.onTick(s.bookId, position, durationSeconds(), exo.playbackParameters.speed.toDouble(), s.trackFile)
       refreshMetadata(force = false)
       if (sleep.check(position)) {
         exo.pause()
@@ -349,7 +400,7 @@ object AudioPlayerController {
   private fun writeCheckpoint() {
     val s = session ?: return
     val exo = player ?: return
-    checkpoint?.writeNow(s.bookId, positionSeconds(), durationSeconds(), exo.playbackParameters.speed.toDouble())
+    checkpoint?.writeNow(s.bookId, positionSeconds(), durationSeconds(), exo.playbackParameters.speed.toDouble(), s.trackFile)
   }
 
   private fun requirePlayer(sessionId: String): ExoPlayer {
@@ -380,6 +431,7 @@ object AudioPlayerController {
     return mapOf(
       "sessionId" to s.sessionId,
       "bookId" to s.bookId,
+      "trackFile" to s.trackFile,
       "state" to stateName(),
       "positionSeconds" to positionSeconds(),
       "durationSeconds" to durationSeconds(),
@@ -488,6 +540,31 @@ object AudioPlayerController {
   private fun launchIntent(ctx: Context): PendingIntent? {
     val intent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return null
     return PendingIntent.getActivity(ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+
+  /**
+   * Spec 026: system next / previous on a multi-chapter audiobook become a `trackCommand` event; the WebView's player
+   * store switches the chapter (one session per chapter file). False when there is no chapter in that direction.
+   */
+  private fun trackCommand(command: String): Boolean {
+    val s = session ?: return false
+    val available = if (command == "next") s.hasNextTrack else s.hasPreviousTrack
+    if (!available) return false
+    writeCheckpoint()
+    emit("trackCommand", mapOf("command" to command))
+    return true
+  }
+
+  /**
+   * Spec 026: `{filesDir}/books/{id}/tracks/{name}` — `name` must be a chapter basename and the resolved file must stay
+   * inside that folder; anything else is `NOT_FOUND`.
+   */
+  fun trackFile(ctx: Context, bookId: String, name: String): File {
+    val folder = File(File(File(ctx.applicationContext.filesDir, "books"), bookId), "tracks")
+    if (!CheckpointWriter.TRACK_FILE.matches(name)) throw AudioPlayerException("NOT_FOUND", "Not a chapter file")
+    val file = File(folder, name)
+    if (file.canonicalFile.parentFile != folder.canonicalFile) throw AudioPlayerException("NOT_FOUND", "Not a chapter file")
+    return file
   }
 
   fun bookFile(ctx: Context, bookId: String): File = File(File(File(ctx.applicationContext.filesDir, "books"), bookId), "file")

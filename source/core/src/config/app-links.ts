@@ -5,6 +5,9 @@
 
 export const PRIVACY_POLICY_URL = 'https://lethaian15112004.github.io/reading-book-app-privacy-policy/'
 
+/** Spec 025 FR-018: the subscription terms — Apple's standard licence agreement (the app has no own EULA yet). */
+export const TERMS_OF_USE_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'
+
 /** Package id `com.anle.readmate` (app.json `android.package`). */
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.anle.readmate'
 

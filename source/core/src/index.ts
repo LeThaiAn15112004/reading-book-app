@@ -126,6 +126,8 @@ export * from './attachments/index.js'
 export * from './transcription/index.js'
 // Phone ads (spec 023): pure rules
 export * from './ads/index.js'
+// Readmate Premium (spec 025): pure rules
+export * from './premium/index.js'
 
 // Reference adapters
 export {
@@ -145,3 +147,6 @@ export * from './settings/index.js'
 export * from './perf/step-timing.js'
 // Ranged ZIP reader (spec 016): an ArchiveReader that reads only the requested entries
 export * from './zip/ranged-zip.js'
+export * from './zip/zip-directory.js'
+// Global error handling (spec 024): pure rules
+export * from './errors/index.js'

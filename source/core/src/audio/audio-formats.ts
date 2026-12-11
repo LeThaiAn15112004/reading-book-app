@@ -71,35 +71,55 @@ export const AUDIO_FORMAT_KEYS: readonly string[] = Object.keys(AUDIO_FORMATS).f
 )
 
 /**
- * Spec 022 (research R8): whether a format has been shown to play on the PHONE's native player (Media3), separate from the
- * Desktop Chromium status above. `verified` only after a real encoder-made file imported, played, paused, resumed and
- * seeked through the native player on both reference phones (device task T078); every format starts `pending`. AIFF is
- * not in it: the acceptance table refuses it on both hosts.
+ * Spec 022 (research R8): whether a format has been shown to play on the PHONE's native player, separate from the
+ * Desktop Chromium status above — and, since spec 027 (research R6), per phone platform, because the two players decode
+ * different formats. `verified` only after a real encoder-made file imported, played, paused, resumed and seeked through
+ * the native player on that platform; `pending` until then; `unsupported` = that platform's player cannot decode it (the
+ * import refuses it, even in development builds). Android = Media3 (spec 022 device task T078); iOS = AVFoundation, which
+ * has no Ogg container support. AIFF is not in it: the acceptance table refuses it on every host.
  */
-export type PhoneAudioPlaybackStatus = 'verified' | 'pending'
+export type PhonePlatform = 'android' | 'ios'
 
-export const PHONE_AUDIO_PLAYBACK_STATUS: Readonly<Record<string, PhoneAudioPlaybackStatus>> = {
-  mp3: 'pending',
-  m4a: 'pending',
-  m4b: 'pending',
-  aac: 'pending',
-  wav: 'pending',
-  flac: 'pending',
-  ogg: 'pending',
-  opus: 'pending',
+export type PhoneAudioPlaybackStatus = 'verified' | 'pending' | 'unsupported'
+
+export const PHONE_AUDIO_PLAYBACK_STATUS: Readonly<Record<PhonePlatform, Readonly<Record<string, PhoneAudioPlaybackStatus>>>> = {
+  android: {
+    mp3: 'pending',
+    m4a: 'pending',
+    m4b: 'pending',
+    aac: 'pending',
+    wav: 'pending',
+    flac: 'pending',
+    ogg: 'pending',
+    opus: 'pending',
+  },
+  ios: {
+    mp3: 'pending',
+    m4a: 'pending',
+    m4b: 'pending',
+    aac: 'pending',
+    wav: 'pending',
+    flac: 'pending',
+    ogg: 'unsupported',
+    opus: 'unsupported',
+  },
 }
 
-export function phoneAudioPlaybackStatus(format: string | null | undefined): PhoneAudioPlaybackStatus | undefined {
-  return typeof format === 'string' && has(PHONE_AUDIO_PLAYBACK_STATUS, format) ? PHONE_AUDIO_PLAYBACK_STATUS[format] : undefined
+export function phoneAudioPlaybackStatus(
+  format: string | null | undefined,
+  platform: PhonePlatform,
+): PhoneAudioPlaybackStatus | undefined {
+  const table = PHONE_AUDIO_PLAYBACK_STATUS[platform]
+  return typeof format === 'string' && has(table, format) ? table[format] : undefined
 }
 
 /**
- * The audio formats the phone offers at import: `verified` ones; with `allowPending` (development builds only, so the
- * device verification can import real files) also `pending` ones. Never AIFF.
+ * The audio formats a phone offers at import: `verified` ones; with `allowPending` (development builds only, so the
+ * device verification can import real files) also `pending` ones. Never `unsupported`, never AIFF.
  */
-export function phoneImportableAudioFormats(options: { allowPending: boolean }): string[] {
+export function phoneImportableAudioFormats(options: { allowPending: boolean; platform: PhonePlatform }): string[] {
   return AUDIO_FORMAT_KEYS.filter((k) => {
-    const status = phoneAudioPlaybackStatus(k)
+    const status = phoneAudioPlaybackStatus(k, options.platform)
     return status === 'verified' || (options.allowPending && status === 'pending')
   })
 }

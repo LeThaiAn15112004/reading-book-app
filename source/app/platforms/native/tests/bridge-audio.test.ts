@@ -1,7 +1,7 @@
 /**
  * Spec 022 T027: the phone `audio` bridge group and the ranged details reader (research R2) — only the requested ranges
  * are read (an MP3's ID3 header; an M4B's `moov` at the END, never the whole file), chapters mapped through core
- * `mapParsedChapters`, `[]` without marks; `getTracks` → `[]`; what the phone does not have still answers
+ * `mapParsedChapters`, `[]` without marks; `getTracks` → `[]` for a single-file book (multi-chapter books: `multi-chapter-audiobook.test.ts`); what the phone does not have still answers
  * `NOT_AVAILABLE_ON_PLATFORM`.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -113,13 +113,12 @@ describe('phone audio bridge group', () => {
     expect(await host.api.audio.getChapters('not-a-uuid')).toEqual({ ok: false, chapters: [] })
   })
 
-  it('getTracks is [] (no multi-track books on the phone)', async () => {
+  it('getTracks is [] for a book without chapter rows', async () => {
     expect(await host.api.audio.getTracks(testUuid())).toEqual({ ok: true, tracks: [] })
   })
 
   it('what the phone does not have still answers NOT_AVAILABLE_ON_PLATFORM', async () => {
-    await expect(host.api.library.removeAudiobook(testUuid())).rejects.toMatchObject({ code: 'NOT_AVAILABLE_ON_PLATFORM' })
-    await expect(host.api.zipImport.cancelImport()).rejects.toMatchObject({ code: 'NOT_AVAILABLE_ON_PLATFORM' })
+    await expect(host.api.attachments.list({} as never)).rejects.toMatchObject({ code: 'NOT_AVAILABLE_ON_PLATFORM' })
     await expect(host.api.transcription.start({} as never)).rejects.toMatchObject({ code: 'NOT_AVAILABLE_ON_PLATFORM' })
     await expect(host.api.miniPlayer.open()).rejects.toMatchObject({ code: 'NOT_AVAILABLE_ON_PLATFORM' })
   })

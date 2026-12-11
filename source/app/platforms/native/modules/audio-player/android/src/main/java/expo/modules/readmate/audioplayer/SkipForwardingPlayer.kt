@@ -16,6 +16,11 @@ class SkipForwardingPlayer(
   private val skipBackSeconds: () -> Double,
   private val skipForwardSeconds: () -> Double,
   private val onSystemStop: () -> Unit,
+  /**
+   * Spec 026: next / previous CHAPTER FILE of a multi-chapter audiobook. True when the command was taken (the WebView
+   * switches the track); false keeps the skip behaviour (single-file book, or no chapter in that direction).
+   */
+  private val trackCommand: (String) -> Boolean = { false },
 ) : ForwardingPlayer(player) {
 
   private fun durationOrNull(): Long? = duration.takeIf { it != C.TIME_UNSET && it > 0 }
@@ -29,10 +34,10 @@ class SkipForwardingPlayer(
     }
   }
 
-  override fun seekToNext() = skip(SkipMapping.actionFor("next"))
-  override fun seekToNextMediaItem() = skip(SkipMapping.actionFor("nextMediaItem"))
-  override fun seekToPrevious() = skip(SkipMapping.actionFor("previous"))
-  override fun seekToPreviousMediaItem() = skip(SkipMapping.actionFor("previousMediaItem"))
+  override fun seekToNext() { if (!trackCommand("next")) skip(SkipMapping.actionFor("next")) }
+  override fun seekToNextMediaItem() { if (!trackCommand("next")) skip(SkipMapping.actionFor("nextMediaItem")) }
+  override fun seekToPrevious() { if (!trackCommand("previous")) skip(SkipMapping.actionFor("previous")) }
+  override fun seekToPreviousMediaItem() { if (!trackCommand("previous")) skip(SkipMapping.actionFor("previousMediaItem")) }
   override fun seekForward() = skip(SkipMapping.actionFor("seekForward"))
   override fun seekBack() = skip(SkipMapping.actionFor("seekBack"))
   override fun getSeekBackIncrement(): Long = (skipBackSeconds() * 1000).toLong()

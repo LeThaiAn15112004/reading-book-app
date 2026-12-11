@@ -473,6 +473,15 @@ export const useAudioPlayerStore = create<AudioPlayerState>()((set, get) => {
     const el = createAudioElement()
     el.preload = 'metadata'
     audio = el
+    // Spec 026 (phone only; Desktop's element has neither): the system's next / previous follow this track's neighbours.
+    el.setTrackNav?.({ hasPrevious: index > 0, hasNext: index < tracks.length - 1 })
+    if ('onTrackCommand' in el) {
+      el.onTrackCommand = (command) => {
+        if (el !== audio) return
+        if (command === 'next') get().nextChapter()
+        else get().previousChapter()
+      }
+    }
     const rate = clampPlaybackRate(get().playbackRate)
     el.defaultPlaybackRate = rate
     el.playbackRate = rate

@@ -54,6 +54,22 @@ export const appApi = {
       // timing is best effort
     }
   },
+  /** Spec 024: one caught error → the host's local log (never sent anywhere). Never throws. */
+  reportError: async (error: Parameters<typeof api.reportError>[0]): Promise<void> => {
+    try {
+      await api.reportError(error)
+    } catch {
+      // logging is best effort
+    }
+  },
+  /** Spec 024 (FR-021): "Restart the app" — the host saves the session, then restarts. Never throws. */
+  relaunch: async (): Promise<void> => {
+    try {
+      await api.relaunch()
+    } catch {
+      // nothing else to do: the error page stays
+    }
+  },
 }
 
 export type SnapshotRegion = Parameters<typeof api.captureSnapshot>[0]

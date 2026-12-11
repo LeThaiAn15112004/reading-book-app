@@ -1,4 +1,5 @@
 import { Paths } from 'expo-file-system'
+import { Platform } from 'react-native'
 
 type LocalServerModule = NonNullable<typeof import('../modules/local-server').default>
 
@@ -32,8 +33,18 @@ export function isLocalServerAvailable(): boolean {
   return optionalLocalServer() !== null
 }
 
+/**
+ * `npm run ios` (development only): the Mac's `web-dist/` folder, rebuilt by `vite build --watch`. The iOS Simulator
+ * reads the Mac's files, so the local server serves the UI from there; a device or a release build ignores it.
+ */
+export const DEV_UI_DIR: string | null =
+  __DEV__ && Platform.OS === 'ios' ? (process.env.EXPO_PUBLIC_DEV_UI_DIR ?? null) || null : null
+
 export async function startLocalServer(): Promise<LocalServerInfo> {
-  return localServer().start(LOCAL_SERVER_PORT, Paths.document.uri)
+  const server = localServer()
+  return DEV_UI_DIR
+    ? server.start(LOCAL_SERVER_PORT, Paths.document.uri, DEV_UI_DIR)
+    : server.start(LOCAL_SERVER_PORT, Paths.document.uri)
 }
 
 export function isLocalServerRunning(): boolean {

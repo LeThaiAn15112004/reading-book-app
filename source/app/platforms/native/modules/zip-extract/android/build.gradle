@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.anle.readmate'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.readmate.zipextract"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+}
+
+// Spec 026: java.util.zip (Inflater, CRC32) and MessageDigest come with Android; no package is added.
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+}

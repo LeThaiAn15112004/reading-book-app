@@ -11,6 +11,7 @@ import type {
   NativeSessionEndReason,
   NativeSessionInfo,
   NativeSleepOption,
+  NativeTrackNav,
 } from '../../audioElement-types'
 import type { AudioNativeEvent, AudioOpenResult, AudioSessionSnapshot, AudioStateResult } from '../host/audio-service'
 import type { HostClient } from './host-client'
@@ -26,19 +27,48 @@ let host: HostClient | null = null
 let sharedInfo: NativeSessionInfo = {}
 const live = new Set<NativeAudioElement>()
 
+/**
+ * Spec 026: the chapter file of one chapter of a multi-chapter audiobook (`book_audio_chapters.file_name`), or null when
+ * the book has no such chapter. Installed by `createMobileApi`; the file name never leaves the bridge / host.
+ */
+export type NativeTrackFileResolver = (bookId: string, trackId: string) => Promise<string | null>
+let trackFileOf: NativeTrackFileResolver | null = null
+
 /** Installed by `createMobileApi` (one host client per page load). */
-export function setNativeAudioHost(client: HostClient | null): void {
+export function setNativeAudioHost(client: HostClient | null, resolveTrackFile: NativeTrackFileResolver | null = null): void {
   host = client
+  trackFileOf = resolveTrackFile
 }
 
-export function nativeAudioSource(bookId: string): string {
-  return `${SOURCE_PREFIX}${bookId}`
+export function nativeAudioSource(bookId: string, trackId?: string): string {
+  if (trackId === undefined) return `${SOURCE_PREFIX}${bookId}`
+  if (!UUID.test(trackId)) throw new Error('Not a chapter id')
+  return `${SOURCE_PREFIX}${bookId}/${trackId}`
 }
 
-function bookIdOf(src: string): string | null {
+/** `{ bookId }` or `{ bookId, trackId }` (spec 026), or null for anything else. */
+function sourceOf(src: string): { bookId: string; trackId?: string } | null {
   if (!src.startsWith(SOURCE_PREFIX)) return null
-  const id = src.slice(SOURCE_PREFIX.length)
-  return UUID.test(id) ? id.toLowerCase() : null
+  const [bookId, trackId, ...rest] = src.slice(SOURCE_PREFIX.length).split('/')
+  if (rest.length || !bookId || !UUID.test(bookId)) return null
+  if (trackId === undefined) return { bookId: bookId.toLowerCase() }
+  return UUID.test(trackId) ? { bookId: bookId.toLowerCase(), trackId: trackId.toLowerCase() } : null
+}
+
+/**
+ * Spec 026: a retired element's native `close` waits this long. When the next element opens ANOTHER CHAPTER of the same book
+ * meanwhile, the close is dropped: the native player swaps the file on the same session (no teardown). Any other case
+ * (leaving the book, another book) closes as before, just later.
+ */
+export const DEFERRED_CLOSE_MS = 400
+let pendingClose: { sessionId: string; bookId: string; timer: ReturnType<typeof setTimeout> } | null = null
+
+function flushPendingClose(): void {
+  const pending = pendingClose
+  if (!pending) return
+  pendingClose = null
+  clearTimeout(pending.timer)
+  if (host) void host.call('audio', 'close', { sessionId: pending.sessionId }).catch(() => undefined)
 }
 
 /** Merge into the shared session info and send it to the open session (used by `phoneMediaSession`). */
@@ -51,6 +81,8 @@ export function setNativeSessionInfo(info: NativeSessionInfo): void {
 export function resetNativeAudioForTests(): void {
   sharedInfo = {}
   live.clear()
+  if (pendingClose) clearTimeout(pendingClose.timer)
+  pendingClose = null
 }
 
 function abortError(): Error {
@@ -62,11 +94,16 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
   defaultPlaybackRate = 1
   onSleepFired: ((positionSeconds: number) => void) | null = null
   onSessionEnded: ((reason: NativeSessionEndReason) => void) | null = null
+  onTrackCommand: ((command: 'next' | 'previous') => void) | null = null
   /** The native failure code of the last `error` (diagnostics only). */
   nativeErrorCode: string | null = null
 
   private _src = ''
   private bookId: string | null = null
+  /** Spec 026: opened by `readmate-audio:{bookId}/{trackId}` (one chapter of a multi-chapter audiobook). */
+  private isTrackSource = false
+  /** Spec 026: this element's chapter neighbours; per element, never shared with another book's session. */
+  private trackNav: NativeTrackNav | null = null
   private sessionId: string | null = null
   private closed = false
   private opened = false
@@ -93,11 +130,12 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
   }
   set src(value: string) {
     this._src = value
-    const bookId = bookIdOf(value)
-    if (!bookId || this.opened || this.closed) return
-    this.bookId = bookId
+    const source = sourceOf(value)
+    if (!source || this.opened || this.closed) return
+    this.bookId = source.bookId
+    this.isTrackSource = source.trackId !== undefined
     this.opened = true
-    void this.open(bookId)
+    void this.open(source.bookId, source.trackId)
   }
 
   get currentTime(): number {
@@ -212,6 +250,12 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
     setNativeSessionInfo(info)
   }
 
+  setTrackNav(nav: NativeTrackNav): void {
+    this.trackNav = { hasPrevious: nav.hasPrevious, hasNext: nav.hasNext }
+    if (!this.sessionId || this.closed) return
+    void this.send('setSessionInfo', { sessionId: this.sessionId, trackNav: this.trackNav }).catch(() => undefined)
+  }
+
   /** Sends part of the session info to the open session (called by `setNativeSessionInfo`). */
   pushSessionInfo(info: NativeSessionInfo): void {
     if (!this.sessionId || this.closed) return
@@ -258,13 +302,34 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
     void this.send('setVolume', { sessionId: this.sessionId, volume: this._volume, muted: this._muted }).catch(() => undefined)
   }
 
-  private async open(bookId: string): Promise<void> {
+  private async open(bookId: string, trackId?: string): Promise<void> {
     let client: HostClient
     try {
       client = this.client()
     } catch {
       this.failWith('NOT_AVAILABLE_ON_PLATFORM')
       return
+    }
+    // Spec 026: the next chapter of the same book takes over the native session (it swaps the file) — the retired
+    // element's deferred close is dropped. Anything else closes the previous session first, as before.
+    if (pendingClose) {
+      if (trackId !== undefined && pendingClose.bookId === bookId) {
+        clearTimeout(pendingClose.timer)
+        pendingClose = null
+      } else {
+        flushPendingClose()
+      }
+    }
+    // Spec 026: one chapter of a multi-chapter audiobook is opened by its file name, looked up here (never sent by the UI).
+    let trackFile: string | undefined
+    if (trackId !== undefined) {
+      const resolved = trackFileOf ? await trackFileOf(bookId, trackId).catch(() => null) : null
+      if (this.closed) return
+      if (!resolved) {
+        this.failWith('NOT_FOUND')
+        return
+      }
+      trackFile = resolved
     }
     live.add(this)
     this.unsubscribe.push(
@@ -278,6 +343,7 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
     try {
       result = await this.send<AudioOpenResult>('open', {
         bookId,
+        ...(trackFile !== undefined ? { trackFile } : {}),
         startSeconds: 0,
         playbackRate: this.rate,
         volume: this._volume,
@@ -298,6 +364,7 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
     }
     this.sessionId = result.sessionId
     if (info.labels) this.pushSessionInfo({ labels: info.labels })
+    if (this.trackNav) void this.send('setSessionInfo', { sessionId: this.sessionId, trackNav: this.trackNav }).catch(() => undefined)
     const snap = result.snapshot
     if (result.attached) {
       // The native player already holds this book (a WebView reload, research R11): adopt it, nothing restarts.
@@ -363,7 +430,11 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
     switch (event.type) {
       case 'state': {
         if (event.state === 'opening') return
-        if (!this.metadataLoaded) {
+        // Spec 027: the first metadata fires `loadedmetadata`, whose listener (the store's restore) may seek. The
+        // position of THIS event is older than that seek and must not overwrite it (iOS answers `open` with
+        // "opening" and sends `ready` later; the seek's own `state` arrives after its `seeked`).
+        const firstMetadata = !this.metadataLoaded
+        if (firstMetadata) {
           this.setPosition(event.positionSeconds)
           this.loadMetadata(event.durationSeconds, false)
         } else if ((event.durationSeconds ?? Number.NaN) !== this._duration && !(event.durationSeconds === null && Number.isNaN(this._duration))) {
@@ -374,7 +445,7 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
           this.rate = event.playbackRate
           this.fire('ratechange')
         }
-        this.setPosition(event.positionSeconds)
+        if (!firstMetadata) this.setPosition(event.positionSeconds)
         if (event.buffering !== this.buffering) {
           this.buffering = event.buffering
           this.fire(event.buffering ? 'waiting' : 'canplay')
@@ -403,6 +474,9 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
         return
       case 'sessionEnded':
         this.endedNatively(event.reason)
+        return
+      case 'trackCommand':
+        this.onTrackCommand?.(event.command)
         return
     }
   }
@@ -458,6 +532,14 @@ export class NativeAudioElement extends EventTarget implements AudioElementLike 
     this.unsubscribe = []
     const sessionId = this.sessionId
     this.playing = false
-    if (closeNatively && sessionId && host) void host.call('audio', 'close', { sessionId }).catch(() => undefined)
+    if (!closeNatively || !sessionId || !host) return
+    // Spec 026: a chapter of a multi-chapter audiobook closes a little later (see DEFERRED_CLOSE_MS); everything else now.
+    if (this.isTrackSource) {
+      flushPendingClose()
+      const bookId = this.bookId as string
+      pendingClose = { sessionId, bookId, timer: setTimeout(flushPendingClose, DEFERRED_CLOSE_MS) }
+      return
+    }
+    void host.call('audio', 'close', { sessionId }).catch(() => undefined)
   }
 }

@@ -3,6 +3,8 @@
 @import "./styles/appearance.css";
 @import "./styles/phone.css";
 @import "./styles/import-queue.css";
+@import "./styles/errors.css";
+@import "./styles/premium.css";
 
 /* Design tokens → Tailwind utilities: bg-bg, text-fg, bg-accent, text-accent */
 @theme {

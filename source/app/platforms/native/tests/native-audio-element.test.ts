@@ -77,6 +77,28 @@ describe('NativeAudioElement', () => {
     expect(el.paused).toBe(false)
   })
 
+  it('iOS order (open → "opening", ready later): the position restored in loadedmetadata is kept and saved', async () => {
+    host.audio.opensAsync = true
+    const el = new NativeAudioElement()
+    const seen = record(el)
+    let seekedAt: number | null = null
+    el.addEventListener('loadedmetadata', () => {
+      el.currentTime = 35
+    })
+    el.addEventListener('seeked', () => {
+      seekedAt = el.currentTime
+    })
+    el.src = nativeAudioSource(BOOK)
+    await host.settle()
+    expect(seen).toEqual([])
+    host.audio.finishOpening()
+    for (let i = 0; i < 20 && seekedAt === null; i++) await host.settle()
+    expect(seen.slice(0, 3)).toEqual(['durationchange', 'loadedmetadata', 'seeking'])
+    expect(el.currentTime).toBe(35)
+    expect(seekedAt).toBe(35)
+    expect(host.audio.session?.positionSeconds).toBe(35)
+  })
+
   it('play() before the session exists waits for it', async () => {
     const el = new NativeAudioElement()
     el.src = nativeAudioSource(BOOK)

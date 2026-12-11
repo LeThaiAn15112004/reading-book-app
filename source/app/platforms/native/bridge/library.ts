@@ -46,9 +46,25 @@ function bookIdListOf(value: unknown): string[] | undefined {
 export function createLibraryGroup(ctx: BridgeContext): Library {
   const { library, writes } = ctx
 
-  async function summary(item: BookListItem): Promise<BookSummaryDto> {
+  async function summary(item: BookListItem, chapterCount = 0): Promise<BookSummaryDto> {
     const cover = item.book.coverPath ? await ctx.content.coverUrl(item.book.id, item.book.updatedAt) : undefined
-    return toSummaryDto(item, cover)
+    const dto = toSummaryDto(item, cover)
+    // Spec 026: a multi-chapter audiobook says how many chapters it has (Desktop `toSummaryDto`); the UI then offers
+    // "Remove audiobook" (`removeAudiobook`) for it.
+    return chapterCount > 0 ? { ...dto, chapterCount } : dto
+  }
+
+  /** Spec 026: rows, then the book's whole folder and cover; the native player first lets go of it. */
+  async function removeRowsAndFiles(bookId: string): Promise<void> {
+    ctx.bookIndexer.remove(bookId)
+    ctx.txtSessions.delete(bookId)
+    await ctx.client.call('audio', 'closeIfBook', { bookId }).catch(() => undefined)
+    await library.deleteCascade(bookId)
+    try {
+      await ctx.client.call('files', 'removeBook', { bookId })
+    } catch (error) {
+      console.warn('[bridge] removing the book files failed; the startup sweep will remove them', error)
+    }
   }
 
   const fail = (bookId: string, errorCode: NonNullable<OpenBookContentResult['errorCode']>, errorMessage: string): OpenBookContentResult => ({
@@ -61,13 +77,14 @@ export function createLibraryGroup(ctx: BridgeContext): Library {
   return {
     ...createCoverSourceMethods(ctx),
     async listBooks() {
-      return Promise.all((await library.listItems()).map(summary))
+      const counts = await library.audioChapterCounts()
+      return Promise.all((await library.listItems()).map((item) => summary(item, counts.get(item.book.id) ?? 0)))
     },
 
     async getBook(id) {
       const bookId = idOf(id)
       const item = bookId ? await library.getItem(bookId) : undefined
-      return item ? summary(item) : null
+      return item ? summary(item, (await library.listAudioChapters(item.book.id)).length) : null
     },
 
     async openBookContent(id) {
@@ -82,6 +99,13 @@ export function createLibraryGroup(ctx: BridgeContext): Library {
       // exist — and an empty buffer, as Desktop answers for `mp3` and the other audio formats.
       if (isAudioFormat(book.format)) {
         try {
+          // Spec 026: a multi-chapter audiobook has no `books/{id}/file`; its first chapter file must be there instead.
+          const chapters = await library.listAudioChapters(bookId)
+          if (chapters.length > 0) {
+            const first = await ctx.client.call<{ exists: boolean }>('files', 'trackExists', { bookId, fileName: chapters[0]!.fileName })
+            if (!first.exists) return fail(bookId, 'missing_file', getT()('main.messages.common.bookFileMissing'))
+            return { ok: true, bookId, format: book.format as OpenBookContentResult['format'], data: new ArrayBuffer(0), byteLength: 0 }
+          }
           await ctx.content.readRange(bookId, 0, 1)
         } catch (error) {
           const code = error instanceof HostCallError ? error.code : ''
@@ -177,6 +201,8 @@ export function createLibraryGroup(ctx: BridgeContext): Library {
       writes.run(async () => {
         const bookId = idOf(id)
         if (!bookId || !(await library.findById(bookId))) return { ok: false }
+        // Spec 026: a multi-chapter audiobook goes through `removeAudiobook` (Desktop rule: the UI offers it instead).
+        if (await library.hasAudioChapters(bookId)) return { ok: false }
         // Spec 020-5: a running index job for the book is cancelled first; nothing is written for it afterwards.
         ctx.bookIndexer.remove(bookId)
         // Spec 020-9: its TXT session goes too (a later commit is a conflict, never a write for a removed book).
@@ -254,7 +280,15 @@ export function createLibraryGroup(ctx: BridgeContext): Library {
     showInFolder: notAvailable('library.showInFolder'),
     copyFilePath: notAvailable('library.copyFilePath'),
     deleteBookFile: notAvailable('library.deleteBookFile'),
-    removeAudiobook: notAvailable('library.removeAudiobook'),
+    // Spec 026 (US4): a multi-chapter audiobook — its rows (chapters, Notes and progress with the book row), every chapter
+    // file, its folder and cover. Refused for any other book (Desktop rule).
+    removeAudiobook: (id) =>
+      writes.run(async () => {
+        const bookId = idOf(id)
+        if (!bookId || !(await library.hasAudioChapters(bookId))) return { ok: false }
+        await removeRowsAndFiles(bookId)
+        return { ok: true }
+      }),
     relinkBook: notAvailableResult('library.relinkBook'),
     checkSignature: notAvailableResult('library.checkSignature'),
   }

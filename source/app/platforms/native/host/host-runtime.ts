@@ -9,6 +9,8 @@ import { AppState, Linking, Platform } from 'react-native'
 
 import { createAdsSdk } from './ads-sdk'
 import { createAdsService, type AdsServiceHandle } from './ads-service'
+import { createPurchasesService } from './purchases-service'
+import { createPurchasesSdk } from './purchases-sdk'
 import type { AdsEvent } from './ads-types'
 import { createAppService, type SystemBarColors } from './app-service'
 import { createNativeAudioPlayerPort } from './audio-player-port'
@@ -25,6 +27,9 @@ import { createRpcDispatcher, type ServiceTable } from './rpc'
 import { createSqlService, type SqlEngine } from './sql-service'
 import { createTranslationModelsService, type NetworkSource } from './translation-models-service'
 import { createTxtCopiesService } from './txt-copies-service'
+import { createNativeZipPorts } from './zip-ports'
+import { createZipService } from './zip-service'
+import type { PickedDocument } from './file-service'
 import type { UiSource } from './ui-source'
 
 export interface HostRuntime {
@@ -52,6 +57,7 @@ export function createHostRuntime(
     baseUrl: source.baseUrl,
     token: source.token,
     devChunks,
+    development: __DEV__,
   }
   const send = (event: HostEventName, payload: unknown) => emit({ v: RPC_VERSION, event, payload })
 
@@ -107,6 +113,17 @@ export function createHostRuntime(
     throw new HostServiceError('NOT_AVAILABLE_ON_PLATFORM', 'translation models need the local server')
   }
 
+  // Spec 026: the audiobook ZIP import takes a picked ZIP from the file service's pick list (host-internal, not an RPC).
+  let takePick: (pickId: string) => PickedDocument | undefined = () => undefined
+  const zipPorts = createNativeZipPorts()
+
+  // Spec 025: in-app purchases (StoreKit 2 / Play Billing); evidence only, the WebView derives the entitlement.
+  const purchases = createPurchasesService({
+    sdk: createPurchasesSdk(),
+    platform: platform === 'ios' ? 'ios' : 'android',
+    emit: (payload) => send('purchases', payload),
+  })
+
   const services: ServiceTable = {
     sql: createSqlService(lazySql),
     audio: createAudioService({
@@ -135,6 +152,13 @@ export function createHostRuntime(
       showInterstitial: () => ads.service.showInterstitial(),
       showPrivacyOptions: () => ads.service.showPrivacyOptions(),
     },
+    purchases: {
+      status: (args) => purchases.status(args),
+      offers: (args) => purchases.offers(args),
+      buy: (args) => purchases.buy(args),
+      restore: (args) => purchases.restore(args),
+      manage: () => purchases.manage(),
+    },
     importQueue: { load: () => importQueue.load(), save: (args) => importQueue.save(args) },
     translationModels: translationModels
       ? {
@@ -156,6 +180,16 @@ export function createHostRuntime(
       emitProgress: (payload) => send('importProgress', payload),
       yieldToEvents: nextTick,
       whenNotOpening: () => openingGate.whenNotOpening(),
+      exposePicks: (take) => {
+        takePick = take
+      },
+    }),
+    zip: createZipService({
+      fs: hostFs,
+      extract: zipPorts.extract,
+      probe: zipPorts.probe,
+      takePick: (pickId) => takePick(pickId),
+      emitProgress: (payload) => send('zipProgress', payload),
     }),
     app: {
       ...createAppService({

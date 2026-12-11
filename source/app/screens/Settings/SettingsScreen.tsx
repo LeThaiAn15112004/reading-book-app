@@ -1,4 +1,6 @@
+import { PremiumPanel } from '../Premium/PremiumPanel'
 import { Suspense, lazy } from 'react'
+import { ErrorBoundary } from '../../components/errors/ErrorBoundary'
 import type { MessageKey } from '@core'
 import { useT } from '../../i18n'
 import { isMobileHost } from '../../platforms/host'
@@ -20,6 +22,7 @@ import {
 } from './logic/settingsNavStore'
 
 const SECTION_DESCRIPTIONS: Partial<Record<SettingsSectionId, MessageKey>> = {
+  premium: 'premium.section.description',
   appearance: 'settings.sectionDescriptions.appearance',
   keyboard: 'settings.sectionDescriptions.keyboard',
   notifications: 'settings.sectionDescriptions.notifications',
@@ -75,7 +78,11 @@ function DesktopSettingsScreen() {
         </header>
         <div className="app-scroll flex-1 overflow-x-hidden overflow-y-auto px-[var(--ui-density-content-x)] py-[var(--ui-density-content-y)]">
           <div className="mx-auto w-full max-w-3xl">
-            {section.id === 'appearance' ? (
+            {/* Spec 024 (FR-002): one failing section is replaced by an inline box; the sidebar stays usable. */}
+            <ErrorBoundary place={`settings.${section.id}`} size="inline" resetKey={section.id}>
+            {section.id === 'premium' ? (
+              <PremiumPanel />
+            ) : section.id === 'appearance' ? (
               <AppearanceSettings />
             ) : section.id === 'storage' ? (
               <StorageSettings />
@@ -92,6 +99,7 @@ function DesktopSettingsScreen() {
             ) : (
               <SettingsPlaceholder />
             )}
+            </ErrorBoundary>
           </div>
         </div>
       </main>

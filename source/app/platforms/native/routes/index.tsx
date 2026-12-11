@@ -12,6 +12,7 @@ import { AdBannerOverlay, AdsM0Harness } from '../host/AdBannerOverlay'
 import { checkSqlite } from '../host/feasibility-sqlite'
 import { createHostRuntime, deliveryScript, type HostRuntime } from '../host/host-runtime'
 import { isInsideUi, useHostLifecycle } from '../host/lifecycle'
+import { DEV_UI_DIR } from '../host/local-server'
 import { RPC_VERSION, WEBVIEW_RECEIVER, type HostEvent, type HostEventName } from '../host/protocol'
 import { resolveUiSource, type UiSource } from '../host/ui-source'
 
@@ -108,6 +109,24 @@ export default function ReaderHost() {
     if (FEASIBILITY) void checkSqlite().then(setSqlite)
     return () => clearTimeout(fallback)
   }, [post])
+
+  // `npm run ios` (development only): reload the page when Vite has rebuilt the UI. Asset names are hashed, so a new
+  // build always changes index.html; a fetch during the rebuild (folder emptied) just fails and is retried.
+  useEffect(() => {
+    if (!DEV_UI_DIR || !source?.baseUrl) return
+    let last: string | null = null
+    const timer = setInterval(() => {
+      fetch(`${source.url}?dev=${Date.now()}`)
+        .then((r) => (r.ok ? r.text() : null))
+        .then((html) => {
+          if (!html || !html.includes('<script')) return
+          if (last !== null && html !== last) webView.current?.reload()
+          last = html
+        })
+        .catch(() => {})
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [source])
 
   const send = useCallback((event: HostEventName, payload: unknown) => post({ v: RPC_VERSION, event, payload }), [post])
   // Spec 020-7 (FR-018d): the finger state over the WebView, sent on each change. Android's long-press selection

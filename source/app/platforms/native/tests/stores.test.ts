@@ -46,7 +46,7 @@ describe('splitSqlStatements', () => {
 describe('migrate', () => {
   it('is idempotent and records each migration once', async () => {
     const again = await migrateWithoutFts(driver)
-    const all = ['001_baseline.sql', '002_book_index.sql', '003_txt_documents.sql']
+    const all = ['001_baseline.sql', '002_book_index.sql', '003_txt_documents.sql', '004_book_audio_chapters.sql']
     expect(again).toEqual({ applied: [], alreadyApplied: all })
     expect(await driver.query('SELECT name FROM schema_migrations')).toEqual(all.map((name) => ({ name })))
   })
@@ -60,6 +60,7 @@ describe('migrate', () => {
       '001_baseline.sql',
       '002_book_index.sql',
       '003_txt_documents.sql',
+      '004_book_audio_chapters.sql',
     ])
     fresh.close()
   })
@@ -72,7 +73,7 @@ describe('migrate', () => {
       "INSERT INTO book_index_state (book_id, rule_version, status, updated_at) VALUES (?, 1, 'ready', '2026-01-01T00:00:00.000Z')",
       [ID],
     )
-    expect(await migrateWithoutFts(old)).toEqual({ applied: ['003_txt_documents.sql'], alreadyApplied: ['001_baseline.sql', '002_book_index.sql'] })
+    expect(await migrateWithoutFts(old)).toEqual({ applied: ['003_txt_documents.sql', '004_book_audio_chapters.sql'], alreadyApplied: ['001_baseline.sql', '002_book_index.sql'] })
     expect(await old.query('SELECT id FROM books')).toEqual([{ id: ID }])
     expect(await old.query('SELECT book_id FROM book_index_state')).toEqual([{ book_id: ID }])
     expect(await old.query('SELECT * FROM txt_documents')).toEqual([])

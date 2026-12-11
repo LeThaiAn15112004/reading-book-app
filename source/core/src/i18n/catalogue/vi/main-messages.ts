@@ -32,6 +32,7 @@ export const vi = {
     audioNotAccepted: '“{name}” không phải tệp âm thanh {format} đọc được. Không có gì được thêm.',
     audioNotPlayable: 'Thiết bị này không phát được “{name}”. Không có gì được thêm.',
     audioNotVerified: 'Sách nói {format} chưa được hỗ trợ trên thiết bị này. Không có gì được thêm.',
+    audiobooksNotOnThisPhone: 'Sách nói chưa dùng được trên iPhone. Không có gì được thêm.',
     tooLargeForDev: 'Sách lớn hơn 20 MB chỉ mở được trong ứng dụng đã cài, không mở được trong Expo Go.',
     tooLarge: 'Tệp này lớn hơn 100 MB, mức tối đa có thể tải xuống.',
     httpStatus: 'Máy chủ từ chối tải xuống (HTTP {status}).',

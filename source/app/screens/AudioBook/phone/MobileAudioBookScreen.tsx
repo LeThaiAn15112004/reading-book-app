@@ -19,9 +19,11 @@ import { useT, uiText } from '../../../i18n'
 import { BookCover } from '../../Library/components/book'
 import { MobileReaderIcon } from '../../Reader/phone/components/MobileReaderIcons'
 import { AudioTimeline } from '../components/AudioTimeline'
-import { useAudioPlayerStore } from '../logic/audioPlayerStore'
+import { AudioNoteMenu } from '../components/AudioNoteMenu'
+import { selectCanAddNote, useAudioPlayerStore } from '../logic/audioPlayerStore'
+import { useNoteMenuStore } from '../logic/audioNoteMenuStore'
 import { useListeningPrefsStore } from '../logic/listeningPrefsStore'
-import { PhoneChaptersSheet, PhoneListeningOptionsSheet, PhoneSpeedSheet } from './components/PhoneAudioSheets'
+import { PhoneChaptersSheet, PhoneListeningOptionsSheet, PhoneNotesSheet, PhoneSpeedSheet } from './components/PhoneAudioSheets'
 import { usePhoneAudioSheetStore, type PhoneAudioSheet } from './logic/phoneAudioSheetStore'
 
 const ROW_ICON: Record<'speed' | 'chapters' | 'options', ReactNode> = {
@@ -43,6 +45,10 @@ const ROW_ICON: Record<'speed' | 'chapters' | 'options', ReactNode> = {
       <circle cx="10" cy="17" r="2" />
     </svg>
   ),
+}
+
+function NotesIcon() {
+  return <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" /></svg>
 }
 
 /** One button of the row under the transport: icon + text label (never an icon alone), ≥ 48 dp. */
@@ -123,6 +129,7 @@ function Transport() {
 /** The open sheet (only one at a time; each registers its own Back layer through `MobileSheet`). */
 function OpenSheet({ sheet }: { sheet: PhoneAudioSheet | null }) {
   if (sheet === 'chapters') return <PhoneChaptersSheet />
+  if (sheet === 'notes') return <PhoneNotesSheet />
   if (sheet === 'speed') return <PhoneSpeedSheet />
   if (sheet === 'options') return <PhoneListeningOptionsSheet />
   return null
@@ -142,6 +149,9 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
   })
   const sheet = usePhoneAudioSheetStore((s) => s.open)
   const show = usePhoneAudioSheetStore((s) => s.show)
+  const canAddNote = useAudioPlayerStore(selectCanAddNote)
+  const addNote = useAudioPlayerStore((s) => s.addNote)
+  const openNoteFor = useNoteMenuStore((s) => s.openFor)
 
   return (
     <div className="phone-audio-player flex h-full min-h-0 flex-1 flex-col bg-lib-bg text-lib-text" data-phone-audio-player>
@@ -191,11 +201,17 @@ function MobileAudioPlayer({ bookId, onBack }: { bookId: string; onBack: () => v
             onClick={() => show('speed')}
           />
           <RowButton icon={ROW_ICON.chapters} label={t('audiobook.player.phone.chapters')} onClick={() => show('chapters')} />
+          <RowButton icon={<NotesIcon />} label={t('audiobook.player.sidebar.notes')} onClick={() => show('notes')} />
+          <button type="button" disabled={!canAddNote} className="phone-audio-row-button focus-ring flex min-h-[56px] min-w-[64px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-lib-muted active:bg-lib-hint disabled:opacity-45"
+            onClick={(e) => { const id = addNote(); if (id) openNoteFor(id, e.currentTarget, 'edit') }}>
+            <NotesIcon /><span className="max-w-full truncate text-[12px] font-medium">{t('audiobook.player.sidebar.addNote')}</span>
+          </button>
           <RowButton icon={ROW_ICON.options} label={t('audiobook.player.phone.options')} onClick={() => show('options')} />
         </nav>
       </main>
 
       <OpenSheet sheet={sheet} />
+      <AudioNoteMenu />
     </div>
   )
 }

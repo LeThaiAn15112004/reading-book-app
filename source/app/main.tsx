@@ -19,6 +19,8 @@ import { startWindowSync } from './platforms/window'
 import { installOpeningStoreDomSources } from './hooks/reader/readerOpeningStore'
 import { isMiniPlayerWindow } from './platforms/miniPlayerWindow'
 import { MiniPlayerWindowRoot } from './screens/MiniPlayerWindow/MiniPlayerWindowRoot'
+import { StartupBoundary } from './components/errors/StartupBoundary'
+import { installFaultSwitch, StartupFaultProbe } from './hooks/app/faultSwitch'
 
 /**
  * Spec 018 (research R4): the floating mini player window loads this same bundle with `?window=mini-player`. It mounts
@@ -48,12 +50,25 @@ if (floatingMiniPlayer) {
 } catch {
   applyTheme(DEFAULT_GLOBAL_READING_PREFS.theme)
 }
+// Spec 024 (FR-018): a failure while starting shows the start-up error page, never a blank window.
+let startupFailed = false
 if (!floatingMiniPlayer) {
-  startWindowSync()
-  // Spec 017: opening time limits count foreground time only (visibility + the phone host's AppState).
-  installOpeningStoreDomSources()
+  try {
+    startWindowSync()
+    // Spec 017: opening time limits count foreground time only (visibility + the phone host's AppState).
+    installOpeningStoreDomSources()
+  } catch (error) {
+    startupFailed = true
+    console.error('[readmate-error] startup', error)
+  }
+  installFaultSwitch()
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>{floatingMiniPlayer ? <MiniPlayerWindowRoot /> : <App />}</React.StrictMode>,
+  <React.StrictMode>
+    <StartupBoundary failed={startupFailed}>
+      <StartupFaultProbe />
+      {floatingMiniPlayer ? <MiniPlayerWindowRoot /> : <App />}
+    </StartupBoundary>
+  </React.StrictMode>,
 )

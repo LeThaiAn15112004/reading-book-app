@@ -39,6 +39,8 @@ export const vi = {
     bytesOfTotal: '{received} / {total}',
   },
   zip: {
+    interrupted: 'Một lần nhập sách nói chưa hoàn tất. Chưa có gì được thêm vào thư viện.',
+    importAgain: 'Nhập lại',
     failedTitle: 'Không nhập được tệp ZIP sách nói',
     failedHeading: 'Không thể nhập tệp ZIP này',
     somethingWrong: 'Đã xảy ra lỗi.',

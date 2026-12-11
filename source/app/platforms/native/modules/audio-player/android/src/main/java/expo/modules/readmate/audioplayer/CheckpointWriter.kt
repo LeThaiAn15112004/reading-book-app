@@ -16,6 +16,8 @@ data class CheckpointEntry(
   val durationSeconds: Double?,
   val playbackRate: Double,
   val updatedAt: String,
+  /** Spec 026: the chapter file of a multi-chapter audiobook (a basename); null for a single-file one. */
+  val trackFile: String? = null,
 )
 
 /**
@@ -32,23 +34,23 @@ class CheckpointWriter(private val file: File, private val clock: () -> Long = S
 
   /** Called by the ticker while playing; writes only on the interval rule. True when it wrote. */
   @Synchronized
-  fun onTick(bookId: String, positionSeconds: Double, durationSeconds: Double?, playbackRate: Double): Boolean {
+  fun onTick(bookId: String, positionSeconds: Double, durationSeconds: Double?, playbackRate: Double, trackFile: String? = null): Boolean {
     val now = clock()
     val last = lastWriteMs
     if (last != null && lastWriteBook == bookId && now - last < INTERVAL_MS) return false
     val lastPosition = lastWritePosition
     if (lastWriteBook == bookId && lastPosition != null && abs(positionSeconds - lastPosition) < MIN_MOVE_SECONDS) return false
-    writeNow(bookId, positionSeconds, durationSeconds, playbackRate)
+    writeNow(bookId, positionSeconds, durationSeconds, playbackRate, trackFile)
     return true
   }
 
   /** Write this book's entry now (pause, seek, rate, end, sleep, close, task removed, service destroyed). */
   @Synchronized
-  fun writeNow(bookId: String, positionSeconds: Double, durationSeconds: Double?, playbackRate: Double): CheckpointEntry {
+  fun writeNow(bookId: String, positionSeconds: Double, durationSeconds: Double?, playbackRate: Double, trackFile: String? = null): CheckpointEntry {
     // Stamps strictly increase, so a later write is always "newer" than the one the WebView may be acknowledging.
     val stampMs = maxOf(clock(), lastStampMs + 1)
     lastStampMs = stampMs
-    val entry = CheckpointEntry(bookId, positionSeconds, durationSeconds, playbackRate, iso(stampMs))
+    val entry = CheckpointEntry(bookId, positionSeconds, durationSeconds, playbackRate, iso(stampMs), trackFile)
     val entries = read().filter { it.bookId != bookId } + entry
     save(entries)
     lastWriteMs = clock()
@@ -101,6 +103,7 @@ class CheckpointWriter(private val file: File, private val clock: () -> Long = S
       o.put("durationSeconds", e.durationSeconds ?: JSONObject.NULL)
       o.put("playbackRate", e.playbackRate)
       o.put("updatedAt", e.updatedAt)
+      e.trackFile?.let { o.put("trackFile", it) }
       array.put(o)
     }
     val root = JSONObject()
@@ -124,13 +127,16 @@ class CheckpointWriter(private val file: File, private val clock: () -> Long = S
     val rate = o.optDouble("playbackRate", Double.NaN)
     if (bookId.isEmpty() || updatedAt.isEmpty() || !position.isFinite() || !rate.isFinite()) return null
     val duration = if (o.isNull("durationSeconds")) null else o.optDouble("durationSeconds", Double.NaN).takeIf { it.isFinite() && it > 0 }
-    return CheckpointEntry(bookId, position, duration, rate, updatedAt)
+    val trackFile = o.optString("trackFile", "").takeIf { TRACK_FILE.matches(it) }
+    return CheckpointEntry(bookId, position, duration, rate, updatedAt, trackFile)
   }
 
   companion object {
     const val FILE_NAME = "audio-checkpoint.json"
     const val INTERVAL_MS = 5_000L
     const val MIN_MOVE_SECONDS = 1.0
+    /** Core `chapterFileName` (spec 026): `NNNN-xxxxxxxx.ext`, a basename only. */
+    val TRACK_FILE = Regex("^[0-9]{4,6}-[0-9a-f]{8}\\.(mp3|m4a|m4b|aac|wav|flac|ogg|opus)$")
 
     fun iso(epochMs: Long): String {
       val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)

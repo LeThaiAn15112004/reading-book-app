@@ -11,6 +11,7 @@ import {
   type ZipPreviewEntry,
 } from '@core'
 import { useZipImportStore } from '../../hooks/library'
+import { useBackClose } from '../../hooks/app/useBackClose'
 import { uiText, useFormat, useT } from '../../i18n'
 
 const ROW_HEIGHT = 32
@@ -57,6 +58,10 @@ export function AudiobookZipImportDialog() {
   const preview = useZipImportStore((s) => s.preview)
   const error = useZipImportStore((s) => s.error)
   const labelId = useId()
+
+  // Spec 026 (phone): the preview / error dialog is a back-close layer — Android Back cancels it, and the ad banner (spec 023
+  // hide-first) is hidden while it is open instead of covering its buttons. No-op on Desktop.
+  useBackClose(phase === 'preview' || phase === 'error', () => void useZipImportStore.getState().cancel())
 
   useEffect(() => {
     if (phase !== 'preview' && phase !== 'error') return

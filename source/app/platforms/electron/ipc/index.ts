@@ -13,6 +13,7 @@ import { registerLibraryIpc } from './library.ipc'
 import { registerMiniPlayerIpc } from './mini-player.ipc'
 import { registerNotificationsIpc } from './notifications.ipc'
 import { registerOverlayIpc } from './overlay.ipc'
+import { registerPurchasesIpc } from './purchases.ipc'
 import { registerSearchIpc } from './search.ipc'
 import { registerStorageIpc } from './storage.ipc'
 import { registerTranscriptionIpc } from './transcription.ipc'
@@ -25,6 +26,8 @@ import { registerZipImportIpc } from './zip-import.ipc'
 /** Register all Main-process IPC channel handlers. */
 export function registerAllIpcHandlers(): void {
   registerAppIpc()
+  // Spec 025: early, so StoreKit's replayed transactions are recorded before any window asks.
+  registerPurchasesIpc()
   registerConnectivityIpc()
   registerLibraryIpc()
   registerImportIpc()

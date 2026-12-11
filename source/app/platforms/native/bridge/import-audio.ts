@@ -17,6 +17,7 @@ import {
   parseDocumentFormat,
   phoneAudioPlaybackStatus,
   phoneImportableAudioFormats,
+  type PhonePlatform,
 } from '@core'
 import { getT } from '@app/i18n'
 import { bytesToBase64 } from '../host/encoding'
@@ -43,9 +44,28 @@ export function setAllowPendingAudioFormats(value: boolean): void {
   allowPendingFormats = value
 }
 
-/** The audio formats the phone picker offers now. AIFF is never one. */
+/**
+ * Spec 027 (research R6 / R8): which phone this is and whether audiobooks are switched on here — set once at the host
+ * handshake (`bridge/index.ts`). Android: always on; iPhone: `features.iosAudiobooksEnabled` or a development build.
+ * The defaults are Android's; the shared UI is not shown before the handshake.
+ */
+let phonePlatform: PhonePlatform = 'android'
+let audiobooksOnPhone = true
+
+export function setPhoneAudioPlatform(next: { platform: PhonePlatform; audiobooks: boolean }): void {
+  phonePlatform = next.platform
+  audiobooksOnPhone = next.audiobooks
+}
+
+/** Whether this phone offers audiobooks at all (spec 027 FR-002). */
+export function audiobooksOnThisPhone(): boolean {
+  return audiobooksOnPhone
+}
+
+/** The audio formats the phone picker offers now: none where audiobooks are off; never AIFF or an `unsupported` one. */
 export function phoneAudioImportFormats(): string[] {
-  return phoneImportableAudioFormats({ allowPending: allowPendingFormats })
+  if (!audiobooksOnPhone) return []
+  return phoneImportableAudioFormats({ allowPending: allowPendingFormats, platform: phonePlatform })
 }
 
 export function isAudioExtension(extension: string): boolean {
@@ -76,6 +96,15 @@ const canvasCoverToPng: CoverToPng = async (data, mime) => {
 }
 
 let coverToPng: CoverToPng = canvasCoverToPng
+
+/**
+ * Spec 026: the same conversion for a ZIP's chosen cover image; null when it cannot be drawn or the PNG would exceed
+ * the host's 4 MB cover limit.
+ */
+export async function imageToCoverPng(data: Uint8Array, mime: string): Promise<Uint8Array | null> {
+  const png = await coverToPng(data, mime).catch(() => null)
+  return png && isPng(png) && png.length <= COVER_MAX_BYTES ? png : null
+}
 
 /** Tests run in node (no canvas): they inject the conversion. */
 export function setAudioCoverConverter(fn: CoverToPng | null): void {
@@ -108,6 +137,12 @@ export async function importAudioFile(ctx: BridgeContext, args: AudioImportArgs)
     emit({ stage: 'importing', filename: picked.name, jobId: job.jobId, step: s, doneBytes: 0, totalBytes: null })
   const format = audioFormatFromExtension(picked.extension)
   const label = audioFormatLabel(format) ?? picked.extension.toUpperCase()
+
+  // Spec 027 (FR-002): never reached where audiobooks are off (the picker does not offer audio there); kept as a guard.
+  if (!audiobooksOnPhone) {
+    await discard(job.stagingId)
+    return failure('unsupported_format', t('main.messages.import.audiobooksNotOnThisPhone'))
+  }
 
   // A duplicate leaves nothing (checked again with the row, inside the write queue).
   const existing = await ctx.library.findBySha256(sha256)
@@ -176,7 +211,12 @@ export async function importAudioFile(ctx: BridgeContext, args: AudioImportArgs)
     if (decision.reason === 'aiff_not_supported') return refuse('unsupported_format', t('main.messages.import.audioAiff'))
     return refuse('unsupported_format', t('main.messages.import.audioNotAccepted', { name: picked.name, format: label }))
   }
-  if (phoneAudioPlaybackStatus(decision.format) !== 'verified' && !allowPendingFormats) {
+  // Spec 027 (R6): the status is this platform's; `unsupported` (e.g. Ogg on iPhone) is refused even in development builds.
+  const phoneStatus = phoneAudioPlaybackStatus(decision.format, phonePlatform)
+  if (phoneStatus === 'unsupported') {
+    return refuse('unsupported_format', t('main.messages.import.audioNotAccepted', { name: picked.name, format: label }))
+  }
+  if (phoneStatus !== 'verified' && !allowPendingFormats) {
     return refuse('unsupported_format', t('main.messages.import.audioNotVerified', { format: label }))
   }
 

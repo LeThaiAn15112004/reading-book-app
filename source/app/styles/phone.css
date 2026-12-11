@@ -415,3 +415,12 @@
   min-height: 44px;
   font-size: 14px;
 }
+
+/*
+ * Spec 026: the audiobook ZIP job card. Its `--lib-surface-strong` is 85 % opaque (fine over Desktop's dimmed window);
+ * on the phone it sits over the Library grid with no backdrop, so the covers showed through the text. Solid here, and
+ * above the bottom tab bar with the same side margins as the screen.
+ */
+:root[data-mobile-host] .zip-job-panel {
+  background: var(--lib-bg-deep);
+}

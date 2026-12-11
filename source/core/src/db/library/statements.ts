@@ -142,7 +142,7 @@ export const deleteCollectionBook = (collectionId: string, bookId: string) =>
 export const selectCollectionBookSortOrder = (collectionId: string, bookId: string) =>
   s('SELECT sort_order AS value FROM collection_books WHERE collection_id = ? AND book_id = ?', collectionId, bookId)
 
-// --- multi-chapter audiobooks (Desktop only) -----------------------------------------------------------------------
+// --- multi-chapter audiobooks (Desktop; phone since spec 026) -----------------------------------------------------------------------
 
 /** Values in the order of `audioChapterToValues`. */
 export const insertAudioChapter = (values: SqlValue[]) =>
@@ -152,4 +152,6 @@ export const selectAudioChapters = (bookId: string) =>
 export const selectAudioChapter = (bookId: string, chapterId: string) =>
   s(`SELECT ${AUDIO_CHAPTER_COLUMNS} FROM book_audio_chapters WHERE book_id = ? AND id = ?`, bookId, chapterId)
 export const selectHasAudioChapters = (bookId: string) => s('SELECT 1 FROM book_audio_chapters WHERE book_id = ? LIMIT 1', bookId)
+/** Chapter rows of one book; the phone deletes them explicitly (its transaction connection has no foreign keys). */
+export const deleteAudioChaptersOfBook = (bookId: string) => s('DELETE FROM book_audio_chapters WHERE book_id = ?', bookId)
 export const selectAudioChapterCounts = () => s('SELECT book_id, COUNT(*) AS n FROM book_audio_chapters GROUP BY book_id')

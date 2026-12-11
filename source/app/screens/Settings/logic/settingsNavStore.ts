@@ -1,5 +1,6 @@
 import type { MessageKey } from '@core'
 import { create } from 'zustand'
+import { features } from '@core/config'
 import { isFeatureAvailable, type AppFeature } from '../../../platforms/host'
 
 /**
@@ -7,6 +8,7 @@ import { isFeatureAvailable, type AppFeature } from '../../../platforms/host'
  * preferences (sort, Grid ⇄ Table) live on the Library screen itself — no Language / Library sections.
  */
 export type SettingsSectionId =
+  | 'premium'
   | 'appearance'
   | 'storage'
   | 'notifications'
@@ -16,6 +18,8 @@ export type SettingsSectionId =
   | 'about'
 
 export const SETTINGS_SECTIONS: readonly { id: SettingsSectionId; labelKey: MessageKey; feature?: AppFeature }[] = [
+  // Spec 025 FR-016: Premium is the first section, shown only while in-app purchases are switched on.
+  ...(features.inAppPurchasesEnabled ? [{ id: 'premium' as const, labelKey: 'premium.section.label' as MessageKey }] : []),
   { id: 'appearance', labelKey: 'settings.sections.appearance' },
   { id: 'storage', labelKey: 'settings.sections.storage', feature: 'storageSettings' },
   { id: 'notifications', labelKey: 'settings.sections.notifications', feature: 'notificationSettings' },

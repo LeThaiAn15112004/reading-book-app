@@ -13,6 +13,8 @@ import { isTranscriptionPlatformSupported } from '../transcription/ffmpeg-artifa
 import { handleSetUiLanguage } from '../i18n/main-i18n'
 import { isTimingEnabled, recordRendererTiming } from '../perf/timing-log'
 import { setReaderOpening } from '../perf/reader-opening-gate'
+import { recordRendererError } from '../errors/error-log-file'
+import { relaunchApp } from '../errors/relaunch'
 
 function windowFromEvent(event: Electron.IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
@@ -125,6 +127,17 @@ export function registerAppIpc(): void {
 
   ipcMain.removeHandler(AppChannels.recordTiming)
   ipcMain.handle(AppChannels.recordTiming, (_event, line: unknown): OkResult => ({ ok: recordRendererTiming(line) }))
+
+  // Spec 024: one caught error from the renderer (untrusted, re-validated) → the local log only.
+  ipcMain.removeHandler(AppChannels.reportError)
+  ipcMain.handle(AppChannels.reportError, (_event, error: unknown): OkResult => ({ ok: recordRendererError(error) }))
+
+  // Spec 024 (FR-021): "Restart the app" — save the session first, then relaunch.
+  ipcMain.removeHandler(AppChannels.relaunch)
+  ipcMain.handle(AppChannels.relaunch, (event): OkResult => {
+    void relaunchApp(windowFromEvent(event))
+    return { ok: true }
+  })
 
   // Spec 016 (FR-015): background work in Main waits for the opening book's first page (≤ 10 s).
   ipcMain.removeHandler(AppChannels.setReaderOpening)

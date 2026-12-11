@@ -1,10 +1,13 @@
 /** Spec 023 T007: the plan and what it allows (data-model.md "Entitlement"). */
 import { describe, expect, it } from 'vitest'
-import { ENTITLEMENT_ALLOWS, currentEntitlement, entitlementAllows } from '../../src/ads/entitlement.js'
+import { ENTITLEMENT_ALLOWS, adsEntitlementFor, entitlementAllows } from '../../src/ads/entitlement.js'
 
 describe('entitlement', () => {
   it('is free in this release', () => {
-    expect(currentEntitlement()).toBe('free')
+    expect(adsEntitlementFor('free')).toBe('free')
+    expect(adsEntitlementFor('pending')).toBe('free')
+    expect(adsEntitlementFor('premium')).toBe('premium')
+    expect(adsEntitlementFor('grace')).toBe('premium')
   })
 
   it('matches the table of data-model.md', () => {

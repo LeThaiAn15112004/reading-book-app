@@ -18,6 +18,8 @@ import { normalizeHrefForLocation } from '../../../../components/reader/renderer
 import type { FakeChapter } from '../../logic'
 import { useNotesFilterStore, type NotesTypeFilter } from '../../logic/highlights/notesFilterStore'
 import { AttachmentsPanel } from './AttachmentsPanel'
+import { ErrorBoundary } from '../../../../components/errors/ErrorBoundary'
+import { FaultProbe } from '../../../../hooks/app/faultSwitch'
 import { NoteItemMenu } from './NoteItemMenu'
 import { TypewriterNotInFile } from './TypewriterNotInFile'
 import { PageLayoutPanel, type PageThumbnailRenderer } from './PageLayoutPanel'
@@ -650,6 +652,9 @@ export function TocSidebar({
       </div>
 
       <div ref={tocScrollRef} className="app-scroll min-h-0 flex-1 overflow-y-auto p-2.5">
+        {/* Spec 024 (FR-002): a panel that fails to draw is replaced by an inline box; the book stays readable. */}
+        <ErrorBoundary place={`reader.sidebar.${tab}`} size="inline" resetKey={tab}>
+          <FaultProbe fault="l1:panel" />
           {tab === 'chapters' ? (
             hasRealToc ? (
               <TocTree
@@ -995,6 +1000,7 @@ export function TocSidebar({
           ) : null}
 
           {tab === 'attachments' && bookId ? <AttachmentsPanel bookId={bookId} /> : null}
+        </ErrorBoundary>
         </div>
 
       {open && onResizePointerDown ? (

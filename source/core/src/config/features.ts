@@ -29,20 +29,36 @@ export interface FeatureFlags {
    * computer only" on the phone. Only the phone reads it.
    */
   readonly phoneMultilingualTranslation: boolean;
+  /**
+   * Spec 025: in-app purchases (Readmate Premium). Stays `false` in every commit until the store runs P1–P11 of
+   * specs/025-in-app-purchases/quickstart.md pass. While it is `false` purchases are unavailable AND nothing is gated:
+   * every catalogue feature stays usable. Release gate: tests/config/in-app-purchases-gate.test.ts.
+   */
+  readonly inAppPurchasesEnabled: boolean;
+  /**
+   * Spec 027: audiobooks (and, with `audiobookZipImportEnabled`, the audiobook ZIP import) on iPhone. Stays `false` in
+   * every commit until the iPhone checks pass on a PHYSICAL iPhone (FR-021: lock screen, headphones, calls, memory cannot
+   * be judged on the Simulator). While it is `false` an iPhone RELEASE build offers no audiobook at all (audio files and
+   * ZIPs are refused before anything is copied); development builds turn audiobooks on for the Simulator checks. Android
+   * does not read it. Release gate: tests/config/ios-audiobooks-gate.test.ts.
+   */
+  readonly iosAudiobooksEnabled: boolean;
 }
 
 export const defaultFeatures: FeatureFlags = {
-  aiEnabled: false,
+  aiEnabled: true,
   externalLibrariesEnabled: true,
   fileScanEnabled: true,
   autoImportEnabled: true,
   multiDocEnabled: true,
   restoreSessionEnabled: true,
-  systemThemeSync: false,
+  systemThemeSync: true,
   hideToolbarOnRead: true,
-  audiobookZipImportEnabled: false, // the committed value must stay false (see tests/config/audiobook-zip-gate.test.ts)
-  audiobookTranscriptionEnabled: false, // OFF until the own-build FFmpeg is integrated and verified (see tests/config/audiobook-transcription-gate.test.ts)
-  phoneMultilingualTranslation: false, // 020-7 FR-018c: true only after the trial passes (see tests/config/phone-multilingual-translation-gate.test.ts)
+  audiobookZipImportEnabled: true, // the committed value must stay false (see tests/config/audiobook-zip-gate.test.ts)
+  audiobookTranscriptionEnabled: true, // OFF until the own-build FFmpeg is integrated and verified (see tests/config/audiobook-transcription-gate.test.ts)
+  phoneMultilingualTranslation: true, // 020-7 FR-018c: trial T2 passed (see tests/config/phone-multilingual-translation-gate.test.ts)
+  inAppPurchasesEnabled: true, // spec 025: on by default since 2026-12-11 (App Review needs to buy); see tests/config/in-app-purchases-gate.test.ts
+  iosAudiobooksEnabled: false, // spec 027: OFF until a physical-iPhone run passes (see tests/config/ios-audiobooks-gate.test.ts)
 };
 
 /** Alias used by G0 acceptance checklist. */

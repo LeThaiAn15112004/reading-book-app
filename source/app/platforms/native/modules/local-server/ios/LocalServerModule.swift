@@ -7,6 +7,17 @@ import Security
 public class LocalServerModule: Module {
   private var server: LoopbackServer?
 
+  private static func devRoot(_ path: String?) -> URL? {
+    #if DEBUG && targetEnvironment(simulator)
+    guard let path, !path.isEmpty else { return nil }
+    var isDir: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { return nil }
+    return URL(fileURLWithPath: path, isDirectory: true)
+    #else
+    return nil
+    #endif
+  }
+
   /// Per launch, kept across a restart after the app returns to the foreground (same rule as Android).
   private lazy var token: String = {
     var bytes = [UInt8](repeating: 0, count: 32)
@@ -17,13 +28,15 @@ public class LocalServerModule: Module {
   public func definition() -> ModuleDefinition {
     Name("LocalServer")
 
-    AsyncFunction("start") { (port: UInt16, documentDirUri: String, promise: Promise) in
+    // `devUiRoot` (development builds on the iOS Simulator only): serve the UI from the Mac's `web-dist/` folder, which
+    // `npm run ios` keeps rebuilt, instead of the bundled copy. Ignored in a release build or when the folder is missing.
+    AsyncFunction("start") { (port: UInt16, documentDirUri: String, devUiRoot: String?, promise: Promise) in
       let baseUrl = "http://127.0.0.1:\(port)"
       if self.server?.isRunning == true {
         promise.resolve(["baseUrl": baseUrl, "token": self.token])
         return
       }
-      guard let root = Bundle.main.url(forResource: "web-ui", withExtension: nil) else {
+      guard let root = Self.devRoot(devUiRoot) ?? Bundle.main.url(forResource: "web-ui", withExtension: nil) else {
         promise.reject("UI_MISSING", "The bundled web UI is missing")
         return
       }

@@ -6,6 +6,8 @@ export type NativeAudioEvent = { sessionId: string; type: string } & Record<stri
 type AudioPlayerNative = {
   /** Throw-away player: proves `books/{bookId}/file` plays (≥ 0.2 s within 3 s); `durationSeconds` 0 = unknown. */
   probe(bookId: string): Promise<{ durationSeconds: number }>
+  /** Spec 026: the same probe on a file under `zip-import/` (relative path); `durationSeconds` 0 = unknown. */
+  probeFile(rel: string): Promise<{ durationSeconds: number }>
   open(options: Record<string, unknown>): Promise<Record<string, unknown>>
   play(sessionId: string): Promise<void>
   pause(sessionId: string): Promise<void>

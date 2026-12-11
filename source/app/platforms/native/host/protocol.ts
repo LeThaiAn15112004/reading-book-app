@@ -30,8 +30,12 @@ export type HostEventName =
   | 'audio'
   | 'readAloud'
   | 'ads'
+  /** Spec 025: the store changed (renewal, approval, refund); the WebView asks `purchases.status` again. */
+  | 'purchases'
   | 'translationModels'
   | 'touch'
+  /** Spec 026: chapters unpacked so far by `zip.extractEntries` (`ZipProgressPayload`). */
+  | 'zipProgress'
 
 /**
  * `audio` payload (spec 022, `specs/022-mobile-audiobooks/contracts/host-audio-service.md`): an event of the native
@@ -96,6 +100,12 @@ export interface BootValues {
   baseUrl: string | null
   token: string | null
   devChunks: boolean
+  /**
+   * Spec 027: a development build of the native app (`__DEV__`). The WebView UI is always a production Vite build, so it
+   * cannot tell by itself; development builds offer audio formats still `pending` and audiobooks on iPhone. Optional:
+   * absent (an older host) = not a development build.
+   */
+  development?: boolean
 }
 
 /** Stable failure codes. Each service documents which it can return. */
@@ -123,6 +133,8 @@ export type HostErrorCode =
   | 'NOT_AVAILABLE_ON_PLATFORM'
   /** Spec 020-6: no text-to-speech engine is installed / initialised on the phone. */
   | 'ENGINE_UNAVAILABLE'
+  /** Spec 026: a ZIP entry failed its checks while unpacking (local header, size, CRC-32). */
+  | 'INTEGRITY'
 
 /** Thrown by a service method; the dispatcher turns it into `{ ok: false, error }`. */
 export class HostServiceError extends Error {

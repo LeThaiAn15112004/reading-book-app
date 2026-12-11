@@ -4,6 +4,7 @@ import { uiText, useT } from '../../i18n'
 import { useZipImportStore, zipJobDetail, type ZipImportJob } from '../../hooks/library'
 import { SpinnerIcon } from './SpinnerIcon'
 import { useAutoHide } from '../../hooks/app/useAutoHide'
+import { useBackClose } from '../../hooks/app/useBackClose'
 
 const GHOST_BTN =
   'inline-flex h-8 cursor-pointer items-center rounded-lg border border-lib-border bg-transparent px-3 text-[13px] font-medium text-lib-muted transition-colors hover:text-lib-text-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -37,6 +38,9 @@ export function AudiobookZipJobPanel({ onOpenBook }: { onOpenBook: (bookId: stri
   const dismissJob = useZipImportStore((s) => s.dismissJob)
   const holdHandlers = useAutoHide('zip-import-job', job !== null && open && job.status === 'done', dismissJob)
   const store = useZipImportStore.getState
+  // Spec 026 (phone): the card is a back-close layer while shown — Back hides it (the import goes on; its entry reopens it)
+  // and the ad banner (spec 023 hide-first) stays hidden instead of covering it. No-op on Desktop.
+  useBackClose(open && (inspecting || job !== null), () => store().setPanelOpen(false))
 
   // Reading the archive (before the selection dialog opens): the card behind the spinner, with a way to stop.
   if (inspecting && open) {
@@ -45,7 +49,7 @@ export function AudiobookZipJobPanel({ onOpenBook }: { onOpenBook: (bookId: stri
         role="dialog"
         aria-labelledby={labelId}
         aria-live="polite"
-        className="app-no-drag fixed right-4 bottom-4 z-[300] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-lib-border bg-lib-surface-strong px-4 py-4 shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
+        className="zip-job-panel app-no-drag fixed right-4 bottom-4 z-[300] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-lib-border bg-lib-surface-strong px-4 py-4 shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 id={labelId} className="m-0 flex items-center gap-2 text-[15px] font-semibold text-lib-text-strong">
@@ -87,7 +91,7 @@ export function AudiobookZipJobPanel({ onOpenBook }: { onOpenBook: (bookId: stri
       role="dialog"
       aria-labelledby={labelId}
       aria-live="polite"
-      className="app-no-drag fixed right-4 bottom-4 z-[300] flex max-h-[min(70vh,520px)] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-lib-border bg-lib-surface-strong shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
+      className="zip-job-panel app-no-drag fixed right-4 bottom-4 z-[300] flex max-h-[min(70vh,520px)] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-lib-border bg-lib-surface-strong shadow-[0_20px_48px_rgba(0,0,0,0.45)]"
     >
       <header className="flex items-start justify-between gap-3 border-b border-lib-border-soft px-4 py-3">
         <div className="min-w-0">

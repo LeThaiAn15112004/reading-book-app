@@ -21,6 +21,8 @@ const FIRST_RELEASE_TABLES = ['books', 'authors', 'book_authors', 'collections',
 const BOOK_INDEX_TABLES = ['book_chunks', 'book_index_state', 'app_meta']
 /** Spec 020-9: the TXT revision row (Mobile 003 = Desktop 025). */
 const TXT_EDIT_TABLES = ['txt_documents']
+/** Spec 026: chapters of a multi-chapter audiobook (Mobile 004 = Desktop 028). */
+const AUDIO_CHAPTER_TABLES = ['book_audio_chapters']
 
 describe('Mobile stores pass the Desktop data contract', async () => {
   const driver = createNodeSqliteDriver()
@@ -75,15 +77,15 @@ describe('Mobile baseline schema matches Desktop', () => {
 
   it('has the same columns, types, defaults and keys for every first-release table', async () => {
     await migrateWithoutFts(mobile)
-    for (const table of [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES]) expect(columnsOf(mobile.raw, table), table).toEqual(columnsOf(desktop, table))
+    for (const table of [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES, ...AUDIO_CHAPTER_TABLES]) expect(columnsOf(mobile.raw, table), table).toEqual(columnsOf(desktop, table))
   })
 
   it('has the same indexes, and no table outside the first release', () => {
     const indexes = (db: Parameters<typeof schemaOf>[0]) =>
-      schemaOf(db, [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES]).filter((r) => r.type === 'index').map((r) => r.sql.replace(/\s+/g, ' '))
+      schemaOf(db, [...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES, ...AUDIO_CHAPTER_TABLES]).filter((r) => r.type === 'index').map((r) => r.sql.replace(/\s+/g, ' '))
     expect(indexes(mobile.raw)).toEqual(indexes(desktop))
     const tables = schemaOf(mobile.raw).filter((r) => r.type === 'table').map((r) => r.name).sort()
-    expect(tables).toEqual([...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES, 'schema_migrations'].sort())
+    expect(tables).toEqual([...FIRST_RELEASE_TABLES, ...BOOK_INDEX_TABLES, ...TXT_EDIT_TABLES, ...AUDIO_CHAPTER_TABLES, 'schema_migrations'].sort())
   })
 })
 

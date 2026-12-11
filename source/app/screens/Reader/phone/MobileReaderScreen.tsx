@@ -24,6 +24,8 @@
  * Read aloud (spec 020-6) is a Tools action with its strip and voice dialog here (every text format).
  * Never on the phone: attachments, snapshot (the phone's screenshot), export, relink, keyboard shortcuts.
  */
+import { flushReaderBeforeError } from '../logic/session/flushBeforeError'
+import { ErrorBoundary } from '../../../components/errors/ErrorBoundary'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   fixDialogStillNeeded,
@@ -570,7 +572,10 @@ export default function MobileReaderScreen() {
         {/* A flex column, so the zoom viewport (`flex-1`) and the renderer under it get the full screen height: as a
             plain block it took its content's height and the page ended part-way down the screen. */}
         <div ref={moverRef} className="flex h-full min-h-0 flex-col will-change-transform">
-          {reader.page}
+          {/* Spec 024 (FR-002): a failing page is replaced by an inline box; the top bar (Back) stays. */}
+          <ErrorBoundary place="reader.phone.surface" size="inline" onCaught={flushReaderBeforeError}>
+            {reader.page}
+          </ErrorBoundary>
         </div>
       </div>
 

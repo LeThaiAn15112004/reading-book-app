@@ -6,7 +6,6 @@ import {
   bannerSlotReserved,
   bannerVisible,
   createUsageRecord,
-  currentEntitlement,
   entitlementAllows,
   isAdSlotScreen,
   markBannersStarted,
@@ -27,6 +26,7 @@ import { isMobileHost } from '../../platforms/host'
 import { useLibrarySelectionStore } from '../../screens/Library/logic/librarySelectionStore'
 import { useReaderOpeningStore } from '../reader/readerOpeningStore'
 import { useBackCloseStore } from './backCloseStore'
+import { currentAdsEntitlement, usePremiumStore } from './premiumStore'
 
 /**
  * Phone ads (spec 023, `specs/023-mobile-ads/contracts/ad-placement-ui.md`). Mobile-only store — reason (spec 008
@@ -156,7 +156,7 @@ export const useAdsStore = create<AdsState>()((set, get) => {
   const recomputeReserved = () => {
     const { status } = get()
     if (!status) return
-    const reserved = bannerSlotReserved({ available: status.available.banner, thresholdPassed: passed(), entitlement: currentEntitlement() })
+    const reserved = bannerSlotReserved({ available: status.available.banner, thresholdPassed: passed(), entitlement: currentAdsEntitlement() })
     if (reserved !== get().slotReserved) set({ slotReserved: reserved })
     updateRecord(setSlotReservedHint(get().record, reserved))
     if (!reserved && lastSentVisible) sendHide()
@@ -190,7 +190,7 @@ export const useAdsStore = create<AdsState>()((set, get) => {
   function maybePrepare() {
     const { status, screen } = get()
     if (!mobile || !status || status.reason !== 'ok' || prepareStarted) return
-    if (!entitlementAllows(currentEntitlement()).consent || !passed()) return
+    if (!entitlementAllows(currentAdsEntitlement()).consent || !passed()) return
     if (screen !== 'libraryHub' || useBackCloseStore.getState().stack.length > 0 || opening()) return
     prepareStarted = true
     void ads.prepare().then((consent) => {
@@ -206,7 +206,7 @@ export const useAdsStore = create<AdsState>()((set, get) => {
   function maybePreload() {
     const { status, screen, record, policy, consent } = get()
     if (!mobile || !status || !status.available.interstitial || preloadedThisVisit || !isAdSlotScreen(screen)) return
-    if (!shouldPreload(record, policy, localDay(Date.now()), currentEntitlement(), consent.canRequestAds)) return
+    if (!shouldPreload(record, policy, localDay(Date.now()), currentAdsEntitlement(), consent.canRequestAds)) return
     preloadedThisVisit = true
     void ads.preloadInterstitial()
   }
@@ -332,6 +332,12 @@ export const useAdsStore = create<AdsState>()((set, get) => {
       updateRecord(onForeground(get().record, now, localDay(now)))
       recomputeReserved()
       ads.onEvent(onAdsEvent)
+      // Spec 025 (research R9): buying Premium hides every ad at once through the same hide-first path.
+      usePremiumStore.subscribe((next, prev) => {
+        if (next.entitlement.state === prev.entitlement.state) return
+        recomputeReserved()
+        hideNow()
+      })
       installHideFirst()
       installForeground()
       // Spec 023 US3: the natural-break tracker (loaded lazily so Desktop never pulls it in).

@@ -41,6 +41,7 @@ export function PhoneBookSheet({
   onDetails,
   onEditMetadata,
   onRemove,
+  onRemoveAudiobook,
 }: PhoneBookSheetProps) {
   const t = useT()
   // Spec 023: the sheet is not in the back-close stack; the banner hides while it is mounted.
@@ -263,9 +264,21 @@ export function PhoneBookSheet({
         ) : null}
 
         <SheetSeparator />
-        <button className={`${itemClass} text-lib-danger`} role="menuitem" onClick={() => run(() => onRemove(book.id))}>
-          {t('library.menu.removeFromLibrary')}
-        </button>
+        {book.chapterCount ? (
+          // Spec 026/027: a multi-chapter audiobook is removed with its files in one action, as on the computer; the
+          // plain "Remove from library" is refused for it by the host (it would leave an unreachable folder).
+          <button
+            className={`${itemClass} text-lib-danger`}
+            role="menuitem"
+            onClick={() => run(() => onRemoveAudiobook(book.id))}
+          >
+            {t('library.menu.removeAudiobook')}
+          </button>
+        ) : (
+          <button className={`${itemClass} text-lib-danger`} role="menuitem" onClick={() => run(() => onRemove(book.id))}>
+            {t('library.menu.removeFromLibrary')}
+          </button>
+        )}
       </div>
     </div>
   )

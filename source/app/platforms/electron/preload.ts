@@ -16,6 +16,7 @@ import {
   GraphicsChannels,
   AudioChannels,
   OverlayChannels,
+  PurchaseChannels,
   SearchChannels,
   StorageChannels,
   TranscriptionChannels,
@@ -44,6 +45,16 @@ const api: DesktopApi = {
     get: () => ipcRenderer.invoke(ConnectivityChannels.get),
     onChanged: (handler) => subscribe(ConnectivityChannels.changed, handler),
     reportFailure: (kind) => ipcRenderer.invoke(ConnectivityChannels.reportFailure, { kind }),
+  },
+  // Spec 025: in-app purchases owned by Main (the Mac App Store build sells; every other build answers "unavailable").
+  purchases: {
+    store: () => ipcRenderer.invoke(PurchaseChannels.store),
+    status: (productIds) => ipcRenderer.invoke(PurchaseChannels.status, { productIds }),
+    offers: (productIds) => ipcRenderer.invoke(PurchaseChannels.offers, { productIds }),
+    buy: (productIds, productId) => ipcRenderer.invoke(PurchaseChannels.buy, { productIds, productId }),
+    restore: (productIds) => ipcRenderer.invoke(PurchaseChannels.restore, { productIds }),
+    manage: () => ipcRenderer.invoke(PurchaseChannels.manage),
+    onChanged: (handler) => subscribe(PurchaseChannels.changed, () => handler()),
   },
   getAppInfo: () => ipcRenderer.invoke(AppChannels.getAppInfo),
   getGoogleOAuthConfig: () =>
@@ -83,6 +94,8 @@ const api: DesktopApi = {
   openExternalLink: (url) => ipcRenderer.invoke(AppChannels.openExternalLink, url),
   getTimingEnabled: () => ipcRenderer.invoke(AppChannels.getTimingEnabled),
   recordTiming: (line) => ipcRenderer.invoke(AppChannels.recordTiming, line),
+  reportError: (error) => ipcRenderer.invoke(AppChannels.reportError, error),
+  relaunch: () => ipcRenderer.invoke(AppChannels.relaunch),
   setReaderOpening: (input) => ipcRenderer.invoke(AppChannels.setReaderOpening, input),
   library: {
     listBooks: () => ipcRenderer.invoke(LibraryChannels.listBooks),

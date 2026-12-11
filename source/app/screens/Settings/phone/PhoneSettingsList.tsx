@@ -5,6 +5,7 @@ import type { SettingsSectionId } from '../logic/settingsNavStore'
 
 /** One line per section. Appearance and Advanced say less than on Desktop: the phone has no Density and no update check. */
 const DESCRIPTIONS: Record<SettingsSectionId, MessageKey> = {
+  premium: 'premium.section.description',
   appearance: 'settings.phone.descriptions.appearance',
   storage: 'settings.sectionDescriptions.storage',
   notifications: 'settings.sectionDescriptions.notifications',

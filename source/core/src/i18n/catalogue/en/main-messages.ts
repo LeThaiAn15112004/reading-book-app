@@ -33,6 +33,8 @@ export const en = {
     audioNotAccepted: '“{name}” is not a readable {format} audio file. Nothing was added.',
     audioNotPlayable: 'This device cannot play “{name}”. Nothing was added.',
     audioNotVerified: '{format} audiobooks are not supported on this device yet. Nothing was added.',
+    /** Spec 027 (FR-002): an iPhone build where audiobooks are not switched on refuses audio files and audiobook ZIPs. */
+    audiobooksNotOnThisPhone: 'Audiobooks are not available on iPhone yet. Nothing was added.',
     /** Spec 017 (US4): Expo Go (development only) opens books up to 20 MB. */
     tooLargeForDev: 'Books larger than 20 MB open only in the installed app, not in Expo Go.',
     /** Spec 021 (FR-005): reader-facing reasons of a URL / cloud download; never a raw error text. */

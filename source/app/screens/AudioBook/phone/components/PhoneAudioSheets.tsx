@@ -1,8 +1,10 @@
-import { useId } from 'react'
-import { PLAYBACK_RATES, SKIP_LENGTHS, chapterIndexAt, formatPlaybackTime } from '@core'
+import { useId, useMemo } from 'react'
+import { PLAYBACK_RATES, SKIP_LENGTHS, chapterIndexAt, filterAudioNotes, formatPlaybackTime, isAudioNoteFilterActive, resolveBookmarkTarget } from '@core'
 import { useT } from '../../../../i18n'
 import { MobileSheet, MobileSheetRow } from '../../../Reader/phone/components/MobileSheet'
-import { useAudioPlayerStore } from '../../logic/audioPlayerStore'
+import { selectCanAddNote, useAudioPlayerStore } from '../../logic/audioPlayerStore'
+import { useAudioNoteFilterStore, noteChapterOf } from '../../logic/audioNoteFilterStore'
+import { useNoteMenuStore } from '../../logic/audioNoteMenuStore'
 import { useListeningPrefsStore } from '../../logic/listeningPrefsStore'
 import { usePhoneAudioSheetStore } from '../logic/phoneAudioSheetStore'
 
@@ -67,6 +69,63 @@ export function PhoneChaptersSheet() {
       )}
     </MobileSheet>
   )
+}
+
+/** Phone Notes list reuses Desktop's filters, note actions, persistence and jump behavior. */
+export function PhoneNotesSheet() {
+  const t = useT()
+  const close = usePhoneAudioSheetStore((s) => s.close)
+  const notes = useAudioPlayerStore((s) => s.notes)
+  const chapters = useAudioPlayerStore((s) => s.chapterStatus === 'ok' ? s.chapters : [])
+  const duration = useAudioPlayerStore((s) => s.durationSeconds)
+  const tracks = useAudioPlayerStore((s) => s.tracks)
+  const unavailable = useAudioPlayerStore((s) => s.notesUnavailable)
+  const canAdd = useAudioPlayerStore(selectCanAddNote)
+  const addNote = useAudioPlayerStore((s) => s.addNote)
+  const goToNote = useAudioPlayerStore((s) => s.goToNote)
+  const openFor = useNoteMenuStore((s) => s.openFor)
+  const query = useAudioNoteFilterStore((s) => s.query)
+  const chapterId = useAudioNoteFilterStore((s) => s.chapterId)
+  const filterStore = useAudioNoteFilterStore.getState
+  const chapterOf = useMemo(() => noteChapterOf(chapters, duration), [chapters, duration])
+  const shown = useMemo(() => filterAudioNotes(notes, { query, chapterId }, chapters, tracks, chapterOf), [notes, query, chapterId, chapters, tracks, chapterOf])
+  const active = isAudioNoteFilterActive({ query, chapterId })
+
+  return <>
+    <MobileSheet title={t('audiobook.player.sidebar.notes')} onClose={close} actions={(
+      <button type="button" disabled={!canAdd || unavailable} onClick={(e) => {
+        const id = addNote()
+        if (id) openFor(id, e.currentTarget, 'edit')
+      }} className="focus-ring min-h-[44px] rounded-lg px-3 text-sm font-semibold text-lib-accent disabled:opacity-40">{t('audiobook.player.sidebar.addNote')}</button>
+    )}>
+      <div className="flex flex-col gap-3 p-4">
+        {unavailable ? <p className="m-0 text-sm text-lib-muted">{t('audiobook.player.sidebar.notesUnavailable')}</p> : null}
+        <input type="search" aria-label={t('audiobook.player.sidebar.searchLabel')} placeholder={t('audiobook.player.sidebar.searchPlaceholder')} value={query}
+          onChange={(e) => filterStore().setQuery(e.target.value)} className="focus-ring min-h-[44px] w-full rounded-lg border border-lib-border bg-lib-input px-3 text-sm text-lib-text" />
+        {chapters.length > 0 && tracks.length === 0 ? <select aria-label={t('audiobook.player.sidebar.chapterFilter')} value={chapterId ?? ''}
+          onChange={(e) => filterStore().setChapterId(e.target.value || null)} className="focus-ring min-h-[44px] w-full rounded-lg border border-lib-border bg-lib-input px-3 text-sm text-lib-text">
+          <option value="">{t('audiobook.player.sidebar.allChapters')}</option>{chapters.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+        </select> : null}
+        {!unavailable && shown.length === 0 ? <p className="m-0 py-3 text-sm text-lib-muted">{active ? t('audiobook.player.sidebar.noMatch') : t('audiobook.player.sidebar.empty')}</p> : null}
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {shown.map((note) => {
+            const at = note.trackId ? note.positionSeconds : resolveBookmarkTarget(note, chapters, duration)
+            const track = note.trackId ? tracks.find((item) => item.id === note.trackId) : undefined
+            const chapter = chapters[chapterIndexAt(chapters, at)]
+            return <li key={note.id} className="flex items-start gap-2 rounded-xl border border-lib-border-soft bg-lib-surface p-3">
+              <button type="button" onClick={() => goToNote(note.id)} className="focus-ring min-w-0 flex-1 rounded text-left">
+                <span className="inline-flex rounded-full bg-lib-accent/15 px-2 py-1 text-xs font-bold tabular-nums text-lib-accent">{formatPlaybackTime(at)}</span>
+                {track ? <span className="ml-2 text-xs text-lib-muted">{track.title}</span> : chapter ? <span className="ml-2 text-xs text-lib-muted">{chapter.title}</span> : null}
+                <span className={`mt-2 block whitespace-pre-wrap break-words text-sm ${note.note ? 'text-lib-text' : 'italic text-lib-muted'}`}>{note.note || t('audiobook.player.sidebar.noText')}</span>
+              </button>
+              <button type="button" aria-label={t('audiobook.player.sidebar.noteActionsFor', { time: formatPlaybackTime(at) })} onClick={(e) => openFor(note.id, e.currentTarget)}
+                className="focus-ring flex size-11 shrink-0 items-center justify-center rounded-full text-lg text-lib-muted active:bg-lib-hint">⋮</button>
+            </li>
+          })}
+        </ul>
+      </div>
+    </MobileSheet>
+  </>
 }
 
 /** Spec 022 (T041): playback speed — core `PLAYBACK_RATES`, the current one marked (a rate outside them is listed too). */

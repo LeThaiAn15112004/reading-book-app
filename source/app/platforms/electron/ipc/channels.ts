@@ -30,6 +30,10 @@ export const AppChannels = {
   recordTiming: 'app:recordTiming',
   /** Spec 016 (FR-015): renderer → Main, the book being opened (first page not drawn yet), or null. */
   setReaderOpening: 'app:setReaderOpening',
+  /** Spec 024: renderer → Main, one caught error (layer / place / code only) appended to `{userData}/logs/errors.jsonl`. */
+  reportError: 'app:reportError',
+  /** Spec 024 (FR-021): renderer → Main, save the session and restart the app. */
+  relaunch: 'app:relaunch',
 } as const
 
 export const LibraryChannels = {
@@ -358,4 +362,17 @@ export const ConnectivityChannels = {
   changed: 'connectivity:changed',
   /** Renderer → Main: a network operation of the renderer failed (the cloud file list); Main runs the check. */
   reportFailure: 'connectivity:reportFailure',
+} as const
+
+/** Spec 025 (contracts/purchase-port.md "Desktop IPC"): Readmate Premium, owned by Main (Mac App Store build). */
+export const PurchaseChannels = {
+  /** The store this build sells through: `'apple'` in the Mac App Store build, else null. */
+  store: 'purchases:store',
+  status: 'purchases:status',
+  offers: 'purchases:offers',
+  buy: 'purchases:buy',
+  restore: 'purchases:restore',
+  manage: 'purchases:manage',
+  /** Main → every window: a transaction arrived (renewal, approval); the renderer asks `status` again. */
+  changed: 'purchases:changed',
 } as const

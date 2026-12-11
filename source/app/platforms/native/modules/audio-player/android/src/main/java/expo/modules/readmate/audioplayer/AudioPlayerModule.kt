@@ -11,7 +11,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 /**
  * `ReadmateAudioPlayer` (spec 022, contract `host-audio-service.md`): the JS face of [AudioPlayerController]. The host has
  * already validated every argument (UUIDs, numbers, labels); player calls run on the main thread. Errors reach JS with a
- * stable `code`. No path is ever accepted: a book is named by its id and resolved to `{filesDir}/books/{id}/file` here.
+ * stable `code`. No path is ever accepted: a book is named by its id and resolved to `{filesDir}/books/{id}/file` here
+ * (spec 026: or, with a validated chapter basename, `{filesDir}/books/{id}/tracks/{trackFile}`).
  */
 class AudioPlayerModule : Module() {
   private val context: Context
@@ -46,6 +47,21 @@ class AudioPlayerModule : Module() {
       }
     }.runOnQueue(Queues.MAIN)
 
+    // Spec 026 (research R5): the ZIP import's playability probe of an extracted file (or its first bytes) under
+    // `{filesDir}/zip-import/`; the same throw-away player as `probe`. A relative path, re-checked on the canonical file.
+    AsyncFunction("probeFile") { rel: String, promise: Promise ->
+      val root = java.io.File(context.filesDir, "zip-import").canonicalFile
+      val file = java.io.File(context.filesDir, rel).canonicalFile
+      if (rel.contains("..") || !file.path.startsWith(root.path + java.io.File.separator) || !file.isFile) {
+        promise.reject(CodedException("NOT_FOUND", "No such probe file", null))
+        return@AsyncFunction
+      }
+      AudioProbe.run(context, file) { duration ->
+        if (duration == null) promise.reject(CodedException("NOT_PLAYABLE", "The file does not play on this phone", null))
+        else promise.resolve(mapOf("durationSeconds" to duration))
+      }
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("open") { options: Map<String, Any?> ->
       coded {
         val metadata = options["metadata"] as? Map<*, *> ?: emptyMap<String, Any?>()
@@ -53,6 +69,7 @@ class AudioPlayerModule : Module() {
           context,
           OpenOptions(
             bookId = options["bookId"] as String,
+            trackFile = options["trackFile"] as? String,
             startSeconds = (options["startSeconds"] as Number).toDouble(),
             playbackRate = (options["playbackRate"] as Number).toDouble(),
             volume = (options["volume"] as Number).toDouble(),
@@ -101,6 +118,7 @@ class AudioPlayerModule : Module() {
           "durationSeconds" to it.durationSeconds,
           "playbackRate" to it.playbackRate,
           "updatedAt" to it.updatedAt,
+          "trackFile" to it.trackFile,
         )
       }
       mapOf("entries" to entries)

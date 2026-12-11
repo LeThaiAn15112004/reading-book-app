@@ -1,10 +1,11 @@
-import { currentEntitlement, interstitialDecision, type BreakContext } from '@core'
+import { interstitialDecision, type BreakContext } from '@core'
 import { ads } from '../../platforms/ads'
 import { useAudioPlayerStore } from '../../screens/AudioBook/logic/audioPlayerStore'
 import { useReaderOpeningStore } from '../reader/readerOpeningStore'
 import { lastSessionFlush } from '../reader/useReadingSessionAutosave'
 import { localDay, onAdsLocationChange, routeOf, useAdsStore, wasAdBookRemoved } from './adsStore'
 import { useBackCloseStore } from './backCloseStore'
+import { currentAdsEntitlement } from './premiumStore'
 
 /**
  * Spec 023 US3 (`contracts/ad-placement-ui.md` "Natural break", research R11): finds the one moment an interstitial may
@@ -102,7 +103,7 @@ async function onLeave(left: Session, to: string) {
   const store = useAdsStore.getState()
   if (!store.status?.available.interstitial) return
   const now = Date.now()
-  const decision = interstitialDecision(store.record, store.policy, now, localDay(now), currentEntitlement(), store.consent.canRequestAds, {
+  const decision = interstitialDecision(store.record, store.policy, now, localDay(now), currentAdsEntitlement(), store.consent.canRequestAds, {
     foregroundMsInBook: left.foregroundMs,
     leftBy,
     destination,

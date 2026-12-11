@@ -87,6 +87,8 @@ export interface FileServiceOptions {
   /** Spec 017 (US3, FR-018): waits while a book opens in the WebView (≤ 10 s); undefined = nothing to wait for. */
   whenNotOpening?: () => Promise<void> | undefined
   newPickId?: () => string
+  /** Spec 026: receives the host-internal pick lookup (`zip.stageArchive` takes a picked ZIP by its id); not an RPC method. */
+  exposePicks?: (take: (pickId: string) => PickedDocument | undefined) => void
   /** Spec 016 (FR-013b): keeps the pick map across launches (`import-picks.json`, host only). */
   pickStore?: { load(): Map<string, PickedDocument>; save(map: Map<string, PickedDocument>): void }
 }
@@ -110,9 +112,10 @@ export const FILE_LIMITS = {
  * The formats the picker may return (FR-017g; spec 022 audio). The picker result is checked against them by name, and
  * the WebView narrows them further per request (release builds offer no audio format still `pending` on the phone). The
  * audio list mirrors `source/core/src/audio/audio-formats.ts` literally (the host imports no core, OD-1); AIFF / `.aif`
- * is never offered.
+ * is never offered. Spec 026: `zip` (an audiobook ZIP) is offered only when the WebView asks for it (feature switch on);
+ * its pick goes to `zip.stageArchive`, never to `files.stage`.
  */
-export const IMPORTABLE_EXTENSIONS = ['epub', 'pdf', 'txt', 'md', 'mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac', 'ogg', 'opus'] as const
+export const IMPORTABLE_EXTENSIONS = ['epub', 'pdf', 'txt', 'md', 'mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac', 'ogg', 'opus', 'zip'] as const
 export type ImportableExtension = (typeof IMPORTABLE_EXTENSIONS)[number]
 
 export type PickResult =
@@ -125,6 +128,15 @@ export const stagingFile = (stagingId: string) => `staging/${stagingId}/file`
 export const bookDir = (bookId: string) => `books/${bookId}`
 export const bookFile = (bookId: string) => `books/${bookId}/file`
 export const coverFile = (bookId: string) => `covers/${bookId}.png`
+/** Spec 026: the chapter files of a multi-chapter audiobook. */
+export const bookTracksDir = (bookId: string) => `books/${bookId}/tracks`
+/** Core `chapterFileName` (`audio-book-layout.ts`): a basename `NNNN-xxxxxxxx.ext`, never a path. */
+export const TRACK_FILE_NAME = /^[0-9]{4,6}-[0-9a-f]{8}\.(mp3|m4a|m4b|aac|wav|flac|ogg|opus)$/
+
+/** True when the book has its file, or (spec 026) at least one chapter file. */
+function bookHasContent(fs: HostFs, bookId: string): boolean {
+  return fs.fileSize(bookFile(bookId)) !== undefined || fs.list(bookTracksDir(bookId)).some((name) => TRACK_FILE_NAME.test(name))
+}
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
@@ -162,6 +174,13 @@ export function createFileService(options: FileServiceOptions) {
   const newPickId = options.newPickId ?? (() => `pick-${++pickCounter}-${Math.random().toString(36).slice(2, 12)}`)
   const picks = options.pickStore?.load() ?? new Map<string, PickedDocument>()
   const savePicks = () => options.pickStore?.save(picks)
+  options.exposePicks?.((pickId) => {
+    const doc = picks.get(pickId)
+    if (!doc) return undefined
+    picks.delete(pickId)
+    savePicks()
+    return doc
+  })
   /** Running stage / hash jobs; `cancelled` is read between chunks. */
   const jobs = new Map<string, { cancelled: boolean }>()
 
@@ -276,6 +295,8 @@ export function createFileService(options: FileServiceOptions) {
     const stagingId = requireUuid(args.stagingId, 'stagingId')
     const picked = typeof args.pickId === 'string' ? picks.get(args.pickId) : undefined
     if (!picked) throw new HostServiceError('NOT_FOUND', 'Unknown pickId')
+    // Spec 026: a ZIP is never a book file; it is staged by `zip.stageArchive`.
+    if (extensionOf(picked.name) === 'zip') throw new HostServiceError('INVALID_ARGUMENT', 'A ZIP archive is imported through zip.stageArchive')
     picks.delete(args.pickId as string)
     savePicks()
     const job = startJob(stagingId)
@@ -448,6 +469,17 @@ export function createFileService(options: FileServiceOptions) {
     return { cancelled: job !== undefined }
   }
 
+  /** Spec 026: whether one chapter file of a multi-chapter audiobook is there (the player's preflight). */
+  function trackExists(raw: unknown): { exists: boolean; size?: number } {
+    const args = argsObject(raw)
+    const bookId = requireUuid(args.bookId, 'bookId')
+    if (typeof args.fileName !== 'string' || !TRACK_FILE_NAME.test(args.fileName)) {
+      throw new HostServiceError('INVALID_ARGUMENT', 'fileName must be a chapter file name')
+    }
+    const size = fs.fileSize(`${bookTracksDir(bookId)}/${args.fileName}`)
+    return size === undefined ? { exists: false } : { exists: true, size }
+  }
+
   /** Only `books/{uuid}/` and `covers/{uuid}.png`: the id is a validated UUID, so nothing else can be named. */
   function removeBook(raw: unknown): { removed: true } {
     const bookId = requireUuid(argsObject(raw).bookId, 'bookId')
@@ -466,7 +498,7 @@ export function createFileService(options: FileServiceOptions) {
     if (!bytes || bytes.length <= PNG_MAGIC.length || PNG_MAGIC.some((b, i) => bytes[i] !== b)) {
       throw new HostServiceError('INVALID_ARGUMENT', 'A cover must be a PNG image')
     }
-    if (fs.fileSize(bookFile(bookId)) === undefined) throw new HostServiceError('NOT_FOUND', 'No book with this id')
+    if (!bookHasContent(fs, bookId)) throw new HostServiceError('NOT_FOUND', 'No book with this id')
     try {
       fs.mkdirp('covers')
       fs.writeFile(coverFile(bookId), bytes)
@@ -478,7 +510,7 @@ export function createFileService(options: FileServiceOptions) {
   }
 
   /** Startup: empties `staging/` (except running jobs), and removes book folders and covers that have no row. */
-  function sweep(raw: unknown): { removed: number } {
+  function sweep(raw: unknown): { removed: number; interruptedImports: number } {
     const known = argsObject(raw).knownBookIds
     if (!Array.isArray(known) || !known.every((id) => typeof id === 'string')) {
       throw new HostServiceError('INVALID_ARGUMENT', 'knownBookIds must be a list of ids')
@@ -490,9 +522,17 @@ export function createFileService(options: FileServiceOptions) {
       fs.remove(`staging/${name}`)
       removed++
     }
+    let interruptedImports = 0
     for (const name of fs.list('books')) {
       if (isUuid(name) && keep.has(name.toLowerCase())) continue
+      // Spec 026: an audiobook ZIP import stopped before its database write (the `.partial` marker).
+      if (fs.exists(`books/${name}/.partial`)) interruptedImports++
       fs.remove(`books/${name}`)
+      removed++
+    }
+    // Spec 026: ZIP import sessions live only as long as the page that opened them.
+    if (fs.exists('zip-import')) {
+      fs.remove('zip-import')
       removed++
     }
     for (const name of fs.list('covers')) {
@@ -501,7 +541,7 @@ export function createFileService(options: FileServiceOptions) {
       fs.remove(`covers/${name}`)
       removed++
     }
-    return { removed }
+    return { removed, interruptedImports }
   }
 
   /** Expo Go only: a book's bytes as base64, at most 1 MiB per call and 20 MB per book. Read only. */
@@ -549,6 +589,7 @@ export function createFileService(options: FileServiceOptions) {
     discardStaged,
     cancel,
     removeBook,
+    trackExists,
     writeCover,
     sweep,
   }

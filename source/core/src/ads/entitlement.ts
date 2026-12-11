@@ -1,6 +1,6 @@
 /**
- * Spec 023 (FR-019, data-model.md "Entitlement"): what a user's plan allows. Only `free` exists in this release; the
- * other two are here so the rules already read the plan and a later paid plan needs no change to them.
+ * Spec 023 (FR-019, data-model.md "Entitlement"): what a user's plan allows. Spec 025 maps Readmate Premium onto it
+ * through `adsEntitlementFor`.
  */
 export type Entitlement = 'free' | 'premium' | 'special'
 
@@ -17,9 +17,12 @@ export const ENTITLEMENT_ALLOWS: Readonly<Record<Entitlement, Readonly<Entitleme
   special: Object.freeze({ banner: false, interstitial: false, consent: false }),
 })
 
-/** The current user's plan: `free` in this release. */
-export function currentEntitlement(): Entitlement {
-  return 'free'
+/**
+ * Spec 025 research R9: the ads plan for a Readmate Premium state — `premium` / `grace` hide every ad, `free` / `pending`
+ * keep them. (`special` stays unused.)
+ */
+export function adsEntitlementFor(premium: 'free' | 'pending' | 'premium' | 'grace'): Entitlement {
+  return premium === 'premium' || premium === 'grace' ? 'premium' : 'free'
 }
 
 export function entitlementAllows(entitlement: Entitlement): EntitlementAllows {

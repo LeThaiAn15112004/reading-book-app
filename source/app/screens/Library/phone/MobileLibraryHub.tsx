@@ -18,6 +18,7 @@ import { PhoneBrowseToolbar } from './PhoneBrowseToolbar'
 import { PhoneFilterChips } from './PhoneFilterChips'
 import { PhoneContinueCarousel } from './PhoneContinueCarousel'
 import { PhoneAdSlot } from '../../../components/ads/PhoneAdSlot'
+import { useInterruptedZipImportNotice } from './useInterruptedZipImportNotice'
 
 export type MobileLibraryHubProps = LibraryHubProps & {
   /** "Read again" on a finished book (spec 013 US1): restart it at the beginning, then open it. */
@@ -74,6 +75,8 @@ export default function MobileLibraryHub({
   const clearSelection = useLibrarySelectionStore((s) => s.clear)
   useBackClose(selecting, clearSelection)
   useEffect(() => () => useLibrarySelectionStore.getState().clear(), [])
+  // Spec 026 (FR-012): an audiobook ZIP import the system stopped is reported once, with "Import again".
+  useInterruptedZipImportNotice()
   useEffect(() => {
     const { ids, setIds } = useLibrarySelectionStore.getState()
     const kept = pruneSelection(ids, visibleIds)
