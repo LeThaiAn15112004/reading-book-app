@@ -26,10 +26,4 @@ describe('ads.config.json', () => {
     expect(typeof config.policy).toBe('object')
     expect(typeof config.debug).toBe('object')
   })
-
-  it('the Vietnamese tracking purpose string is an iOS Info.plist key', () => {
-    const vi = JSON.parse(readFileSync(path.join(__dirname, '..', 'ads', 'locales', 'vi.json'), 'utf8')) as { ios?: Record<string, string> }
-    expect(vi.ios?.NSUserTrackingUsageDescription).toMatch(/quảng cáo/)
-    expect(vi.ios?.NSUserTrackingUsageDescription).not.toMatch(/\bbạn\b/i)
-  })
 })

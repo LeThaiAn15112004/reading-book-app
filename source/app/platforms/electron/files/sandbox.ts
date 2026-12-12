@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { ensureFileAccess } from './file-access'
 
 /**
  * Where a book's file lives.
@@ -142,6 +143,7 @@ export async function resolveBookFile(book: {
   try {
     let target = checked.path
     if (checked.storage === 'referenced') {
+      ensureFileAccess(checked.path)
       target = await fsp.realpath(checked.path)
       if (resolveFormatFromExtension(path.extname(target).toLowerCase()) !== book.format) {
         return { ok: false, code: 'path_denied' }

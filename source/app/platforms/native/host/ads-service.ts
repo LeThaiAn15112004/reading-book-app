@@ -148,10 +148,9 @@ export function createAdsService(options: AdsServiceOptions) {
   }
 
   // ─── consent ─────────────────────────────────────────────────────────────────────────────────────────────────────
-  let consent: ConsentState = { ...UNKNOWN_CONSENT, tracking: platform === 'ios' ? 'not_determined' : 'not_applicable' }
+  let consent: ConsentState = { ...UNKNOWN_CONSENT }
   let preparing: Promise<ConsentState> | null = null
   let initialized = false
-  let trackingAsked = false
 
   function setConsent(next: ConsentState) {
     const changed = (Object.keys(next) as (keyof ConsentState)[]).some((k) => next[k] !== consent[k])
@@ -170,14 +169,13 @@ export function createAdsService(options: AdsServiceOptions) {
     }
   }
 
-  async function consentFrom(info: SdkConsentInfo, tracking: ConsentState['tracking']): Promise<ConsentState> {
+  async function consentFrom(info: SdkConsentInfo): Promise<ConsentState> {
     const status = info.status.toLowerCase() as ConsentState['status']
     return {
       status,
       canRequestAds: info.canRequestAds,
       personalised: info.canRequestAds ? await personalisedFrom(info) : null,
       privacyOptionsRequired: info.privacyOptionsRequirementStatus === 'REQUIRED',
-      tracking,
     }
   }
 
@@ -345,7 +343,7 @@ export function createAdsService(options: AdsServiceOptions) {
       return { available: { ...available }, reason, development, policy: { ...extra.policy }, consent: { ...consent } }
     },
 
-    /** Consent (UMP → ATT on iPhone) and SDK start; at most one run at a time; never throws. */
+    /** UMP consent and SDK start; at most one run at a time; never throws. */
     prepare(): Promise<ConsentState> {
       if (!sdk || !anyAvailable) return Promise.resolve({ ...consent })
       if (preparing) return preparing
@@ -366,20 +364,7 @@ export function createAdsService(options: AdsServiceOptions) {
             info = null
           }
         }
-        let tracking = consent.tracking
-        if (platform === 'ios') {
-          try {
-            tracking = await sdk.trackingStatus()
-            if (tracking === 'not_determined' && !trackingAsked) {
-              trackingAsked = true
-              tracking = await sdk.requestTracking()
-            }
-          } catch {
-            // the prompt is optional; ads simply go without the identifier
-          }
-        }
-        if (info) setConsent(await consentFrom(info, tracking))
-        else setConsent({ ...consent, tracking })
+        if (info) setConsent(await consentFrom(info))
         if (consent.canRequestAds && !initialized) {
           try {
             await sdk.setRequestConfiguration({ maxAdContentRating: 'G', tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })
@@ -465,7 +450,7 @@ export function createAdsService(options: AdsServiceOptions) {
       if (!sdk || !anyAvailable || !consent.privacyOptionsRequired) return { ...consent }
       try {
         const info = await sdk.consent.showPrivacyOptionsForm()
-        setConsent(await consentFrom(info, consent.tracking))
+        setConsent(await consentFrom(info))
       } catch {
         // the form could not be shown: nothing changes
       }

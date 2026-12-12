@@ -33,5 +33,4 @@ export const NO_CONSENT: ConsentState = Object.freeze({
   canRequestAds: false,
   personalised: null,
   privacyOptionsRequired: false,
-  tracking: 'not_applicable',
 }) as ConsentState

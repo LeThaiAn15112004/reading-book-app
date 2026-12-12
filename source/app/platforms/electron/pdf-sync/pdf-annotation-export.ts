@@ -5,6 +5,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import fsp from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import type { EmbeddedAnnotationLedgerEntry, ExportableHighlight } from '@core'
 import type { PdfAnnotationWriteInput, PdfAnnotationWriteOutput, PdfAnnotationWriteSummary } from './pdf-annotation-write'
@@ -90,20 +91,124 @@ export async function writeFileSafelyStreaming(
   write: (handle: Awaited<ReturnType<typeof fsp.open>>) => Promise<void>,
   beforeRename?: (tempPath: string) => Promise<void>,
 ): Promise<void> {
-  const temp = path.join(path.dirname(target), `.${path.basename(target)}.readmate-${randomBytes(6).toString('hex')}.tmp`)
-  let handle: Awaited<ReturnType<typeof fsp.open>> | null = null
+  const name = `.${path.basename(target)}.readmate-${randomBytes(6).toString('hex')}.tmp`
+  let temp = path.join(path.dirname(target), name)
+  let inPlace = false
+  let handle = null as Awaited<ReturnType<typeof fsp.open>> | null
   try {
-    handle = await fsp.open(temp, 'wx')
+    try {
+      handle = await fsp.open(temp, 'wx')
+    } catch (err) {
+      // Mac App Store sandbox: the picked file is granted, never a new file beside it. Build it in the app's own
+      // temp folder and then write the target itself (`commitInPlace`).
+      const code = (err as NodeJS.ErrnoException).code
+      if (process.mas !== true || (code !== 'EPERM' && code !== 'EACCES')) throw err
+      inPlace = true
+      temp = path.join(os.tmpdir(), name)
+      handle = await fsp.open(temp, 'wx+')
+    }
     await write(handle)
     await handle.sync()
     await handle.close()
     handle = null
     await beforeRename?.(temp)
-    await fsp.rename(temp, target)
+    if (inPlace) {
+      await commitInPlace(temp, target)
+      await fsp.rm(temp, { force: true })
+    } else {
+      await fsp.rename(temp, target)
+    }
   } catch (err) {
     await handle?.close().catch(() => {})
     await fsp.rm(temp, { force: true }).catch(() => {})
     throw err
+  }
+}
+
+const COPY_CHUNK = 1024 * 1024
+
+/** Copies `source` from `from` to its end into `target` at the same positions. */
+async function copyRange(source: string, target: string, from: number): Promise<void> {
+  const input = await fsp.open(source, 'r')
+  try {
+    const output = await fsp.open(target, 'r+')
+    try {
+      const chunk = Buffer.alloc(COPY_CHUNK)
+      for (let at = from; ; ) {
+        const { bytesRead } = await input.read(chunk, 0, chunk.length, at)
+        if (bytesRead === 0) break
+        for (let done = 0; done < bytesRead; ) done += (await output.write(chunk, done, bytesRead - done, at + done)).bytesWritten
+        at += bytesRead
+      }
+      await output.sync()
+    } finally {
+      await output.close()
+    }
+  } finally {
+    await input.close()
+  }
+}
+
+/** Whether the first `length` bytes of the two files are the same. */
+async function samePrefix(a: string, b: string, length: number): Promise<boolean> {
+  const first = await fsp.open(a, 'r')
+  try {
+    const second = await fsp.open(b, 'r')
+    try {
+      const x = Buffer.alloc(COPY_CHUNK)
+      const y = Buffer.alloc(COPY_CHUNK)
+      for (let at = 0; at < length; ) {
+        const want = Math.min(COPY_CHUNK, length - at)
+        const [one, two] = await Promise.all([first.read(x, 0, want, at), second.read(y, 0, want, at)])
+        if (one.bytesRead === 0 || one.bytesRead !== two.bytesRead) return false
+        if (!x.subarray(0, one.bytesRead).equals(y.subarray(0, two.bytesRead))) return false
+        at += one.bytesRead
+      }
+      return true
+    } finally {
+      await second.close()
+    }
+  } finally {
+    await first.close()
+  }
+}
+
+/**
+ * Writes `temp` into `target` without creating anything beside it. An incremental update (`temp` starts with the whole
+ * target) only APPENDS, so the original bytes are never rewritten and a failure truncates back to them. Anything else
+ * (an export over an existing file) is rewritten, with the old content kept in the temp folder until it succeeded.
+ * Unlike rename this is not atomic: a crash in the middle can leave a partly appended update.
+ */
+export async function commitInPlace(temp: string, target: string): Promise<void> {
+  const before = await fsp.stat(target).catch(() => null)
+  if (!before) {
+    try {
+      await fsp.copyFile(temp, target)
+    } catch (err) {
+      await fsp.rm(target, { force: true }).catch(() => {})
+      throw err
+    }
+    return
+  }
+  const appendOnly = (await fsp.stat(temp)).size >= before.size && (await samePrefix(temp, target, before.size))
+  if (appendOnly) {
+    try {
+      await copyRange(temp, target, before.size)
+    } catch (err) {
+      await fsp.truncate(target, before.size).catch(() => {})
+      throw err
+    }
+    return
+  }
+  const backup = `${temp}.old`
+  await fsp.copyFile(target, backup)
+  try {
+    await fsp.copyFile(temp, target)
+  } catch (err) {
+    await fsp.copyFile(backup, target).catch(() => {})
+    throw err
+  } finally {
+    await fsp.rm(backup, { force: true }).catch(() => {})
   }
 }
 

@@ -48,6 +48,7 @@ import { isCloudPlaceholderError } from '../files/read-book-bytes'
 import { setImportActivity } from '../background/quit-guard'
 import { yieldWhileOpening } from '../perf/reader-opening-gate'
 import { tMain } from '../i18n/main-translate'
+import { bookmarkDialogOptions, rememberFileAccess } from '../files/file-access'
 
 /** Cancel key of the (single) in-flight import:fromUrl download. */
 const URL_CANCEL_KEY = 'url'
@@ -458,6 +459,7 @@ async function importFromFile(sender: WebContents): Promise<ImportResult> {
   const dialogOptions: Electron.OpenDialogOptions = {
     properties: ['openFile'],
     filters: openDialogFilters(),
+    ...bookmarkDialogOptions(),
   }
 
   let picked: Electron.OpenDialogReturnValue
@@ -475,6 +477,7 @@ async function importFromFile(sender: WebContents): Promise<ImportResult> {
     return importFailure('cancelled', tMain('main.messages.import.cancelled'))
   }
 
+  rememberFileAccess(picked)
   // The path comes from the native dialog above, never from the renderer.
   const sourcePath = path.resolve(picked.filePaths[0])
   // An audiobook ZIP is not imported here: Main keeps its path for the one follow-up call that opens the preview
@@ -540,6 +543,7 @@ async function pickFiles(): Promise<PickFilesResultDto> {
   const dialogOptions: Electron.OpenDialogOptions = {
     properties: ['openFile', 'multiSelections'],
     filters: openDialogFilters(),
+    ...bookmarkDialogOptions(),
   }
   let picked: Electron.OpenDialogReturnValue
   try {
@@ -550,6 +554,7 @@ async function pickFiles(): Promise<PickFilesResultDto> {
   }
   if (picked.canceled || picked.filePaths.length === 0) return { status: 'cancelled' }
 
+  rememberFileAccess(picked)
   const all = picked.filePaths.map((p) => path.resolve(p))
   const kept = all.slice(0, MAX_FILES_PER_PICK)
   const items: PickedItemDto[] = []

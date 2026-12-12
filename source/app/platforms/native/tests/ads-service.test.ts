@@ -1,7 +1,7 @@
 /**
  * Spec 023 T011 / T025 / T034 / T040 / T049: the host `ads` service on a fake SDK — availability, consent before any
  * request, offline, the retry wait, hide-first with sequence numbers, test ids in development, the interstitial, the
- * iPhone tracking prompt, privacy options and no targeting (contracts/host-ads-service.md).
+ * privacy options and no targeting (contracts/host-ads-service.md).
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createAdsService, type AdsServiceOptions } from '../host/ads-service'
@@ -131,7 +131,7 @@ describe('host ads service', () => {
         'setAppMuted:true',
       ])
       expect(sdk.requestConfigurations).toEqual([{ maxAdContentRating: 'G', tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false }])
-      expect(consent).toMatchObject({ status: 'not_required', canRequestAds: true, personalised: true, tracking: 'not_applicable' })
+      expect(consent).toMatchObject({ status: 'not_required', canRequestAds: true, personalised: true })
     })
 
     it('does not initialise without canRequestAds', async () => {
@@ -346,33 +346,11 @@ describe('host ads service', () => {
   })
 
   describe('consent (US2, T034)', () => {
-    it('iOS: the tracking prompt only when not determined, after the form, once', async () => {
-      sdk.tracking = 'not_determined'
+    it('iOS: runs UMP consent without requesting tracking permission', async () => {
       const { service } = make({ platform: 'ios', extra: extraOf({ ios: ANDROID, appIdIsSample: { android: true, ios: false } }) })
-      const consent = await service.prepare()
-      const form = sdk.calls.indexOf('loadAndShowConsentFormIfRequired')
-      const ask = sdk.calls.indexOf('requestTracking')
-      expect(form).toBeGreaterThanOrEqual(0)
-      expect(ask).toBeGreaterThan(form)
-      expect(ask).toBeLessThan(sdk.calls.indexOf('initialize'))
-      expect(consent.tracking).toBe('granted')
-      sdk.tracking = 'not_determined'
       await service.prepare()
-      expect(sdk.calls.filter((c) => c === 'requestTracking')).toHaveLength(1)
-    })
-
-    it('iOS: an answered prompt is never asked again', async () => {
-      sdk.tracking = 'denied'
-      const { service } = make({ platform: 'ios', extra: extraOf({ ios: ANDROID, appIdIsSample: { android: true, ios: false } }) })
-      expect((await service.prepare()).tracking).toBe('denied')
+      expect(sdk.calls).toContain('loadAndShowConsentFormIfRequired')
       expect(sdk.calls).not.toContain('requestTracking')
-    })
-
-    it('Android: never asks for tracking', async () => {
-      sdk.tracking = 'not_determined'
-      await make().service.prepare()
-      expect(sdk.calls).not.toContain('requestTracking')
-      expect(sdk.calls).not.toContain('trackingStatus')
     })
 
     it('personalised comes from the user choices', async () => {

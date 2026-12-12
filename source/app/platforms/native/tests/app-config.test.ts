@@ -1,6 +1,6 @@
 /**
  * Spec 023 T010 / T049 (contracts/ads-config.md): the root `app.config.js` run on the real `app.json`. It adds the ad
- * plugin (sample app ids when empty or malformed), the tracking plugin, the `vi` locale and `extra.ads`, and leaves
+ * plugin (sample app ids when empty or malformed) and `extra.ads`, and leaves
  * everything else as it was.
  */
 import { createRequire } from 'node:module'
@@ -12,12 +12,11 @@ const root = path.resolve(__dirname, '../../../../..')
 const require = createRequire(import.meta.url)
 
 type Plugin = string | [string, Record<string, unknown>?]
-type ExpoConfig = { plugins: Plugin[]; locales?: Record<string, unknown>; extra?: Record<string, unknown>; [k: string]: unknown }
+type ExpoConfig = { plugins: Plugin[]; extra?: Record<string, unknown>; [k: string]: unknown }
 type AdsConfig = Record<string, unknown>
 const appConfig = require(path.join(root, 'app.config.js')) as ((args: { config: ExpoConfig }) => ExpoConfig) & {
   withAds: (config: ExpoConfig, ads?: AdsConfig) => ExpoConfig
   readAdsConfig: (file?: string) => AdsConfig
-  TRACKING_PURPOSE_EN: string
   SK_AD_NETWORK_ITEMS: string[]
 }
 
@@ -44,11 +43,11 @@ function adsOf(raw: Record<string, unknown>): AdsConfig {
 }
 
 describe('app.config.js', () => {
-  it('keeps every existing plugin, in order, then adds the two ad plugins', () => {
+  it('keeps every existing plugin, in order, then adds the ads plugin', () => {
     const input = appJson()
     const out = appConfig({ config: appJson() })
     expect(out.plugins.slice(0, input.plugins.length)).toEqual(input.plugins)
-    expect(out.plugins.slice(input.plugins.length).map(pluginName)).toEqual(['react-native-google-mobile-ads', 'expo-tracking-transparency'])
+    expect(out.plugins.slice(input.plugins.length).map(pluginName)).toEqual(['react-native-google-mobile-ads'])
   })
 
   it('leaves every other key of app.json untouched', () => {
@@ -56,7 +55,9 @@ describe('app.config.js', () => {
     const out = appConfig({ config: appJson() })
     for (const key of Object.keys(input)) {
       if (key === 'plugins' || key === 'extra' || key === 'locales') continue
-      expect(out[key], key).toEqual(input[key])
+      // `ios.buildNumber` is generated per prebuild (app.config.js `withBuildNumber`).
+      const expected = key === 'ios' ? { ...(input[key] as object), buildNumber: expect.stringMatching(/^\d{12}$/) } : input[key]
+      expect(out[key], key).toEqual(expected)
     }
   })
 
@@ -97,19 +98,16 @@ describe('app.config.js', () => {
     for (const id of appConfig.SK_AD_NETWORK_ITEMS) expect(id).toMatch(/^[a-z0-9]+\.skadnetwork$/)
   })
 
-  it('the tracking plugin carries the English purpose string', () => {
+  it('does not add the ATT plugin or NSUserTrackingUsageDescription', () => {
     const out = appConfig({ config: appJson() })
-    const tracking = out.plugins.find((p) => pluginName(p) === 'expo-tracking-transparency') as [string, Record<string, unknown>]
-    expect(tracking[1].userTrackingPermission).toBe(appConfig.TRACKING_PURPOSE_EN)
-    expect(appConfig.TRACKING_PURPOSE_EN).toMatch(/advertising identifier/)
+    expect(out.plugins.map(pluginName)).not.toContain('expo-tracking-transparency')
+    expect(JSON.stringify(out)).not.toContain('NSUserTrackingUsageDescription')
   })
 
-  it('the top-level locales map points vi at the ads locale file (not ios.locales)', () => {
-    const out = appConfig({ config: appJson() })
-    expect(out.locales).toEqual({ vi: './source/app/platforms/native/ads/locales/vi.json' })
-    expect((out.ios as Record<string, unknown>).locales).toBeUndefined()
-    const merged = appConfig({ config: { ...appJson(), locales: { fr: './fr.json' } } })
-    expect(merged.locales).toEqual({ fr: './fr.json', vi: './source/app/platforms/native/ads/locales/vi.json' })
+  it('preserves existing locales without adding an ATT locale', () => {
+    const input = { ...appJson(), locales: { fr: './fr.json' } }
+    const merged = appConfig({ config: input })
+    expect(merged.locales).toEqual({ fr: './fr.json' })
   })
 
   it('extra.ads holds enabled, android, ios, policy, debug and appIdIsSample', () => {

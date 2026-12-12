@@ -40,7 +40,8 @@ export async function checkPdfWritable(input: WriteEligibilityInput): Promise<Wr
 
   try {
     await fsp.access(input.filePath, fs.constants.W_OK)
-    await fsp.access(path.dirname(input.filePath), fs.constants.W_OK)
+    // Mac App Store sandbox: the picked file is granted, never its folder (the writer then updates the file in place).
+    if (process.mas !== true) await fsp.access(path.dirname(input.filePath), fs.constants.W_OK)
   } catch {
     return { ok: false, reason: 'read_only' }
   }

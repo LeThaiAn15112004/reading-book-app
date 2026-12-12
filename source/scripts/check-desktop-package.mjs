@@ -27,7 +27,7 @@ const FORBIDDEN_PACKAGE = [/^react-native(-|$)/, /^expo(-|$)/, /^@expo$/, /^@rea
 export const AD_REFERENCES = ['google-mobile-ads', 'ca-app-pub-', 'googleads', 'AdsConsent', 'tracking-transparency', 'expo-network']
 
 /** Ad packages that must never be packaged (also covered by FORBIDDEN_PACKAGE; named for the message). */
-const AD_PACKAGES = ['react-native-google-mobile-ads', 'expo-tracking-transparency', 'expo-network', 'expo-iap']
+const AD_PACKAGES = ['react-native-google-mobile-ads', 'expo-network', 'expo-iap']
 
 /** The ad references found in a packaged file's text. */
 export function adReferencesIn(text) {

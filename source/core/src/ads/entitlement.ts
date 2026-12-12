@@ -7,7 +7,7 @@ export type Entitlement = 'free' | 'premium' | 'special'
 export interface EntitlementAllows {
   banner: boolean
   interstitial: boolean
-  /** Whether the consent form / tracking prompt may be asked at all. */
+  /** Whether the consent form may be asked at all. */
   consent: boolean
 }
 

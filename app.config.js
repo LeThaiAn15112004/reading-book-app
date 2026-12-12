@@ -3,8 +3,6 @@
  * phone's ads need at BUILD time and leaves every other key of `app.json` untouched:
  *   - the `react-native-google-mobile-ads` plugin with the AdMob app ids (an empty or malformed id → Google's public
  *     sample app id, so the SDK finds an id at start and never crashes; that platform's ads then stay off);
- *   - the `expo-tracking-transparency` plugin with the English purpose string of the iPhone tracking prompt;
- *   - the top-level `locales` map (`vi` → the Vietnamese purpose string, nested under `ios`);
  *   - `extra.ads` for the host (`host/ads-service.ts`).
  * The ids and the switch live in `source/app/platforms/native/ads/ads.config.json` (committed with `enabled: false`).
  */
@@ -12,7 +10,6 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const ADS_CONFIG_PATH = path.join(__dirname, 'source/app/platforms/native/ads/ads.config.json')
-const VI_LOCALE_PATH = './source/app/platforms/native/ads/locales/vi.json'
 
 /** Google's public sample app ids (documented in the AdMob quick start). */
 const SAMPLE_APP_IDS = {
@@ -22,9 +19,6 @@ const SAMPLE_APP_IDS = {
 
 const APP_ID_RE = /^ca-app-pub-\d{16}~\d{10}$/
 const UNIT_ID_RE = /^ca-app-pub-\d{16}\/\d{10}$/
-
-const TRACKING_PURPOSE_EN =
-  'Readmate uses your device’s advertising identifier to show more relevant ads. Your books, notes and reading are never sent.'
 
 /** Google's recommended SKAdNetwork identifiers for AdMob (refresh from Google's iOS docs before an iOS release). */
 const SK_AD_NETWORK_ITEMS = [
@@ -91,11 +85,9 @@ function withAds(config, ads = readAdsConfig()) {
       skAdNetworkItems: SK_AD_NETWORK_ITEMS,
     },
   ])
-  plugins.push(['expo-tracking-transparency', { userTrackingPermission: TRACKING_PURPOSE_EN }])
   return {
     ...config,
     plugins,
-    locales: { ...(isObject(config.locales) ? config.locales : {}), vi: VI_LOCALE_PATH },
     extra: {
       ...(isObject(config.extra) ? config.extra : {}),
       ads: { ...ads, appIdIsSample },
@@ -103,9 +95,17 @@ function withAds(config, ads = readAdsConfig()) {
   }
 }
 
-module.exports = ({ config }) => withAds(config)
+/**
+ * A new iOS build number on every `expo prebuild` (UTC YYYYMMDDHHmm), so an upload to App Store Connect never repeats
+ * one. It overrides `ios.buildNumber` of app.json; the marketing version stays `expo.version`.
+ */
+function withBuildNumber(config, now = new Date()) {
+  const buildNumber = now.toISOString().replace(/\D/g, '').slice(0, 12)
+  return { ...config, ios: { ...(isObject(config.ios) ? config.ios : {}), buildNumber } }
+}
+
+module.exports = ({ config }) => withBuildNumber(withAds(config))
 module.exports.withAds = withAds
 module.exports.readAdsConfig = readAdsConfig
 module.exports.SAMPLE_APP_IDS = SAMPLE_APP_IDS
-module.exports.TRACKING_PURPOSE_EN = TRACKING_PURPOSE_EN
 module.exports.SK_AD_NETWORK_ITEMS = SK_AD_NETWORK_ITEMS

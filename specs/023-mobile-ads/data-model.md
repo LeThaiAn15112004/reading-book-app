@@ -68,7 +68,7 @@ its safest value (the one that delays ads), never to one that starts ads earlier
 
 `'free' | 'premium' | 'special'`. `currentEntitlement()` returns `'free'` in this release (FR-019).
 
-| Value | Banner | Interstitial | Consent / ATT |
+| Value | Banner | Interstitial | Consent |
 |---|---|---|---|
 | `free` | per FR-006 | per FR-012–FR-018 | asked when required |
 | `premium` | none | none after leaving a book | asked when required (other placements may exist later) |
@@ -82,7 +82,6 @@ its safest value (the one that delays ads), never to one that starts ads earlier
 | `canRequestAds` | boolean | The only gate for any request (FR-005, FR-020). |
 | `personalised` | `boolean \| null` | false → every request is non-personalised; null = not known yet → treated as false. |
 | `privacyOptionsRequired` | boolean | Shows "Privacy & ad choices" in More (FR-022). |
-| `tracking` | `'not_applicable' \| 'not_determined' \| 'granted' \| 'denied'` | ATT on iPhone (FR-021); `not_applicable` on Android. |
 
 ## BannerPlacement (page → host, `ads.setBanner`)
 

@@ -5,6 +5,7 @@ import {
   type ReaderTheme,
   type TextMatcher,
 } from '@core'
+import { bookFramesNeedScripts } from '@app/platforms/host'
 import { cfiCodec, tryEncodeCfi, type EpubCfiDecodeResult } from './cfi/cfi-codec'
 import {
   installEpubjsStartContainerLogFilter,
@@ -341,7 +342,8 @@ export async function openEpubjs(
       manager: EPUB_VIEW_MANAGER,
       spread: spreadForLayout(layout),
       // Show every spine item in order (cover included when publishers put it in spine).
-      allowScriptedContent: false,
+      // Only where the engine needs it for the app's own listeners (iPhone); the CSP still blocks book scripts.
+      allowScriptedContent: bookFramesNeedScripts(),
     })
     linkSpineSections(book)
     // Apply reading styles before first display so resume CFI paginates with final typography.

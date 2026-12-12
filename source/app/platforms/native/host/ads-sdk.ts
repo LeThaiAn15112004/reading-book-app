@@ -1,7 +1,6 @@
 /**
  * Spec 023 (contracts/host-ads-service.md, research R1 / R2 / R12): the ONE file that loads the ad packages —
- * `react-native-google-mobile-ads` (banner, interstitial, Google's consent tool UMP), `expo-tracking-transparency`
- * (the iPhone tracking prompt) and `expo-network` (the offline check).
+ * `react-native-google-mobile-ads` (banner, interstitial, Google's consent tool UMP) and `expo-network` (the offline check).
  *
  * Every package is loaded with a guarded `require` inside `createAdsSdk()`, NEVER a static `import`: in Expo Go the ad
  * module is absent and importing it throws, which would crash the whole app. Without it `createAdsSdk()` returns `null`
@@ -19,8 +18,6 @@ export interface SdkConsentInfo {
   canRequestAds: boolean
   privacyOptionsRequirementStatus: 'UNKNOWN' | 'REQUIRED' | 'NOT_REQUIRED'
 }
-
-export type SdkTrackingStatus = 'not_applicable' | 'not_determined' | 'granted' | 'denied'
 
 export type NetworkReachability = 'online' | 'offline'
 
@@ -54,8 +51,6 @@ export interface AdsSdk {
   testIds: { banner: string; interstitial: string }
   networkState(): Promise<NetworkReachability>
   onNetworkChange(listener: (state: NetworkReachability) => void): () => void
-  trackingStatus(): Promise<SdkTrackingStatus>
-  requestTracking(): Promise<SdkTrackingStatus>
   /** The banner component and its sizes, handed to the overlay so nothing else imports the package. */
   BannerAd: ComponentType<BannerAdProps> | null
   BannerAdSize: { BANNER: string }
@@ -72,8 +67,6 @@ export function reachabilityOf(state: { isConnected?: boolean | null; isInternet
 
 type GoogleMobileAdsModule = typeof import('react-native-google-mobile-ads')
 type NetworkModule = typeof import('expo-network')
-type TrackingModule = typeof import('expo-tracking-transparency')
-
 function load<T>(get: () => T): T | null {
   try {
     return get() ?? null
@@ -82,17 +75,10 @@ function load<T>(get: () => T): T | null {
   }
 }
 
-function trackingOf(status: string | undefined): SdkTrackingStatus {
-  if (status === 'granted') return 'granted'
-  if (status === 'denied') return 'denied'
-  return 'not_determined'
-}
-
 /**
- * The real SDK, or `null` when the ad module is not in this build (Expo Go). `platform` decides whether the tracking
- * prompt exists (iOS only).
+ * The real SDK, or `null` when the ad module is not in this build (Expo Go).
  */
-export function createAdsSdk(platform: 'android' | 'ios'): AdsSdk | null {
+export function createAdsSdk(): AdsSdk | null {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- guarded: the module is absent in Expo Go
   const gma = load(() => require('react-native-google-mobile-ads') as GoogleMobileAdsModule)
   if (!gma || typeof gma.MobileAds !== 'function' || !gma.AdsConsent) return null
@@ -101,8 +87,6 @@ export function createAdsSdk(platform: 'android' | 'ios'): AdsSdk | null {
   if (!mobileAds) return null
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- guarded like the ad module
   const network = load(() => require('expo-network') as NetworkModule)
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- iOS only, guarded like the ad module
-  const tracking = platform === 'ios' ? load(() => require('expo-tracking-transparency') as TrackingModule) : null
 
   const { AdsConsent, AdsConsentDebugGeography, AdEventType, InterstitialAd, MaxAdContentRating, TestIds } = gma
   const info = (i: { status: unknown; canRequestAds: boolean; privacyOptionsRequirementStatus: unknown }): SdkConsentInfo => ({
@@ -179,22 +163,6 @@ export function createAdsSdk(platform: 'android' | 'ios'): AdsSdk | null {
         return () => subscription.remove()
       } catch {
         return () => {}
-      }
-    },
-    async trackingStatus() {
-      if (!tracking) return 'not_applicable'
-      try {
-        return trackingOf((await tracking.getTrackingPermissionsAsync()).status)
-      } catch {
-        return 'not_applicable'
-      }
-    },
-    async requestTracking() {
-      if (!tracking) return 'not_applicable'
-      try {
-        return trackingOf((await tracking.requestTrackingPermissionsAsync()).status)
-      } catch {
-        return 'not_applicable'
       }
     },
     BannerAd: (gma.BannerAd as unknown as ComponentType<BannerAdProps>) ?? null,

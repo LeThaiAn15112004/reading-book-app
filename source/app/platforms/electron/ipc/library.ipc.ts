@@ -38,6 +38,7 @@ import type {
 import { pathForOtherApps } from '../files/external-path'
 import { LibraryChannels } from './channels'
 import { tMain } from '../i18n/main-translate'
+import { bookmarkDialogOptions, rememberFileAccess } from '../files/file-access'
 
 function toSummaryDto(
   book: Book,
@@ -384,6 +385,7 @@ export function registerLibraryIpc(): void {
       const dialogOptions: Electron.OpenDialogOptions = {
         title: tMain('main.shell.dialogs.locateBook', { title: book.title }),
         properties: ['openFile'],
+        ...bookmarkDialogOptions(),
         filters: descriptor
           ? [
               {
@@ -394,12 +396,14 @@ export function registerLibraryIpc(): void {
           : [],
       }
       const parent = BrowserWindow.fromWebContents(event.sender)
-      const { canceled, filePaths } = parent
+      const picked = parent
         ? await dialog.showOpenDialog(parent, dialogOptions)
         : await dialog.showOpenDialog(dialogOptions)
+      const { canceled, filePaths } = picked
       if (canceled || filePaths.length === 0) {
         return { ok: false, errorCode: 'cancelled' }
       }
+      rememberFileAccess(picked)
       return relinkBookToFile(book.id, filePaths[0])
     },
   )

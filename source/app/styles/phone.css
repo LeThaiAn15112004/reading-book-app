@@ -65,6 +65,8 @@
 
 /* T073: the book menu as a bottom sheet clears the home indicator. */
 :root[data-mobile-host] .phone-sheet {
+  /* Solid: `--lib-surface-strong` lets the Library grid read through the menu. */
+  background: var(--lib-bg-deep);
   padding-bottom: calc(0.5rem + var(--app-safe-bottom, env(safe-area-inset-bottom)));
 }
 
@@ -423,4 +425,23 @@
  */
 :root[data-mobile-host] .zip-job-panel {
   background: var(--lib-bg-deep);
+}
+
+/*
+ * The reader's bottom sheets (Tools, Appearance, …): `--lib-surface-strong` is 85–92 % opaque, so the page's text read
+ * through them over a light page. Solid on the phone, like the ZIP job card above.
+ */
+:root[data-mobile-host] .phone-reader-sheet {
+  background: var(--lib-bg-deep);
+}
+
+/*
+ * iPhone zooms the whole page when a focused field's text is under 16 px, and never zooms back — buttons were left
+ * off-screen. Reading surfaces (the TXT editor, the Typewriter field) keep their own metrics, so no bare `textarea`.
+ */
+:root[data-mobile-host] input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']),
+:root[data-mobile-host] select,
+:root[data-mobile-host] [role='dialog'] textarea,
+:root[data-mobile-host] .phone-reader-sheet textarea {
+  font-size: 16px;
 }

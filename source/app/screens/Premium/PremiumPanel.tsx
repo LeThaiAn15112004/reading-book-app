@@ -57,6 +57,8 @@ export function PremiumPanel() {
   const notice = usePremiumStore((s) => s.notice)
   const [chosen, setChosen] = useState<PremiumPlan | null>(null)
   const planRefs = useRef<Partial<Record<PremiumPlan, HTMLButtonElement | null>>>({})
+  const [noTranscription, setNoTranscription] = useState(false)
+  const benefits = PREMIUM_FEATURES.filter((feature) => !(noTranscription && feature === 'transcription'))
   const owned = hasPremium(entitlement.state)
   const unavailable = entitlement.reason === 'unavailable' || entitlement.reason === 'feature_off'
 
@@ -65,6 +67,20 @@ export function PremiumPanel() {
     void store.refresh()
     void store.loadOffers()
     return () => store.clearNotice()
+  }, [])
+
+  // Never offer what this build cannot do: a Mac without a bundled decoder has no transcription (App Review 2.1).
+  useEffect(() => {
+    let alive = true
+    void appApi
+      .getAppInfo()
+      .then((info) => {
+        if (alive) setNoTranscription(info.platform === 'darwin' && info.transcriptionSupported === false)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
   }, [])
 
   const selected: PremiumPlan = chosen ?? plans?.preselected ?? 'yearly'
@@ -124,7 +140,7 @@ export function PremiumPanel() {
       ) : null}
 
       <ul className="premium-benefits">
-        {PREMIUM_FEATURES.map((feature) => (
+        {benefits.map((feature) => (
           <li key={feature}>
             <CheckIcon />
             <span>{t(BENEFIT_KEYS[feature])}</span>

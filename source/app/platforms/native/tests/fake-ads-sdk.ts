@@ -1,5 +1,5 @@
 /** Spec 023: a scriptable fake of the `AdsSdk` port (`host/ads-sdk.ts`) that records every call in order. */
-import type { AdsSdk, NetworkReachability, SdkConsentInfo, SdkInterstitial, SdkTrackingStatus } from '../host/ads-sdk'
+import type { AdsSdk, NetworkReachability, SdkConsentInfo, SdkInterstitial } from '../host/ads-sdk'
 
 export const TEST_BANNER = 'test-banner-unit'
 export const TEST_INTERSTITIAL = 'test-interstitial-unit'
@@ -53,8 +53,6 @@ export class FakeAdsSdk implements AdsSdk {
   initializeFails = false
   personalised = true
   network: NetworkReachability = 'online'
-  tracking: SdkTrackingStatus = 'not_applicable'
-  trackingAnswer: SdkTrackingStatus = 'granted'
   interstitials: FakeInterstitial[] = []
   private networkListeners = new Set<(state: NetworkReachability) => void>()
 
@@ -114,15 +112,6 @@ export class FakeAdsSdk implements AdsSdk {
   setNetwork(state: NetworkReachability) {
     this.network = state
     for (const l of this.networkListeners) l(state)
-  }
-  async trackingStatus() {
-    this.calls.push('trackingStatus')
-    return this.tracking
-  }
-  async requestTracking() {
-    this.calls.push('requestTracking')
-    this.tracking = this.trackingAnswer
-    return this.tracking
   }
   BannerAd = null
   BannerAdSize = { BANNER: 'BANNER' }

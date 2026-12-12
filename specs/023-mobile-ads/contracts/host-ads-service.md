@@ -37,7 +37,8 @@ The page calls it only from the Library hub, after `thresholdPassed`, at most on
 2. `requestInfoUpdate` (with `debugGeography` from config in development only).
 3. `loadAndShowConsentFormIfRequired`. The form is shown by the SDK above the whole app. The page guarantees the
    Library hub is the screen under it.
-4. On iOS with `tracking === 'not_determined'`: `requestTrackingPermissionsAsync()` (once ever, FR-021).
+4. Do not request ATT permission. UMP consent continues to govern whether an ad can be requested and whether it is
+   personalised.
 5. If `canRequestAds` and the SDK is not yet initialised: `setRequestConfiguration({ maxAdContentRating: 'G',
    tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false })`, `setAppMuted(true)`, then `initialize()`.
 

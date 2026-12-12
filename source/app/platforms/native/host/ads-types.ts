@@ -14,8 +14,6 @@ export interface ConsentState {
   personalised: boolean | null
   /** Shows "Privacy & ad choices" in More (FR-022). */
   privacyOptionsRequired: boolean
-  /** The iPhone tracking prompt (FR-021); `not_applicable` on Android. */
-  tracking: 'not_applicable' | 'not_determined' | 'granted' | 'denied'
 }
 
 export interface AdsStatus {
@@ -87,5 +85,4 @@ export const UNKNOWN_CONSENT: ConsentState = Object.freeze({
   canRequestAds: false,
   personalised: null,
   privacyOptionsRequired: false,
-  tracking: 'not_applicable',
 }) as ConsentState

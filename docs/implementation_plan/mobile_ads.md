@@ -13,7 +13,7 @@ computer never has ads and its bundle / package contain no ad code.
 |---|---|
 | Switch + ids + policy overrides + debug geography | `source/app/platforms/native/ads/ads.config.json` — `"enabled": false` and placeholder ids `"xxx"` in every commit |
 | Gate test (fails if the committed switch is on) | `source/app/platforms/native/tests/ads-config.test.ts` |
-| Build-time config | root `app.config.js` (`readAdsConfig`, `withAds`): validates ids (`ca-app-pub-…~…` app ids, `ca-app-pub-…/…` unit ids — anything else is empty), adds the `react-native-google-mobile-ads` plugin (real app id or Google's sample app id, `delayAppMeasurementInit`, SKAdNetwork list) and `expo-tracking-transparency` (English ATT purpose), `locales.vi` (`ads/locales/vi.json`, the Vietnamese ATT purpose under `ios`), and `extra.ads` (switch, ids, `appIdIsSample`, policy, debug) |
+| Build-time config | root `app.config.js` (`readAdsConfig`, `withAds`): validates ids (`ca-app-pub-…~…` app ids, `ca-app-pub-…/…` unit ids — anything else is empty), adds the `react-native-google-mobile-ads` plugin (real app id or Google's sample app id, `delayAppMeasurementInit`, SKAdNetwork list), and `extra.ads` (switch, ids, `appIdIsSample`, policy, debug). ATT is not requested. |
 | Tests of the config | `native/tests/app-config.test.ts` |
 
 Availability (host `ads-service.ts`), in order: switch off → `switch_off`; no SDK (Expo Go, Desktop) → `platform`;
@@ -64,8 +64,8 @@ The banner must never be seen, not for one frame, over another screen or layer. 
   consent form, no SDK initialisation, no request, no slot (FR-005 / FR-017).
 - The usage record is read synchronously before the first paint, and the slot's reserved state from the stored hint,
   so the Library never moves when `status()` answers (FR-007).
-- Consent (UMP) runs from `prepare()` only on the Library hub with no layer open and no book opening (T037). iOS asks
-  ATT once after the consent answer. More → Privacy shows "Privacy & ad choices" only when the consent tool says
+- Consent (UMP) runs from `prepare()` only on the Library hub with no layer open and no book opening (T037). ATT is not
+  requested. More → Privacy shows "Privacy & ad choices" only when the consent tool says
   privacy options are required.
 - Requests carry only `requestNonPersonalizedAdsOnly` (true unless personalised ads were allowed). Content rating G,
   app muted.

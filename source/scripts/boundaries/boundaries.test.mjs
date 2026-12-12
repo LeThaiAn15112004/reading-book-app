@@ -187,7 +187,7 @@ describe('R6, R7, R8, R11, R12: app imports', () => {
   })
 
   // Spec 023 (R13): the ad packages are imported only by the React Native host (host/, routes/).
-  for (const pkg of ['react-native-google-mobile-ads', 'expo-tracking-transparency', 'expo-network']) {
+  for (const pkg of ['react-native-google-mobile-ads', 'expo-network']) {
     test(`the shared UI importing "${pkg}" fails R13`, () => {
       const v = apps({ ...base, 'app/hooks/useAds.ts': `import * as m from '${pkg}'\nexport default m\n` })
       assert.deepEqual(rules(v), ['R13'], messages(v))
@@ -205,7 +205,6 @@ describe('R6, R7, R8, R11, R12: app imports', () => {
     assert.deepEqual(rules(apps({ ...base, [`${N}/bridge/ads.ts`]: "import { TestIds } from 'react-native-google-mobile-ads'\nexport { TestIds }\n" })), ['R13'])
     const host = "import type { BannerAdProps } from 'react-native-google-mobile-ads'\nimport * as n from 'expo-network'\nexport type B = BannerAdProps\nexport { n }\n"
     assert.deepEqual(apps({ ...base, [`${N}/host/ads-sdk.ts`]: host }), [])
-    assert.deepEqual(apps({ ...base, [`${N}/routes/index.tsx`]: "import * as t from 'expo-tracking-transparency'\nexport { t }\n" }), [])
   })
 
   test('the Desktop host importing host-adapters passes', () => {

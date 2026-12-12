@@ -29,10 +29,7 @@ Expo loads it with `app.json` as its input (`({ config }) => …`). It must:
      - iOS: `ca-app-pub-3940256099942544~1458002511`;
    - `delayAppMeasurementInit: true`;
    - the default SKAdNetwork list.
-3. **Add** `["expo-tracking-transparency", { "userTrackingPermission": "<English purpose string>" }]`.
-4. **Add** the top-level `locales` map, `locales.vi` → `./source/app/platforms/native/ads/locales/vi.json` (Vietnamese
-   purpose string as an `Info.plist` key). Check the key and the file's shape against the installed SDK 58 docs before
-   writing it: the Expo config key is the top-level `locales`, not `ios.locales`.
+3. ATT is not used: do not add an `expo-tracking-transparency` plugin or `NSUserTrackingUsageDescription`.
 5. **Set** `extra.ads = { enabled, android, ios, policy, debug, appIdIsSample: { android, ios } }`.
 6. **Leave** every other key of `app.json` unchanged. A test (`tests/app-config.test.ts`) runs the function on the real
    `app.json` and checks:
@@ -53,10 +50,10 @@ Expo loads it with `app.json` as its input (`({ config }) => …`). It must:
 
 - **`check:build-split`**: the Desktop renderer bundle (`dist/`) contains none of `google-mobile-ads`, `ca-app-pub-`,
   `googleads`, `AdsConsent`, `tracking-transparency`, `expo-network`.
-- **`check:desktop-package`**: `app.asar` contains none of them, and no `react-native-google-mobile-ads`,
-  `expo-tracking-transparency` or `expo-network` folder.
-- **`check:boundaries`**: a new rule allows imports of `react-native-google-mobile-ads`, `expo-tracking-transparency`
-  and `expo-network` only from `source/app/platforms/native/{host,routes}/**`, with a negative test. The shared UI and
+- **`check:desktop-package`**: `app.asar` contains none of them, and no `react-native-google-mobile-ads` or
+  `expo-network` folder.
+- **`check:boundaries`**: a new rule allows imports of `react-native-google-mobile-ads` and `expo-network` only from
+  `source/app/platforms/native/{host,routes}/**`, with a negative test. The shared UI and
   the WebView bridge import only `@app/platforms/ads`.
 - **`electron-builder.json5`** and the Main package-deps allowlist do not change. The three packages are dependencies of
   the Expo host only, and `check:package-deps` proves they are not shipped.

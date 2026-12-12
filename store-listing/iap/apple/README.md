@@ -26,6 +26,6 @@ More → Premium, 1284×2778, full simulator resolution via `xcrun simctl io <de
 Review notes:
 
 > ReadMate Premium is an auto-renewing subscription (Monthly / Yearly) that removes ads and unlocks on-device
-> translation, audiobook transcription, advanced PDF tools, Read Aloud extras, the floating mini player and reading
+> translation, advanced PDF tools, Read Aloud extras, the floating mini player and reading
 > stats. To find it: open the app → More tab → Premium (first item). No account or sign-in is required; all reading
 > features work offline and the purchase is restored with "Restore purchases" on the same screen.

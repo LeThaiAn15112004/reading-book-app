@@ -12,3 +12,8 @@ export function isMobileHost(): boolean {
 export function isFeatureAvailable(_feature: AppFeature): boolean {
   return true
 }
+
+/** Chromium delivers the app's events to a script-less book frame, so Desktop never allows scripts in one. */
+export function bookFramesNeedScripts(): boolean {
+  return false
+}

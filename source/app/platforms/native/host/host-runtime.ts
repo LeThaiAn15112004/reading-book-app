@@ -98,7 +98,7 @@ export function createHostRuntime(
   let audiobookPlaying = false
   let readAloudPlaying = false
   const ads = createAdsService({
-    sdk: createAdsSdk(platform),
+    sdk: createAdsSdk(),
     extra: Constants.expoConfig?.extra?.ads,
     platform,
     development: __DEV__,

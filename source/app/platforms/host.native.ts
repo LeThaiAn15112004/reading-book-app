@@ -36,7 +36,10 @@ export function isMobileHost(): boolean {
  */
 const phoneFeatures: Record<'audiobooks' | 'audiobookZipImport', boolean> = { audiobooks: true, audiobookZipImport: true }
 
+let phonePlatform: 'android' | 'ios' = 'android'
+
 export function setPhonePlatformFeatures(next: { platform: 'android' | 'ios'; audiobooks: boolean; audiobookZipImport: boolean }): void {
+  phonePlatform = next.platform
   phoneFeatures.audiobooks = next.audiobooks
   phoneFeatures.audiobookZipImport = next.audiobooks && next.audiobookZipImport
 }
@@ -44,4 +47,13 @@ export function setPhonePlatformFeatures(next: { platform: 'android' | 'ios'; au
 export function isFeatureAvailable(feature: AppFeature): boolean {
   if (feature === 'audiobooks' || feature === 'audiobookZipImport') return phoneFeatures[feature]
   return !MOBILE_UNAVAILABLE.has(feature)
+}
+
+/**
+ * WebKit runs NO event listener inside a frame sandboxed without `allow-scripts` — not even the app's own — so on
+ * iPhone an EPUB page took no tap, swipe or selection. The book's scripts stay blocked there by the page's CSP
+ * (`script-src 'self'`, inherited by the srcdoc frames; platforms/native/index.html).
+ */
+export function bookFramesNeedScripts(): boolean {
+  return phonePlatform === 'ios'
 }

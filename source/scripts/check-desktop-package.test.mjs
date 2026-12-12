@@ -113,7 +113,6 @@ describe('check-desktop-package', () => {
   test('ad packages are refused', () => {
     for (const p of [
       'node_modules/react-native-google-mobile-ads/package.json',
-      'node_modules/expo-tracking-transparency/package.json',
       'node_modules/expo-network/build/Network.js',
     ]) {
       assert.match(forbiddenReason(p) ?? '', /package/, p)

@@ -9,7 +9,7 @@
 //       check-mobile-ui-graph.
 //   R11 Node-only host adapters (`platforms/electron/host-adapters`) are imported only from the Desktop side.
 //   R12 UI code imports an adapter without its suffix: no `*.electron` / `*.native` import outside `source/app/platforms`.
-//   R13 (spec 023) The ad packages (`react-native-google-mobile-ads`, `expo-tracking-transparency`, `expo-network`) are
+//   R13 (spec 023) The ad packages (`react-native-google-mobile-ads`, `expo-network`) are
 //       imported only by the React Native host: `platforms/native/host/**` and `platforms/native/routes/**`. The shared
 //       UI and the WebView bridge reach ads only through `@app/platforms/ads`.
 //   R14 (spec 025) The billing package `expo-iap` is imported only by the React Native host (`platforms/native/host/**`);
@@ -26,7 +26,7 @@ const SUFFIXED = /\.(electron|native)(\.[cm]?[jt]sx?)?$/
 const MOBILE_FORBIDDEN_PACKAGES = ['electron', 'better-sqlite3']
 const MOBILE_HOST_FORBIDDEN_PACKAGES = ['react-dom']
 /** Spec 023 (R13): packages only the React Native host's ad code may import. */
-export const AD_PACKAGES = ['react-native-google-mobile-ads', 'expo-tracking-transparency', 'expo-network']
+export const AD_PACKAGES = ['react-native-google-mobile-ads', 'expo-network']
 
 /** Spec 025 (R14): packages only the React Native host's purchase code may import. */
 export const BILLING_PACKAGES = ['expo-iap']

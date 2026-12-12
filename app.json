@@ -2,7 +2,7 @@
   "expo": {
     "name": "Readmate Reader",
     "slug": "reading-book-mobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./source/app/platforms/native/assets/images/icon.png",
     "scheme": "readmate-reader",
@@ -10,7 +10,7 @@
     "ios": {
       "bundleIdentifier": "com.anle.readmate",
       "deploymentTarget": "18.2",
-      "icon": "./source/app/platforms/native/assets/expo.icon",
+      "icon": "./source/app/platforms/native/assets/images/ios-icon.png",
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -18,10 +18,13 @@
         "UIBackgroundModes": [
           "audio"
         ]
-      }
+      },
+      "buildNumber": "1",
+"config": { "usesNonExemptEncryption": false }
     },
     "android": {
       "package": "com.anle.readmate",
+      "icon": "./source/app/platforms/native/assets/images/ios-icon.png",
       "adaptiveIcon": {
         "backgroundColor": "#18345E",
         "foregroundImage": "./source/app/platforms/native/assets/images/android-icon-foreground.png",

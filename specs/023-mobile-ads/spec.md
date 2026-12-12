@@ -11,7 +11,7 @@ Google AdMob, drawn by the native host, never inside the WebView. Banner in the 
 bar; never in the Reader, while a book opens, in the audiobook player or over the Now playing bar; space reserved so the
 layout never jumps. Interstitial only at natural breaks, never at launch / while opening, reading or listening, with a
 frequency cap and none in the first sessions. Free tier shows ads only after a usage threshold; the tier may be a stub.
-Consent (GDPR) before any ad request, iOS tracking prompt, privacy policy / store privacy forms updated; non-personalised
+Consent (GDPR) before any ad request, privacy policy / store privacy forms updated; non-personalised
 ads when consent is refused. App and ad unit ids from configuration, Android and iOS separate, test ids in development;
 the iOS key comes later and iOS is tested later on a Mac, so iOS must build from configuration without blocking Android.
 No ads on Desktop. A failed or missing ad shows nothing and never blocks the UI; offline means no ads."
@@ -99,11 +99,11 @@ airplane mode → the slot shows nothing and the screen does not jump.
 
 ---
 
-### User Story 2 - Consent and tracking choices are asked before any ad (Priority: P1)
+### User Story 2 - Consent choices are asked before any ad (Priority: P1)
 
 A reader in a region where consent is required (EEA, UK, Switzerland) reaches the point where ads would start. Before any
-ad is requested, the app shows the consent form; whatever the reader chooses, they continue to the Library. On iPhone, the
-system "Allow tracking" prompt is shown after consent. A reader who refuses still uses every feature; they see only
+ad is requested, the app shows the consent form; whatever the reader chooses, they continue to the Library. The app does
+not request tracking permission. A reader who refuses personalised ads still uses every feature; they see only
 non-personalised ads. The choice can be changed later from More.
 
 **Why this priority**: Showing ads without a valid consent is a legal and store-policy blocker; it must ship with (or
@@ -119,8 +119,7 @@ ad choices" reopens the form.
    has answered the consent form.
 2. **Given** the reader refuses personalised ads, **When** ads load, **Then** only non-personalised ads are requested and
    nothing else in the app changes.
-3. **Given** an iPhone and consent settled, **When** ads start for the first time, **Then** the system tracking prompt is
-   shown once; a refusal means ads without the advertising identifier.
+3. **Given** an iPhone and consent settled, **When** ads start for the first time, **Then** no ATT prompt is shown.
 4. **Given** consent is required, **When** the reader opens More → "Privacy & ad choices", **Then** the consent form opens
    and a new choice applies to the next ad request.
 5. **Given** consent is not required in the reader's region, **When** ads start, **Then** no consent form is shown.
@@ -170,7 +169,7 @@ development build); after it → US2 then US1 happen.
 **Acceptance Scenarios**:
 
 1. **Given** a fresh install, **When** the reader uses the app during the threshold period, **Then** no ad is requested
-   or shown and no consent form or tracking prompt appears.
+   or shown and no consent form appears.
 2. **Given** the threshold has just passed, **When** the reader next opens the Library, **Then** consent (if required) is
    asked, then banners start.
 3. **Given** the device clock is moved back, **When** the threshold is checked, **Then** it never restarts from zero and
@@ -317,9 +316,8 @@ with empty ids → app runs, no ad requested in release, test ads in development
   check whether consent is required for the reader's region; where it is, the consent form MUST be shown (on the Library
   hub, never over the Reader, the opening screen or the player) and its answer applied; refused personalisation MUST mean
   non-personalised ads only.
-- **FR-021**: On iPhone the system tracking prompt MUST be shown at most once, after the consent step, with a short
-  explanation text in the language iOS uses for the app (English or Vietnamese — iOS chooses it, so it cannot follow the
-  in-app App Language setting of spec 012); a refusal MUST mean ads without the advertising identifier.
+- **FR-021**: The app MUST NOT request App Tracking Transparency permission or include
+  `NSUserTrackingUsageDescription`.
 - **FR-022**: More MUST offer "Privacy & ad choices" while ads are on and consent is required in the reader's region,
   reopening the consent form; a changed choice MUST apply to the next ad request.
 - **FR-023**: Ad requests MUST be limited to general-audience content (no mature content) and MUST NOT be marked as
@@ -334,7 +332,7 @@ with empty ids → app runs, no ad requested in release, test ads in development
   Android and iOS; development builds MUST use only the ad network's official test ids.
 - **FR-026**: A release build whose platform ids are missing MUST still build and run, with ads off on that platform and
   nothing shown to the reader; a missing iOS id MUST never block an Android build or release.
-- **FR-027**: Everything the app itself writes about ads (the "Privacy & ad choices" entry, the tracking explanation, any
+- **FR-027**: Everything the app itself writes about ads (the "Privacy & ad choices" entry, any
   "Ad" label) MUST be in English and Vietnamese like the rest of the interface (spec 012).
 
 ### Key Entities
